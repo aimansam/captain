@@ -76,7 +76,8 @@ export default function RebuildModal({ project, onClose }) {
               <div className="status-line">
                 {running && <span className="spinner" />}
                 <b>
-                  {!job || job.status === 'running' ? 'Rebuilding…' : job.status === 'done' ? 'Finished' : 'Failed'}
+                  {!job || job.status === 'running' ? 'Rebuilding…'
+                    : job.status === 'done' ? 'Finished' : job.status === 'interrupted' ? 'Interrupted' : 'Failed'}
                 </b>
                 {job && job.steps > 1 && <span className="muted small">step {job.step} of {job.steps}</span>}
                 {running && <span className="muted small">You can close this; it keeps running.</span>}
@@ -90,6 +91,7 @@ export default function RebuildModal({ project, onClose }) {
           <span className="muted small">
             {job?.status === 'done' && 'Containers are refreshed when you close this.'}
             {job?.status === 'failed' && `Exit code ${job.exitCode}. See the output above.`}
+            {job?.status === 'interrupted' && 'Captain restarted during the rebuild. Check the project and run it again if needed.'}
           </span>
           {!jobId && <button onClick={start}>Start rebuild</button>}
         </div>

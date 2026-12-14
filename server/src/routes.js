@@ -1,10 +1,22 @@
 import { Router } from 'express';
 
+// Container IDs and names, and network and volume names, all use this alphabet. IDs are put into
+// Docker API paths, so nothing else (slashes, dots-only, query characters) may get through.
+const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/;
+export const validName = (v) => typeof v === 'string' && NAME_RE.test(v);
+
+const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((e) => {
     const status = e.status || e.statusCode || 500;
     res.status(status).json({ error: e.message || 'error' });
   });
+
+const containerId = (req) => {
+  if (!validName(req.params.id)) throw badRequest('bad container id');
+  return req.params.id;
+};
 
 export function createRoutes(d) {
   const r = Router();
@@ -22,21 +34,29 @@ export function createRoutes(d) {
   }));
 
   r.post('/containers/:id/autostart', wrap(async (req, res) => {
-    await d.setAutoStart(req.params.id, req.body?.enabled === true);
+    await d.setAutoStart(containerId(req), req.body?.enabled === true);
     res.json({ ok: true });
   }));
 
   r.get('/cleanup/preview', wrap(async (_q, res) => res.json(await d.cleanupPreview())));
-  r.post('/cleanup', wrap(async (req, res) => res.json(await d.cleanupRun(req.body))));
+  r.post('/cleanup', wrap(async (req, res) => {
+    const body = req.body || {};
+    for (const key of ['containers', 'networks', 'volumes']) {
+      if (body[key] !== undefined && !(Array.isArray(body[key]) && body[key].every(validName))) {
+        throw badRequest(`bad ${key} list`);
+      }
+    }
+    res.json(await d.cleanupRun(body));
+  }));
 
   r.post('/containers/:id/:action', wrap(async (req, res) => {
-    await d.containerAction(req.params.id, req.params.action);
+    await d.containerAction(containerId(req), req.params.action);
     res.json({ ok: true });
   }));
 
   r.get('/containers/:id/logs', wrap(async (req, res) => {
     const tail = Math.min(Math.max(parseInt(req.query.tail, 10) || 200, 1), 2000);
-    res.type('text/plain').send(await d.logs(req.params.id, tail));
+    res.type('text/plain').send(await d.logs(containerId(req), tail));
   }));
 
   r.post('/projects/:name/rebuild', wrap(async (req, res) => {
