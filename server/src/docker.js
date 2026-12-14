@@ -3,6 +3,7 @@ import os from 'node:os';
 import Docker from 'dockerode';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
 import { createScanner, validImageId } from './scanner.js';
+import { bindingsToRaw, summarizePorts } from './ports.js';
 import {
   commandsFor, composeSpec, configureJobs, getJob as jobStatus, isRebuildable, startJob, validProjectName,
 } from './rebuild.js';
@@ -41,6 +42,8 @@ async function refreshInspect(ids) {
         const findings = evaluate(info, { self: isSelf(id) });
         inspectCache.set(id, {
           restart: info.HostConfig?.RestartPolicy?.Name || 'no',
+          // What it publishes when running: stopped containers are listed without ports.
+          configuredPorts: summarizePorts(bindingsToRaw(info.HostConfig?.PortBindings)),
           findings,
           risk: riskOf(findings),
           at: now,
@@ -71,22 +74,24 @@ export async function listContainers() {
     return reachable.get(key);
   };
   return items
-    .map((c) => ({
-      id: c.Id,
-      name: (c.Names?.[0] || c.Id).replace(/^\//, ''),
-      image: c.Image,
-      state: c.State,
-      status: c.Status,
-      project: c.Labels?.[PROJECT_LABEL] || null,
-      restart: inspectCache.get(c.Id)?.restart || 'no',
-      risk: (({ high: 'high', medium: 'medium' })[inspectCache.get(c.Id)?.risk]) || null,
-      rebuildable: rebuildable(c.Labels),
-      ports: (c.Ports || [])
-        .filter((p) => p.PublicPort)
-        .map((p) => `${p.PublicPort}:${p.PrivatePort}`)
-        .filter((v, i, a) => a.indexOf(v) === i),
-      self: isSelf(c.Id),
-    }))
+    .map((c) => {
+      const live = summarizePorts(c.Ports);
+      return {
+        id: c.Id,
+        name: (c.Names?.[0] || c.Id).replace(/^\//, ''),
+        image: c.Image,
+        state: c.State,
+        status: c.Status,
+        project: c.Labels?.[PROJECT_LABEL] || null,
+        restart: inspectCache.get(c.Id)?.restart || 'no',
+        risk: (({ high: 'high', medium: 'medium' })[inspectCache.get(c.Id)?.risk]) || null,
+        rebuildable: rebuildable(c.Labels),
+        ports: c.State === 'running' || live.length ? live : (inspectCache.get(c.Id)?.configuredPorts || []),
+        // Host-network containers listen on host ports directly, so Docker can't list them.
+        hostNetwork: c.HostConfig?.NetworkMode === 'host',
+        self: isSelf(c.Id),
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

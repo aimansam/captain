@@ -65,18 +65,21 @@ volumes:
 - **Rebuild a project**: one click runs `docker compose up -d --build` with live output, optionally pulling newer images first. Containers whose image or settings changed are recreated; volumes are kept. See [Enabling Rebuild](#enabling-rebuild).
 - **Auto-start switch**: choose per container whether it comes back after a reboot or Docker restart (`unless-stopped` vs `no`).
 - **Cleanup with a preview**: see stopped containers, dangling images, build cache, unused networks and unused volumes, then tick exactly what to remove. Containers stopped 7+ days are pre-selected, and **volumes are never pre-selected**, because deleting one destroys its data. Running containers and in-use volumes are refused.
+- **Ports at a glance**: each container shows its published ports as chips, with the host port first (the one you open in a browser) and a link to open it. Ranges are collapsed, UDP is marked, and a lock shows ports reachable only from the Docker host. The **Ports** tab lists every published port in one table sorted by port number, flags ports wanted by two containers, tells you when a port number is free, and names containers on the host network (whose ports Docker can't list).
 - **Logs**: tail the last 200 lines of any container.
-- **Search and filter** by name, image or project.
+- **Search and filter** by name, image, project or port number (`8080`, `53/udp`).
 - **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
 - **Light**: one small container, no database, no agent.
 
 | Security checks | Vulnerability scan |
 |---|---|
 | ![Security checks](docs/security.png) | ![Vulnerabilities](docs/vulnerabilities.png) |
-| **Dashboard** | **Cleanup preview** |
-| ![Dashboard](docs/dashboard-dark.png) | ![Cleanup](docs/cleanup.png) |
-| **Rebuild with live output** | **Logs** |
-| ![Rebuild](docs/rebuild.png) | ![Logs](docs/logs.png) |
+| **Dashboard** | **Ports** |
+| ![Dashboard](docs/dashboard-dark.png) | ![Ports](docs/ports.png) |
+| **Cleanup preview** | **Rebuild with live output** |
+| ![Cleanup](docs/cleanup.png) | ![Rebuild](docs/rebuild.png) |
+| **Logs** | |
+| ![Logs](docs/logs.png) | |
 
 ## Where it fits
 

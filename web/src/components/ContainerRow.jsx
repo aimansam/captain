@@ -1,5 +1,6 @@
 import { fmtBytes } from '../api.js';
 import { Logs, Play, Restart, Shield, Stop } from './Icons.jsx';
+import PortChips from './PortChips.jsx';
 
 export default function ContainerRow({ c, stat, busy, onAction, onLogs, onAutoStart, onRisk, readOnly }) {
   const autoStart = c.restart !== 'no';
@@ -22,10 +23,9 @@ export default function ContainerRow({ c, stat, busy, onAction, onLogs, onAutoSt
               </button>
             )}
           </div>
-          <div className="sub" title={c.image}>
-            {c.image}
-            {c.ports.length > 0 && <span className="ports"> · :{c.ports.join(' :')}</span>}
-          </div>
+          <div className="sub" title={c.image}>{c.image}</div>
+          <PortChips ports={c.ports} running={running} />
+          {c.hostNetwork && <div className="ports"><span className="port idle" title="Uses the host network: it listens on host ports directly, so Docker can't list them.">host network</span></div>}
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 // In-memory fake Docker backend: same interface as docker.js, used when DEMO=true.
 import crypto from 'node:crypto';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
+import { summarizePorts } from './ports.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -22,23 +23,23 @@ const mk = (name, image, project, o = {}) => ({
 });
 
 let state = [
-  mk('jellyfin', 'jellyfin/jellyfin:10.9', 'media', { rebuildable: true, ports: ['8096:8096'], cpu: 6, mem: 820 * MB }),
-  mk('sonarr', 'linuxserver/sonarr:4', 'media', { rebuildable: true, ports: ['8989:8989'], cpu: 1.2, mem: 240 * MB }),
-  mk('radarr', 'linuxserver/radarr:5', 'media', { rebuildable: true, ports: ['7878:7878'], cpu: 0.8, mem: 210 * MB }),
-  mk('qbittorrent', 'linuxserver/qbittorrent:4.6', 'media', { rebuildable: true, ports: ['8080:8080'], cpu: 3.4, mem: 380 * MB }),
-  mk('shop-web', 'acme/shop-web:2.4.1', 'shop', { rebuildable: true, ports: ['3000:3000'], cpu: 2.1, mem: 190 * MB }),
-  mk('shop-api', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, ports: ['4000:4000'], cpu: 4.7, mem: 420 * MB }),
+  mk('jellyfin', 'jellyfin/jellyfin:10.9', 'media', { rebuildable: true, ports: ['8096:8096', '7359:7359/udp', '1900:1900/udp'], cpu: 6, mem: 820 * MB }),
+  mk('sonarr', 'linuxserver/sonarr:4', 'media', { rebuildable: true, ports: ['127.0.0.1:8989:8989'], cpu: 1.2, mem: 240 * MB }),
+  mk('radarr', 'linuxserver/radarr:5', 'media', { rebuildable: true, ports: ['127.0.0.1:7878:7878'], cpu: 0.8, mem: 210 * MB }),
+  mk('qbittorrent', 'linuxserver/qbittorrent:4.6', 'media', { rebuildable: true, ports: ['8080:8080', '6881:6881', '6881:6881/udp'], cpu: 3.4, mem: 380 * MB }),
+  mk('shop-web', 'acme/shop-web:2.4.1', 'shop', { rebuildable: true, ports: ['127.0.0.1:3000:3000'], cpu: 2.1, mem: 190 * MB }),
+  mk('shop-api', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, ports: ['127.0.0.1:4000:4000'], cpu: 4.7, mem: 420 * MB }),
   mk('shop-worker', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, cpu: 9.5, mem: 510 * MB }),
-  mk('shop-postgres', 'postgres:16', 'shop', { rebuildable: true, cpu: 1.9, mem: 640 * MB, restart: 'always' }),
+  mk('shop-postgres', 'postgres:16', 'shop', { rebuildable: true, ports: ['5432:5432'], cpu: 1.9, mem: 640 * MB, restart: 'always' }),
   mk('shop-redis', 'redis:7-alpine', 'shop', { rebuildable: true, cpu: 0.4, mem: 28 * MB }),
-  mk('grafana', 'grafana/grafana:11', 'monitoring', { ports: ['3001:3000'], cpu: 0.9, mem: 260 * MB }),
-  mk('prometheus', 'prom/prometheus:v2.54', 'monitoring', { ports: ['9090:9090'], cpu: 2.3, mem: 540 * MB }),
+  mk('grafana', 'grafana/grafana:11', 'monitoring', { ports: ['127.0.0.1:3001:3000'], cpu: 0.9, mem: 260 * MB }),
+  mk('prometheus', 'prom/prometheus:v2.54', 'monitoring', { ports: ['127.0.0.1:9090:9090'], cpu: 2.3, mem: 540 * MB }),
   mk('node-exporter', 'prom/node-exporter:v1.8', 'monitoring', { cpu: 0.2, mem: 18 * MB }),
-  mk('nginx-proxy', 'nginx:1.27-alpine', null, { ports: ['80:80', '443:443'], cpu: 0.6, mem: 22 * MB }),
-  mk('pihole', 'pihole/pihole:2024.07', null, { ports: ['53:53', '8081:80'], cpu: 0.5, mem: 95 * MB }),
+  mk('nginx-proxy', 'nginx:1.27-alpine', null, { ports: ['80-81:80-81', '443:443'], cpu: 0.6, mem: 22 * MB }),
+  mk('pihole', 'pihole/pihole:2024.07', null, { ports: [], cpu: 0.5, mem: 95 * MB }),
   mk('old-experiment', 'node:18', null, { state: 'exited', restart: 'no', stoppedAt: days(34), size: 212 * MB }),
-  mk('test-nginx', 'nginx:latest', null, { state: 'exited', restart: 'no', stoppedAt: days(2), size: 1 * MB }),
-  mk('captain', 'ghcr.io/aimansam/captain:latest', null, { ports: ['8787:8787'], cpu: 0.3, mem: 48 * MB, self: true }),
+  mk('test-nginx', 'nginx:latest', null, { ports: ['8080:80'], state: 'exited', restart: 'no', stoppedAt: days(2), size: 1 * MB }),
+  mk('captain', 'ghcr.io/aimansam/captain:latest', null, { ports: ['127.0.0.1:8787:8787'], cpu: 0.3, mem: 48 * MB, self: true }),
 ];
 
 let junk = {
@@ -52,6 +53,25 @@ let junk = {
 };
 
 const err = (status, message) => Object.assign(new Error(message), { status });
+// Port specs use compose syntax, "[ip:]host[-end]:container[-end][/proto]", and are expanded the way
+// Docker lists them: one entry per port, twice (IPv4 and IPv6) when published on all interfaces.
+function rawPorts(specs = []) {
+  const out = [];
+  for (const spec of specs) {
+    const [addr, proto = 'tcp'] = spec.split('/');
+    const parts = addr.split(':');
+    const [ip, host, container] = parts.length === 3 ? parts : ['0.0.0.0', ...parts];
+    const [h0, h1 = h0] = host.split('-').map(Number);
+    const c0 = Number(container.split('-')[0]);
+    for (let i = 0; i <= h1 - h0; i++) {
+      for (const IP of ip === '0.0.0.0' ? ['0.0.0.0', '::'] : [ip]) {
+        out.push({ IP, PrivatePort: c0 + i, PublicPort: h0 + i, Type: proto });
+      }
+    }
+  }
+  return out;
+}
+
 const find = (id) => state.find((c) => c.id === id) || (() => { throw err(404, 'no such container'); })();
 const jitter = (v, pct = 0.25) => Math.max(0, v * (1 + (Math.random() * 2 - 1) * pct));
 
@@ -60,7 +80,7 @@ export async function listContainers() {
     .map((c) => ({
       id: c.id, name: c.name, image: c.image, project: c.project, restart: c.restart, rebuildable: c.rebuildable,
       risk: ['high', 'medium'].includes(riskOf(evaluate(inspectOf(c), { self: c.self }))) ? riskOf(evaluate(inspectOf(c), { self: c.self })) : null,
-      state: c.state, ports: c.ports, self: c.self,
+      state: c.state, ports: summarizePorts(rawPorts(c.ports)), hostNetwork: SEC[c.name]?.net === 'host', self: c.self,
       status: c.state === 'running' ? `Up ${3 + (c.name.length % 9)} days` : `Exited ${ago(c.stoppedAt)}`,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -216,29 +236,28 @@ export async function getJob(id) {
 
 // ---- security (fake data, real check logic) ------------------------------
 
-const open = (port) => ({ [`${port}/tcp`]: [{ HostIp: '0.0.0.0', HostPort: String(port) }] });
 const SEC = {
-  'shop-postgres': { user: 'postgres', memory: 1 * GB, hc: true, bindings: open(5432) },
+  'shop-postgres': { user: 'postgres', memory: 1 * GB, hc: true },
   'shop-redis': { user: 'redis', memory: 256 * MB, hc: true },
   'shop-api': { memory: 512 * MB, hc: true },
   'shop-web': { memory: 512 * MB, hc: true },
-  jellyfin: { memory: 2 * GB, hc: true, bindings: open(8096) },
-  qbittorrent: { user: '1000', memory: 1 * GB, hc: true, bindings: open(8080) },
+  jellyfin: { memory: 2 * GB, hc: true },
+  qbittorrent: { user: '1000', memory: 1 * GB, hc: true },
   sonarr: { user: '1000', memory: 512 * MB },
   radarr: { user: '1000', memory: 512 * MB },
   grafana: { user: '472', memory: 512 * MB, hc: true },
   prometheus: { user: 'nobody', memory: 1 * GB, hc: true },
   'node-exporter': { user: 'nobody', pid: 'host', labels: { 'captain.security.ignore': 'host-pid' }, hc: true },
-  'nginx-proxy': { memory: 256 * MB, hc: true, bindings: { ...open(80), ...open(443) } },
+  'nginx-proxy': { memory: 256 * MB, hc: true },
   pihole: { net: 'host', caps: ['NET_ADMIN'], hc: true },
 };
 
 function inspectOf(c) {
   const o = SEC[c.name] || {};
-  const local = Object.fromEntries(c.ports.map((p) => {
-    const [host, priv] = p.split(':');
-    return [`${priv}/tcp`, [{ HostIp: '127.0.0.1', HostPort: host }]];
-  }));
+  const bindings = {};
+  for (const p of rawPorts(c.ports)) {
+    (bindings[`${p.PrivatePort}/${p.Type}`] ||= []).push({ HostIp: p.IP, HostPort: String(p.PublicPort) });
+  }
   return {
     Id: c.id,
     Config: {
@@ -247,7 +266,7 @@ function inspectOf(c) {
     },
     HostConfig: {
       Privileged: false, NetworkMode: o.net || 'bridge', PidMode: o.pid || '', CapAdd: o.caps || [],
-      Memory: o.memory || 0, SecurityOpt: [], PortBindings: o.bindings || local,
+      Memory: o.memory || 0, SecurityOpt: [], PortBindings: bindings,
     },
     Mounts: c.self ? [{ Type: 'bind', Source: '/var/run/docker.sock', RW: true }] : [],
   };
