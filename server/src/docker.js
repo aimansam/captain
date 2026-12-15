@@ -1336,6 +1336,12 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
     const appItems = [];
     const retries = [];
     for (const t of targets) {
+      // A switch that was rolled back leaves a "done" patch with no applied record; forget it so
+      // this image is patched again instead of skipped.
+      const pe = patcher.get(t.imageId);
+      if (pe?.status === 'done' && pe.apply && pe.applyDone && !appliedFor(t.imageId)) patcher.forget(t.imageId);
+      const ae = appPatcher.get(t.imageId);
+      if (ae?.status === 'done' && ae.apply && ae.applyDone && !appliedFor(t.imageId)) appPatcher.forget(t.imageId);
       if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
       let plan = patchPlan({ ref: t.refs[0] || null, scan: scanner.summary(t.imageId) });
       if (plan.ok) {
@@ -1620,6 +1626,9 @@ function watchFailedSwitch(jobId, imageId, cmds) {
       const e = applied[imageId];
       delete applied[imageId];
       saveApplied();
+      // Forget the patch result too, so "Patch all" re-patches instead of skipping a rolled-back switch.
+      patcher.forget(imageId);
+      appPatcher.forget(imageId);
       if (!e) return;
       await restoreTags(e.tags);
       await removeBackups(e.tags);
