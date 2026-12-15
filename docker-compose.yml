@@ -14,6 +14,7 @@ services:
       READ_ONLY: ${READ_ONLY:-false}
       SCAN_INTERVAL_HOURS: ${SCAN_INTERVAL_HOURS:-0}
       TRIVY_DB_REPOSITORY: ${TRIVY_DB_REPOSITORY:-}
+      COPA_BUILDKIT_ADDR: ${COPA_BUILDKIT_ADDR:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data   # vulnerability database cache and scan results

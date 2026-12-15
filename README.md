@@ -4,10 +4,11 @@
 
 **Secure your Docker containers: audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard.**
 
-Captain shows which of your containers are misconfigured or exposed and which images carry known vulnerabilities, then lets you fix things from the same page: start, stop, rebuild, switch auto-start, and clean up with a preview of exactly what will be removed.
+Captain scores how secure your setup is, shows which containers are misconfigured or exposed and which images carry known vulnerabilities, and tells you what to fix first. Then it lets you fix things from the same page: copy the compose change, update or patch an image, start, stop and rebuild, and clean up with a preview of exactly what will be removed.
 
 [![CI](https://github.com/aimansam/captain/actions/workflows/ci.yml/badge.svg)](https://github.com/aimansam/captain/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/aimansam/captain)](https://github.com/aimansam/captain/releases)
+[![Image](https://img.shields.io/badge/image-ghcr.io%2Faimansam%2Fcaptain-2496ED?logo=docker&logoColor=white)](https://github.com/aimansam/captain/pkgs/container/captain)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![Captain demo](docs/demo.gif)
@@ -273,7 +274,6 @@ Regenerate the screenshots and demo GIF with `scripts/screenshots.py` (see the f
 - Locked containers that refuse stop, restart and cleanup
 - CPU and memory history charts
 - Healthcheck and restart-loop indicators
-- Per-container image update checks
 - Wider coverage of the CIS Docker Benchmark
 
 Ideas and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).

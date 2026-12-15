@@ -161,6 +161,8 @@ READ_ONLY='false'
 SCAN_INTERVAL_HOURS='0'
 # Optional mirror for the vulnerability database, e.g. public.ecr.aws/aquasecurity/trivy-db
 TRIVY_DB_REPOSITORY=''
+# Only for Patch on Docker without the containerd image store: a BuildKit address, e.g. docker-container://buildkitd
+COPA_BUILDKIT_ADDR=''
 EOF
   fi
   [ -z "$password" ] || env_set ADMIN_PASSWORD "$password"
@@ -194,6 +196,7 @@ services:
       READ_ONLY: \${READ_ONLY:-false}
       SCAN_INTERVAL_HOURS: \${SCAN_INTERVAL_HOURS:-0}
       TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
+      COPA_BUILDKIT_ADDR: \${COPA_BUILDKIT_ADDR:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data
