@@ -1675,6 +1675,9 @@ async function applyPatchNow({ imageId, source = 'os' } = {}) {
     tagged.push(ref);
   }
   if (!tagged.length) throw httpError(409, 'The containers run by digest, so retagging will not change what compose uses.');
+  if (!Object.keys(tags).length) {
+    throw httpError(409, 'The patched image is identical to the one already running, so there is nothing to switch.');
+  }
   const plan = applyPlan(target);
   const cmds = [];
   const manual = [];
