@@ -2036,6 +2036,8 @@ const appPatchWatch = setInterval(async () => {
   try { targets = await imageTargets(true); } catch { return; }
   for (const t of targets) {
     if (t.users.length && t.users.every((u) => u.self)) continue;
+    // Skip images the app patcher is already building/applying, so the watcher doesn't race it.
+    if (appPatcher.get(t.imageId)?.status) continue;
     const ready = t.patchedReady;
     if (!ready || ready.kind !== 'app') continue;
     const key = `${t.imageId}|${ready.imageId}`;
