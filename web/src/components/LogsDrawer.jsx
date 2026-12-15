@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { useFocusTrap } from '../useFocusTrap.js';
 
 export default function LogsDrawer({ container, onClose }) {
   const [text, setText] = useState('Loading…');
   const ref = useRef(null);
+  const drawerRef = useRef(null);
+  useFocusTrap(drawerRef);
 
   const load = useCallback(async () => {
     try {
@@ -24,7 +27,7 @@ export default function LogsDrawer({ container, onClose }) {
   }, [onClose]);
 
   return (
-    <aside className="drawer">
+    <aside className="drawer" role="dialog" aria-label={`Logs for ${container.name}`} ref={drawerRef}>
       <div className="drawer-head">
         <b>{container.name}</b>
         <span className="muted small">last 200 lines</span>

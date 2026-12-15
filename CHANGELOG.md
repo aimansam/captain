@@ -7,6 +7,10 @@
 - Dependencies: dockerode 5 (drops a vulnerable `uuid`), Vite 8; `npm audit` is clean for the server and the web app
 - The image build no longer copies local `node_modules` into the build, which could mix host binaries into the image
 - Release notes are taken from this changelog automatically; GitHub Actions moved to their Node 24 versions, and Dependabot watches the dependencies
+- `/healthz` now checks that Docker is reachable (503 when it isn't) and reports whether the scanner is available
+- Login attempts are kept in `/data`, so restarting Captain no longer clears the failed-login lockout
+- The security score is recorded in the background every few hours, so the trend line has no gaps even when the Overview page isn't opened
+- Modals and the log drawer trap keyboard focus and restore it on close; error banners are announced to screen readers
 
 ## 0.4.0
 

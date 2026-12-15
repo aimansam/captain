@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
+import { useFocusTrap } from '../useFocusTrap.js';
 
 const ageLabel = (d) => (d === null ? 'never ran' : d < 1 ? 'stopped today' : `stopped ${Math.floor(d)} d ago`);
 const sum = (list) => list.reduce((n, x) => n + (x.size || 0), 0);
@@ -58,6 +59,8 @@ export default function CleanupModal({ onClose }) {
   const [sel, setSel] = useState({
     containers: new Set(), unusedImages: new Set(), images: false, networks: new Set(), volumes: new Set(), buildCache: false,
   });
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef);
 
   const load = useCallback(async () => {
     try {
@@ -149,14 +152,14 @@ export default function CleanupModal({ onClose }) {
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" role="dialog" aria-label="Cleanup">
+      <div className="modal wide" role="dialog" aria-label="Cleanup" ref={dialogRef}>
         <div className="modal-head">
           <h2>Clean up Docker</h2>
           <button className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <div className="modal-body">
-          {error && <p className="banner">{error}</p>}
+          {error && <p className="banner" role="alert">{error}</p>}
           {result && (
             <div className="banner ok-banner">
               Freed about <b>{fmtBytes(result.reclaimed)}</b>:{' '}

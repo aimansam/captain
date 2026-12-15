@@ -50,9 +50,10 @@ test('logout clears the session', async () => {
   await t.close();
 });
 
-test('healthz is public', async () => {
+test('healthz is public and reports status', async () => {
   const t = await start();
   const r = await t.call('/healthz', { auth: false });
-  assert.deepEqual(r.json, { ok: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ok, true);
   await t.close();
 });

@@ -132,6 +132,10 @@ export async function system() {
   };
 }
 
+export async function health() {
+  return { ok: true, demo: true };
+}
+
 export async function containerAction(id, action) {
   const c = find(id);
   if (!['start', 'stop', 'restart'].includes(action)) throw err(400, 'bad action');

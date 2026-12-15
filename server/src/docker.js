@@ -218,6 +218,19 @@ export function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
+const withTimeout = (promise, ms) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms).unref())]);
+
+/** Liveness for /healthz: Docker must answer; scanner availability is reported, not required. */
+export async function health() {
+  try {
+    const info = await withTimeout(docker.info(), 5000);
+    return { ok: true, docker: true, dockerVersion: info.ServerVersion, scanner: await scanner.info() };
+  } catch {
+    return { ok: false, docker: false, scanner: { available: false } };
+  }
+}
+
 const DEFAULT_NETWORKS = new Set(['bridge', 'host', 'none']);
 
 export async function cleanupPreview() {
@@ -455,7 +468,19 @@ export async function securityFix(id, check) {
 
 const isRef = (s) => typeof s === 'string' && s && !s.startsWith('sha256:') && !/^[0-9a-f]{12,64}$/.test(s);
 
-async function imageTargets() {
+// imageTargets feeds every security endpoint; a brief cache stops them re-listing Docker each time.
+let imageTargetsCache = { at: 0, value: null };
+const IMAGE_TARGETS_TTL_MS = 5000;
+
+async function imageTargets(force = false) {
+  if (!force && imageTargetsCache.value && Date.now() - imageTargetsCache.at < IMAGE_TARGETS_TTL_MS) {
+    return imageTargetsCache.value;
+  }
+  imageTargetsCache = { at: Date.now(), value: await computeImageTargets() };
+  return imageTargetsCache.value;
+}
+
+async function computeImageTargets() {
   const [containers, images] = await Promise.all([
     docker.listContainers({ all: true }),
     docker.listImages(),
@@ -517,13 +542,22 @@ export async function securityImages() {
 
 const scoreHistory = createScoreHistory({ dataDir: process.env.DATA_DIR || '/data' });
 
+async function computeCurrentScore() {
+  const [checks, images] = await Promise.all([securityChecks(), securityImages()]);
+  return computeScore({ checks: checks.checks, daemon: checks.daemon, images });
+}
+
 /** The overall security score, what costs points, and its trend. */
 export async function securityScore() {
-  const [checks, images] = await Promise.all([securityChecks(), securityImages()]);
-  const s = computeScore({ checks: checks.checks, daemon: checks.daemon, images });
+  const s = await computeCurrentScore();
   const history = scoreHistory.record(s.score);
   return { ...s, history: history.slice(-60), change: changeOver(history) };
 }
+
+// Record the score every so often even when nobody opens the Overview, so the trend has no gaps.
+const SCORE_RECORD_MS = 4 * 3_600_000;
+const recordScoreNow = () => computeCurrentScore().then((s) => scoreHistory.record(s.score)).catch(() => {});
+setInterval(recordScoreNow, SCORE_RECORD_MS).unref();
 
 // How an update can be applied: compose projects Captain can recreate, and everything else.
 function applyPlan(target) {
@@ -632,7 +666,7 @@ async function rescanAfter(jobId, project, scannedBefore) {
     try { job = jobStatus(jobId); } catch { return; }
     if (job.status === 'running') continue;
     if (job.status !== 'done') return;
-    const targets = (await imageTargets()).filter((t) => t.users.some((u) => u.project === project));
+    const targets = (await imageTargets(true)).filter((t) => t.users.some((u) => u.project === project));
     for (const t of targets) {
       if (scannedBefore && scanner.summary(t.imageId).status === 'never') scanner.scan(t.imageId, { lineage: t.containers });
       const ref = t.refs[0];

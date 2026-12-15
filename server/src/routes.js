@@ -11,6 +11,7 @@ const badRequest = (message) => Object.assign(new Error(message), { status: 400 
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((e) => {
     const status = e.status || e.statusCode || 500;
+    if (status >= 500) console.error(`${req.method} ${req.originalUrl} failed:`, e);
     res.status(status).json({ error: e.message || 'error' });
   });
 

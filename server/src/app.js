@@ -28,21 +28,38 @@ const securityHeaders = (_req, res, next) => {
   next();
 };
 
+// Log writes and errors, but not the frontend's 3-second read polls.
+function requestLogger(req, res, next) {
+  const start = process.hrtime.bigint();
+  res.on('finish', () => {
+    if (req.method === 'GET' && res.statusCode < 400) return;
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl} ${res.statusCode} ${ms.toFixed(1)}ms`);
+  });
+  next();
+}
+
 export function createApp({
   password, secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
+  dataDir = null,
 }) {
-  const auth = createAuth({ password, secret, secureCookie });
+  const auth = createAuth({ password, secret, secureCookie, dataDir });
   const app = express();
 
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(securityHeaders);
+  app.use(requestLogger);
   app.use(express.json({ limit: '10kb' }));
 
   app.use('/api', (req, res, next) =>
     SAFE_METHODS.has(req.method) || sameOrigin(req) ? next() : res.status(403).json({ error: 'cross-origin request refused' }));
 
-  app.get('/healthz', (_req, res) => res.json({ ok: true }));
+  app.get('/healthz', async (_req, res) => {
+    const health = await (backend.health ? backend.health() : Promise.resolve({ ok: true }))
+      .catch(() => ({ ok: false }));
+    res.status(health.ok ? 200 : 503).json(health);
+  });
   app.post('/api/login', auth.login);
   app.post('/api/logout', auth.logout);
   app.get('/api/me', (req, res) => res.json({ authed: auth.isAuthed(req), demo, readOnly }));
@@ -61,7 +78,7 @@ export function createApp({
 
   if (webDir) {
     app.use(express.static(webDir));
-    app.get('*', (_req, res) => res.sendFile(path.join(webDir, 'index.html')));
+    app.get('/*splat', (_req, res) => res.sendFile(path.join(webDir, 'index.html')));
   }
   return app;
 }

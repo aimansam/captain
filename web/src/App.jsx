@@ -156,7 +156,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
         {TITLES[page.page || view]}
       </h1>
 
-      {error && <p className="banner">{error}</p>}
+      {error && <p className="banner" role="alert">{error}</p>}
 
       {view === 'security' && (
         <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId} initialFilter={focus} />

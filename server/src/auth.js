@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const COOKIE = 'captain_session';
 const TTL_MS = 12 * 60 * 60 * 1000;
@@ -35,7 +37,35 @@ function prune(now) {
   while (attempts.size > MAX_TRACKED) attempts.delete(attempts.keys().next().value);
 }
 
-export function createAuth({ password, secret, secureCookie }) {
+// Login attempts survive a restart, so a crash loop can't clear the lockout. Without a data
+// directory (dev, tests) they stay in memory only.
+function loadAttempts(file) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const now = Date.now();
+    for (const [ip, rec] of Object.entries(saved)) {
+      if (!rec || !Number.isFinite(rec.first) || !Number.isFinite(rec.count)) continue;
+      if (now - rec.first >= WINDOW_MS) continue;
+      attempts.set(ip, { first: rec.first, count: rec.count });
+    }
+  } catch { /* first start or unreadable */ }
+}
+
+function persistAttempts(file) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const now = Date.now();
+    const live = {};
+    for (const [ip, rec] of attempts) if (now - rec.first < WINDOW_MS) live[ip] = rec;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(live));
+    fs.renameSync(`${file}.tmp`, file);
+  } catch { /* read-only volume: the lockout lasts until restart */ }
+}
+
+export function createAuth({ password, secret, secureCookie, dataDir = null }) {
+  const attemptsFile = dataDir ? path.join(dataDir, 'login-attempts.json') : null;
+  if (attemptsFile) loadAttempts(attemptsFile);
+
   // Tokens are signed with a key derived from the password too, so changing the password ends every session.
   const key = sign(secret, `session:${password}`);
 
@@ -73,9 +103,11 @@ export function createAuth({ password, secret, secureCookie }) {
     const supplied = String(req.body?.password ?? '');
     if (!safeEqual(sign(secret, supplied), sign(secret, password))) {
       attempts.set(ip, rec ? { first: rec.first, count: rec.count + 1 } : { first: now, count: 1 });
+      if (attemptsFile) persistAttempts(attemptsFile);
       return res.status(401).json({ error: 'wrong password' });
     }
     attempts.delete(ip);
+    if (attemptsFile) persistAttempts(attemptsFile);
     setCookie(res, makeToken(), TTL_MS / 1000);
     res.json({ ok: true });
   };
