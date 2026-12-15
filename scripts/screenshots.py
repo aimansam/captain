@@ -36,7 +36,7 @@ def new_page(browser, scheme, scale=2):
 
 
 def security_shots(page):
-    page.get_by_role("button", name="Security", exact=True).click()
+    page.click(".nav a:has-text('Security')")
     page.wait_for_selector(".check")
     page.locator(".check-head", has_text="Database port").click()
     page.locator(".fix-row", has_text="shop-postgres").get_by_role("button", name="Show fix").click()
@@ -44,7 +44,7 @@ def security_shots(page):
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "security.png")
 
-    page.locator(".sec-tabs button", has_text="Vulnerabilities").click()
+    page.click(".nav a:has-text('Vulnerabilities')")
     page.wait_for_selector(".img")
     page.locator(".img-link", has_text="nginx:1.27-alpine").first.click()
     page.wait_for_selector(".img-tabs")
@@ -56,16 +56,16 @@ def security_shots(page):
     page.wait_for_function("() => !document.querySelector('.upd-row .spinner')", timeout=15000)
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "vulnerabilities.png")
-    page.get_by_role("button", name="Containers", exact=True).click()
+    page.click(".nav a:has-text('Containers')")
     page.wait_for_selector(".row")
 
 
 def ports_shot(page):
-    page.get_by_role("button", name="Ports", exact=True).click()
+    page.click(".nav a:has-text('Ports')")
     page.wait_for_selector(".ports-tbl")
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "ports.png")
-    page.get_by_role("button", name="Containers", exact=True).click()
+    page.click(".nav a:has-text('Containers')")
     page.wait_for_selector(".row")
 
 
@@ -109,7 +109,7 @@ def demo_gif(browser):
         frames.append((img, ms))
 
     # 1. config checks
-    page.get_by_role("button", name="Security", exact=True).click()
+    page.click(".nav a:has-text('Security')")
     page.wait_for_selector(".check")
     for head in page.locator(".check-head").all()[:2]:
         head.click()
@@ -117,7 +117,7 @@ def demo_gif(browser):
     snap(2400)
 
     # 2. vulnerability scan: mid-scan, then the CVE list
-    page.locator(".sec-tabs button", has_text="Vulnerabilities").click()
+    page.click(".nav a:has-text('Vulnerabilities')")
     page.wait_for_selector(".img")
     web = page.locator('.img:has(.img-link:text-is("acme/shop-web:2.4.1"))')
     web.locator(".img-row > button").last.click()
@@ -131,7 +131,7 @@ def demo_gif(browser):
     snap(2600)
 
     # 3. back on the dashboard: risk badges, then act
-    page.get_by_role("button", name="Containers", exact=True).click()
+    page.click(".nav a:has-text('Containers')")
     page.wait_for_selector(".row")
     page.wait_for_timeout(1200)
     snap(2200)

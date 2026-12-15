@@ -7,8 +7,15 @@ import RebuildModal from './components/RebuildModal.jsx';
 import SecurityView from './components/SecurityView.jsx';
 import PortsView from './components/PortsView.jsx';
 import { portMatches } from './ports.js';
+import Sidebar from './components/Sidebar.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
-import { Anchor, Broom, Search } from './components/Icons.jsx';
+import { Anchor, Broom, Menu, Search } from './components/Icons.jsx';
+import { go, pageOf, useRoute } from './router.js';
+
+const TITLES = {
+  containers: 'Containers', ports: 'Ports',
+  config: 'Config checks', vulns: 'Vulnerabilities', updates: 'Updates', changes: 'Changes',
+};
 
 const POLL_MS = 3000;
 
@@ -56,7 +63,10 @@ function Dashboard({ onLogout, readOnly, demo }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(new Set());
   const [logTarget, setLogTarget] = useState(null);
-  const [view, setView] = useState('containers');
+  const route = useRoute();
+  const page = pageOf(route);
+  const view = page.section;
+  const [navOpen, setNavOpen] = useState(false);
   const [focus, setFocus] = useState('');
   const [showCleanup, setShowCleanup] = useState(false);
   const [rebuildProject, setRebuildProject] = useState(null);
@@ -81,6 +91,13 @@ function Dashboard({ onLogout, readOnly, demo }) {
     const t = setInterval(refresh, POLL_MS);
     return () => clearInterval(t);
   }, [refresh]);
+
+  // Close the phone menu after navigating; a risk badge's container filter lasts while in Security.
+  const path = route.join('/');
+  useEffect(() => { setNavOpen(false); }, [path]);
+  useEffect(() => { if (view !== 'security') setFocus(''); }, [view]);
+
+  const logout = async () => { await api.logout(); onLogout(); };
 
   const run = async (key, fn, confirmMsg) => {
     if (confirmMsg && !window.confirm(confirmMsg)) return;
@@ -125,30 +142,29 @@ function Dashboard({ onLogout, readOnly, demo }) {
   }, [stats]);
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand"><Anchor /><h1>Captain</h1></div>
-        {system && <span className="muted small">Docker {system.dockerVersion}</span>}
-        <div className="top-actions">
-          <ThemeToggle />
-          <button className="ghost" onClick={async () => { await api.logout(); onLogout(); }}>Log out</button>
-        </div>
+    <div className={`shell ${navOpen ? 'nav-open' : ''}`}>
+      <Sidebar page={page} system={system} readOnly={readOnly} demo={demo} onLogout={logout} />
+      {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
+      <main className="main">
+      <header className="mobile-bar">
+        <button className="ghost icon" aria-label="Menu" onClick={() => setNavOpen(true)}><Menu /></button>
+        <span className="brand"><Anchor /><b>Captain</b></span>
       </header>
-
-      <nav className="seg main-tabs">
-        <button className={view === 'containers' ? 'active' : ''} onClick={() => setView('containers')}>Containers</button>
-        <button className={view === 'ports' ? 'active' : ''} onClick={() => setView('ports')}>Ports</button>
-        <button className={view === 'security' ? 'active' : ''} onClick={() => { setFocus(''); setView('security'); }}>Security</button>
-      </nav>
+      <h1 className="page-title">
+        {page.section === 'security' && <span className="muted">Security / </span>}
+        {TITLES[page.page || view]}
+      </h1>
 
       {error && <p className="banner">{error}</p>}
 
-      {view === 'security' && <SecurityView key={focus} demo={demo} readOnly={readOnly} initialFilter={focus} />}
+      {view === 'security' && (
+        <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId} initialFilter={focus} />
+      )}
 
       {view === 'ports' && (
         <PortsView
           containers={containers}
-          onShow={(name) => { setQuery(name); setFilter('all'); setView('containers'); }}
+          onShow={(name) => { setQuery(name); setFilter('all'); go('containers'); }}
         />
       )}
 
@@ -204,7 +220,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
           stats={stats}
           pending={pending}
           onRebuild={setRebuildProject}
-          onRisk={(c) => { setFocus(c.name); setView('security'); }}
+          onRisk={(c) => { setFocus(c.name); go('security', 'config'); }}
           onProject={(action) =>
             run(`p:${name}`, () => api.projectAction(name, action),
               action === 'down' ? `Stop all running containers in "${name}"?` : null)}
@@ -226,6 +242,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
       {showCleanup && <CleanupModal onClose={() => { setShowCleanup(false); refresh(); }} />}
 
       {logTarget && <LogsDrawer container={logTarget} onClose={() => setLogTarget(null)} />}
+      </main>
     </div>
   );
 }

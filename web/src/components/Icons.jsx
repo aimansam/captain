@@ -52,3 +52,15 @@ export const External = () => (
 export const Plug = () => (
   <svg {...base}><path d="M9 2v6M15 2v6" /><path d="M6 8h12v4a6 6 0 0 1-12 0V8z" /><path d="M12 18v4" /></svg>
 );
+export const Box = () => (
+  <svg {...base}><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></svg>
+);
+export const ShieldNav = () => (
+  <svg {...base}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" /></svg>
+);
+export const Menu = () => (
+  <svg {...base}><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+);
+export const LogOut = () => (
+  <svg {...base}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>
+);
