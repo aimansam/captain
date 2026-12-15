@@ -349,7 +349,10 @@ export function appUpgrade({ pkg, type = '', target = null } = {}) {
     const dir = /\/?node_modules\//i.test(t)
       ? appDir(t, /\/?node_modules\//i)
       : appDir(t, /\/?(package-lock\.json|package\.json)$/i);
-    return { manager, command: `npm install ${pkg}@latest${dir ? ` --prefix ${dir}` : ''}` };
+    if (!dir) {
+      return { manager, command: null, note: `No dependency manifest path found; rebuild the image with npm update ${pkg} in CI.` };
+    }
+    return { manager, command: `npm update ${pkg} --depth 9999 --prefix ${dir}` };
   }
   if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@latest` };
   if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@latest` };
