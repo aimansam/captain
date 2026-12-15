@@ -457,12 +457,10 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
           } onClick={async () => {
             const r = await patchAll(autoSwitch);
             if (r) {
-              const bits = [];
               const n = r.queued || 0;
-              const m = r.reapplied || 0;
-              if (n) bits.push(`Queued ${n} ${n === 1 ? 'image' : 'images'} to patch${autoSwitch ? ' and switch' : ''}.`);
-              if (m) bits.push(`Retrying switch for ${m} ${m === 1 ? 'image' : 'images'}.`);
-              setNotice(bits.join(' ') || (autoSwitch ? 'Nothing left to patch or switch.' : 'Nothing left to patch.'));
+              setNotice(n
+                ? `Queued ${n} ${n === 1 ? 'image' : 'images'} to patch${autoSwitch ? ' and switch' : ''}.`
+                : (autoSwitch ? 'Nothing left to patch or switch.' : 'Nothing left to patch.'));
             }
           }}>
             {patching ? 'Patching…' : 'Patch all'}
