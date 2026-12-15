@@ -1285,7 +1285,12 @@ const patcher = createPatcher({
     entry.applyManual = r.manual || [];
     entry.applyStandalone = r.standalone || [];
     entry.applyBlocked = r.blocked || [];
-    await chainAppPatch(imageId, entry);
+    // Wait for the recreate so the next image in the same project doesn't hit the project lock.
+    let switched = true;
+    if (entry.apply && entry.applyJobId) {
+      try { await awaitJob(entry.applyJobId); } catch { switched = false; }
+    }
+    if (switched) await chainAppPatch(imageId, entry);
   },
   cleanup: async (plan) => { if (plan?.copaInput) await removePrepImage(plan.copaInput); },
   dataDir,
@@ -1430,10 +1435,6 @@ async function chainAppPatch(imageId, entry) {
   entry.appPatch = { status: 'running', output: baseRef, applyJobId: null };
   appliedInFlight += 1;
   try {
-    // Wait for the OS switch to recreate the containers, so the patched copy is the one in use.
-    if (entry.applyJobId) {
-      try { await awaitJob(entry.applyJobId); } catch { entry.appPatch = null; return; }
-    }
     writeAppPatchDockerfile(plan, baseRef, commands);
     const job = trackedJob(`app patch ${baseRef}`, [appPatchBuild(plan)], {
       kind: 'patch', target: baseRef, detail: 'app',
@@ -1487,6 +1488,7 @@ const appPatcher = createPatcher({
   },
   cleanup: async (plan) => { if (plan?.dir) fs.rmSync(plan.dir, { recursive: true, force: true }); },
   dataDir,
+  file: 'app-patches.json',
 });
 
 // Counts of an original backup image, for the "Original backup: N findings (not counted)" note.

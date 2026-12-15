@@ -79,13 +79,13 @@ export function tmpdirFix(env = []) {
  * @param o.resolve     (ref) => Promise<imageId>  the patched image's ID once loaded
  * @param o.scan        (imageId) => void          queue a scan of the patched image
  */
-export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, cleanup = null, pollMs = 2000, now = Date.now, dataDir = null }) {
+export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, cleanup = null, pollMs = 2000, now = Date.now, dataDir = null, file = 'patches.json' }) {
   const patches = new Map(); // source imageId -> { status, plan, jobId, patchedId, startedAt, error }
   const queue = []; // source imageIds waiting for a batch patch to start
   let pumping = false;
   // Saved when a patch starts and ends, so the result and the patched image survive a restart.
   // Without a data directory (tests, dev) patches stay in memory only.
-  const patchesFile = dataDir ? path.join(dataDir, 'patches.json') : null;
+  const patchesFile = dataDir ? path.join(dataDir, file) : null;
 
   const persist = () => {
     if (!patchesFile) return;
