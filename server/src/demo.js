@@ -634,7 +634,7 @@ export async function securityImage(id) {
   return {
     imageId: id, ...s, scanned, vulns, packages: packageFixes(vulns), update,
     patch: demoPatchInfo(id, t.image, scanned ? s : null, vulns),
-    apply: { projects: [...projects.values()], standalone },
+    apply: { projects: [...projects.values()], standalone, backups: [] },
   };
 }
 

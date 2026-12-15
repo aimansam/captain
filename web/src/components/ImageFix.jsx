@@ -130,9 +130,21 @@ export function UpdateSection({ image, detail, available, readOnly, onCheck, onC
     );
   }
   const compares = u.compares || [];
+  const backups = detail.apply?.backups || [];
   const levelOf = (tag) => Object.entries(u.candidates || {}).find(([, t]) => t === tag)?.[0];
   return (
     <>
+      {backups.length > 0 && (compares.length > 0 || u.pulledNotRunning) && (
+        <p className="muted small">
+          Before updating, back up its data:{' '}
+          {backups.slice(0, 5).map((b, i) => (
+            <span key={`${b.type}:${b.label}`}>
+              {i > 0 && ', '}<code>{b.label}</code>{b.type === 'volume' ? ' (volume)' : ''}
+            </span>
+          ))}
+          {backups.length > 5 && ` +${backups.length - 5} more`}.
+        </p>
+      )}
       {u.pulledNotRunning && (
         <div className="upd-row">
           <div className="upd-what"><b>Newer build already pulled</b><span className="muted small">the containers still run this one</span></div>
@@ -359,7 +371,7 @@ const majorOf = (v = '') => {
 };
 const isMajorBump = (p) => majorOf(p.installed) && majorOf(p.fixedIn) && majorOf(p.installed) !== majorOf(p.fixedIn);
 
-export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onView }) {
+export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCheck, onView }) {
   const pk = detail.packages || [];
   const sys = pk.filter((p) => (p.kind || 'os') === 'os');
   const app = pk.filter((p) => p.kind === 'app');
@@ -399,11 +411,14 @@ export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onVi
           <button className="link small" onClick={onView}>Go to Update</button>
         </p>
       )}
-      {u?.status === 'never' && onView && (
+      {u?.status === 'never' && (onCheck || onView) && (
         <p className="banner">
           A newer image may fix most of these findings.{' '}
-          <button className="link small" onClick={onView}>Check for updates</button>
+          <button className="link small" onClick={onCheck || onView}>Check for updates</button>
         </p>
+      )}
+      {u?.status === 'checking' && (
+        <p className="muted small"><span className="spinner" /> Checking the registry for a newer image…</p>
       )}
       <div className="fixp-sec">
         <h3>

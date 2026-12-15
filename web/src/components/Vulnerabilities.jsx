@@ -177,6 +177,7 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
             onPatch={patch}
             onLog={onLog}
             onScan={onScan}
+            onCheck={onCheck}
             onView={() => setView('update')}
           />
         )}

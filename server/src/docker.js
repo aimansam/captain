@@ -532,6 +532,7 @@ async function computeImageTargets() {
       service: c.Labels?.['com.docker.compose.service'] || null,
       spec: composeSpec(c.Labels),
       self: isSelf(c.Id),
+      mounts: (c.Mounts || []).map((m) => ({ type: m.Type, source: m.Source || null, name: m.Name || null })),
     });
     // What the container was started from: the tag to check for updates, even if it moved since.
     if (isRef(c.Image) && !t.refs.includes(c.Image)) t.refs.push(c.Image);
@@ -608,7 +609,12 @@ setInterval(recordScoreNow, SCORE_RECORD_MS).unref();
 function applyPlan(target) {
   const projects = new Map();
   const standalone = [];
+  const backups = new Map();
   for (const u of target.users) {
+    for (const m of u.mounts || []) {
+      if (m.type === 'bind' && m.source) backups.set(`b:${m.source}`, { type: 'bind', label: m.source });
+      else if (m.type === 'volume' && m.name) backups.set(`v:${m.name}`, { type: 'volume', label: m.name });
+    }
     if (!u.project) { standalone.push(u.name); continue; }
     const p = projects.get(u.project) || {
       project: u.project, services: [], containers: [], self: false,
@@ -619,7 +625,7 @@ function applyPlan(target) {
     p.self ||= u.self;
     projects.set(u.project, p);
   }
-  return { projects: [...projects.values()], standalone };
+  return { projects: [...projects.values()], standalone, backups: [...backups.values()] };
 }
 
 export async function securityImage(imageId) {

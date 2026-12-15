@@ -16,7 +16,7 @@
 - Patch suggests a `docker-compose.override.yml` snippet (`pull_policy: never`) for the patched copy, and config fixes that replace values now say to remove the old lines and label the copy as the added lines only
 - App-library findings now show a single terminal command that builds a `<tag>-app-patched` copy with each library upgraded to its latest version (pip, composer, npm/yarn/pnpm, gem), or say why it needs a rebuild (Go)
 - Fix packages now list every fixable package even on images with more than 500 findings, and choose the fixed version from the installed series
-- Fix packages now warns when a newer upstream image exists or the scan is in progress or stale, auto-scans images that come into use, summarises the app-library build command, and offers a Rebuild button for newer-version updates
+- Fix packages now warns when a newer upstream image exists (with a one-click update check) or the scan is in progress or stale, auto-scans images that come into use, summarises the app-library build command, and offers a Rebuild button for newer-version updates; the Update tab lists which bind mounts and volumes to back up first
 
 ## 0.4.0
 
