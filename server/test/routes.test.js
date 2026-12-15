@@ -132,3 +132,24 @@ test('read-only mode blocks writes but allows reads', async () => {
   assert.equal((await t.call('/api/me')).json.readOnly, true);
   await t.close();
 });
+
+test('unknown API paths are a JSON 404, other paths get the web page', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const webDir = mkdtempSync(join(tmpdir(), 'captain-web-'));
+  writeFileSync(join(webDir, 'index.html'), '<!doctype html><title>Captain</title>');
+  const app = await start({ webDir });
+  try {
+    await app.login();
+    const missing = await app.call('/api/no-such-thing');
+    assert.equal(missing.status, 404);
+    assert.deepEqual(missing.json, { error: 'not found' });
+    assert.equal((await app.call('/api/no-such-thing', { auth: false })).status, 401);
+    const page = await app.call('/security/overview');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /<title>Captain<\/title>/);
+  } finally {
+    await app.close();
+  }
+});
