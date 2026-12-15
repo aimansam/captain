@@ -1336,6 +1336,7 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
     const appItems = [];
     const retries = [];
     for (const t of targets) {
+      if (t.users.length && t.users.every((u) => u.self)) continue;
       // A switch that was rolled back leaves a "done" patch with no applied record; forget it so
       // this image is patched again instead of skipped.
       const pe = patcher.get(t.imageId);
@@ -1475,6 +1476,7 @@ async function appPatchPlan(imageId) {
   if (!commands.length) return null;
   const target = (await imageTargets(true)).find((t) => t.imageId === imageId);
   if (!target) return null;
+  if (target.users.length && target.users.every((u) => u.self)) return null;
   const ref = target.refs[0] || target.tags[0] || null;
   if (!ref || !validRef(ref) || ref.includes('@')) return null;
   const base = await docker.getImage(imageId).inspect().catch(() => null);
@@ -1653,6 +1655,9 @@ async function applyPatchNow({ imageId, source = 'os' } = {}) {
   if (!validImageId(imageId)) throw httpError(400, 'bad image id');
   const target = (await imageTargets(true)).find((t) => t.imageId === imageId);
   if (!target) throw httpError(404, 'image is not used by any container');
+  if (target.users.length && target.users.every((u) => u.self)) {
+    throw httpError(409, "Captain can't switch its own image: rebuild it with the install script or docker compose.");
+  }
   const existing = appliedEntryFor(imageId);
   const key = existing?.key || imageId;
   let patchedId = null;
@@ -2053,6 +2058,7 @@ const appPatchWatch = setInterval(async () => {
   let targets;
   try { targets = await imageTargets(true); } catch { return; }
   for (const t of targets) {
+    if (t.users.length && t.users.every((u) => u.self)) continue;
     const ready = t.patchedReady;
     if (!ready || ready.kind !== 'app') continue;
     const key = `${t.imageId}|${ready.imageId}`;
