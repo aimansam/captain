@@ -9,6 +9,8 @@
 - **Update** a compose project to the newer build through Rebuild; afterwards its new images are scanned (if the old ones were) and the list shows what was fixed and what is new since the previous scan
 - **Packages to upgrade** per image, with the version that fixes each package, the base system and an end-of-life warning, plus the Dockerfile upgrade line for images you build
 - Security is split into four tabs (Config checks, Vulnerabilities, Updates, Changes), and each image opens on its own page with Findings, Packages to upgrade and Update
+- **Update all**: pulls newer builds and recreates every compose project that has one, one at a time, with progress and a log per project
+- **Automatic updates**, opt-in per project: on a schedule (every 6 or 12 hours, daily or weekly) Captain checks the registries and updates the projects you switched on to newer builds of the same tag. New versions are never applied automatically; nothing runs in read-only mode
 - Fix: outgoing connections to far-away registries no longer time out where the container has no IPv6 route
 
 ## 0.3.0

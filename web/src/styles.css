@@ -359,3 +359,19 @@ button.link.small { font-size: 12px; font-weight: 500; color: var(--accent); }
   .upd-list-row .img-result, .change-row .img-result { grid-column: 2 / -1; }
   .upd-detail, .change-detail { padding-left: 0; }
 }
+
+/* Update all and automatic updates */
+.confirm-box { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--idle-bg); }
+.confirm-box p { margin: 0 0 8px; }
+.confirm-actions { display: flex; gap: 8px; margin-top: 10px; }
+.batch-list, .auto-list, .run-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.batch-list li { display: grid; grid-template-columns: minmax(110px, auto) 1fr auto; gap: 12px; align-items: baseline; }
+.batch .batch-list li { padding: 6px 0; border-top: 1px solid var(--line); }
+.auto-sum { flex: 1; min-width: 0; }
+.auto-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; }
+.auto-body p, .auto-body h3 { margin: 0; }
+.auto-list li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 5px 0; border-top: 1px solid var(--line); }
+.auto-list li:first-child { border-top: 0; }
+.auto-list .upd-badge { margin-top: 0; }
+.run-list li { display: grid; grid-template-columns: 80px auto 1fr; gap: 10px; align-items: baseline; }
+@media (max-width: 860px) { .batch-list li { grid-template-columns: 1fr auto; } .batch-list li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; } }

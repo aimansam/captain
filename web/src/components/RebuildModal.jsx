@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-export default function RebuildModal({ project, onClose, initialPull = false }) {
+// With `existingJob`, shows the log of a rebuild that already started (e.g. from Update all).
+export default function RebuildModal({ project, onClose, initialPull = false, existingJob = null }) {
   const [pull, setPull] = useState(initialPull);
-  const [jobId, setJobId] = useState(null);
+  const [jobId, setJobId] = useState(existingJob);
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const term = useRef(null);

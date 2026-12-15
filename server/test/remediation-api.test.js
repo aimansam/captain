@@ -97,5 +97,31 @@ test('read-only mode allows update checks, comparisons and reviews, but not appl
   assert.equal((await t.call('/api/security/compare', { method: 'POST', body: { imageId: img.imageId, tag: '8-alpine' } })).status, 202);
   assert.equal((await t.call('/api/security/review', { method: 'POST' })).status, 200);
   assert.equal((await t.call('/api/projects/shop/rebuild', { method: 'POST', body: { pull: true } })).status, 403);
+  assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 403);
+  assert.equal((await t.call('/api/security/auto-update', { method: 'POST', body: { project: 'shop', auto: true } })).status, 403);
+  await t.close();
+});
+
+test('update all recreates the projects with newer builds that Captain can rebuild', async () => {
+  const t = await start();
+  await t.login();
+  const o = await get(t, '/api/security/auto-update');
+  assert.equal(o.allowed, true);
+  const byName = Object.fromEntries(o.projects.map((p) => [p.project, p]));
+  assert.deepEqual(byName.media.updates.sort(), ['linuxserver/radarr:5', 'linuxserver/sonarr:4']);
+  assert.equal(byName.media.auto, true);
+  assert.equal(byName.monitoring.eligible, false, 'its compose files are not reachable');
+
+  const bad = (body) => t.call('/api/security/auto-update', { method: 'POST', body });
+  assert.equal((await bad({ intervalHours: 2 })).status, 400);
+  assert.equal((await bad({ project: 'Bad Name', auto: true })).status, 400);
+  assert.equal((await bad({ project: 'shop', auto: true })).status, 200);
+
+  const r = await t.call('/api/security/update-all', { method: 'POST' });
+  assert.equal(r.status, 202);
+  assert.deepEqual(r.json.projects, ['media', 'shop']);
+  assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 409);
+  const running = await get(t, '/api/security/auto-update');
+  assert.equal(running.batch.items[0].status, 'running');
   await t.close();
 });

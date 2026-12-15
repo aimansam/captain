@@ -40,6 +40,9 @@ export const api = {
   securityReview: () => json('/security/review', { method: 'POST' }),
   securityUpdates: (body) => json('/security/updates', { method: 'POST', body: JSON.stringify(body) }),
   securityCompare: (imageId, tag) => json('/security/compare', { method: 'POST', body: JSON.stringify({ imageId, tag }) }),
+  autoUpdate: () => json('/security/auto-update'),
+  autoUpdateSet: (body) => json('/security/auto-update', { method: 'POST', body: JSON.stringify(body) }),
+  updateAll: () => json('/security/update-all', { method: 'POST' }),
   projectAction: (name, action) =>
     json(`/projects/${encodeURIComponent(name)}/${action}`, { method: 'POST' }),
   logs: async (id, tail = 200) => (await request(`/containers/${id}/logs?tail=${tail}`)).text(),

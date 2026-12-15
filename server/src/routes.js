@@ -41,6 +41,12 @@ export function createRoutes(d) {
   r.post('/security/updates', wrap(async (req, res) => {
     res.status(202).json(await d.securityUpdates({ imageId: req.body?.imageId, all: req.body?.all === true }));
   }));
+  r.get('/security/auto-update', wrap(async (_q, res) => res.json(await d.securityAutoUpdate())));
+  r.post('/security/auto-update', wrap(async (req, res) => {
+    const { project, auto, intervalHours } = req.body || {};
+    res.json(await d.securityAutoUpdateConfigure({ project, auto, intervalHours }));
+  }));
+  r.post('/security/update-all', wrap(async (_q, res) => res.status(202).json(await d.securityUpdateAll())));
   r.post('/security/compare', wrap(async (req, res) => {
     const tag = req.body?.tag;
     if (typeof tag !== 'string' || !/^[\w][\w.-]{0,127}$/.test(tag)) throw badRequest('bad tag');

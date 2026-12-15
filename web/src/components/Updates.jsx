@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ago, api } from '../api.js';
+import { AutoUpdatePanel, BatchPanel, UpdateAllConfirm } from './AutoUpdate.jsx';
 import { Chevron } from './Icons.jsx';
 import { UpdateSection, useImageDetail } from './ImageFix.jsx';
 import RebuildModal from './RebuildModal.jsx';
@@ -88,13 +89,18 @@ export default function Updates({ readOnly, onOpenImage }) {
   const [available, setAvailable] = useState(true);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
-  const [rebuild, setRebuild] = useState(null); // { project, pull }
+  const [rebuild, setRebuild] = useState(null); // { project, pull, jobId }
+  const [auto, setAuto] = useState(null);
+  const [confirm, setConfirm] = useState(false);
+  const [shownBatch, setShownBatch] = useState(null); // id of the batch whose result stays on screen
 
   const load = useCallback(async () => {
     try {
-      const [i, s] = await Promise.all([api.securityImages(), api.securityStatus()]);
+      const [i, s, a] = await Promise.all([api.securityImages(), api.securityStatus(), api.autoUpdate()]);
       setImages(i);
       setAvailable(s.available !== false);
+      setAuto(a);
+      if (a.batch) setShownBatch(a.batch.id);
       setError('');
     } catch (e) {
       setError(e.message);
@@ -104,11 +110,12 @@ export default function Updates({ readOnly, onOpenImage }) {
   useEffect(() => { load(); }, [load]);
 
   const checking = images?.some((i) => i.update?.status === 'checking');
+  const updating = Boolean(auto?.batch);
   useEffect(() => {
-    if (!checking) return undefined;
+    if (!checking && !updating) return undefined;
     const t = setInterval(load, 1500);
     return () => clearInterval(t);
-  }, [checking, load]);
+  }, [checking, updating, load]);
 
   const check = async (body) => {
     try {
@@ -126,6 +133,9 @@ export default function Updates({ readOnly, onOpenImage }) {
   const checked = all.filter((i) => i.update?.status === 'done');
   const lastChecked = Math.max(0, ...checked.map((i) => i.update.checkedAt || 0));
   const waiting = by('build').length + by('version').length;
+  const ready = (auto?.projects || []).filter((p) => p.eligible && p.updates.length);
+  const batch = auto?.batch || (shownBatch && auto?.history[0]?.id === shownBatch ? auto.history[0] : null);
+  const canApply = !readOnly && auto?.allowed;
 
   return (
     <>
@@ -134,7 +144,15 @@ export default function Updates({ readOnly, onOpenImage }) {
         <div className="panel-head">
           <h2>Image updates</h2>
           <span className="muted small">{checking ? 'asking the registries…' : checked.length ? `checked ${ago(lastChecked)}` : 'not checked yet'}</span>
-          <button disabled={checking} onClick={() => check({ all: true })}>{checking ? 'Checking…' : 'Check for updates'}</button>
+          <button className={ready.length && canApply ? 'ghost' : ''} disabled={checking} onClick={() => check({ all: true })}>
+            {checking ? 'Checking…' : 'Check for updates'}
+          </button>
+          {canApply && ready.length > 0 && (
+            <button disabled={updating || confirm} onClick={() => setConfirm(true)}
+              title="Pull newer builds and recreate the compose projects that use them">
+              Update all ({ready.length})
+            </button>
+          )}
         </div>
         <p className="small upd-lead">
           {checked.length === 0 && checking
@@ -145,7 +163,24 @@ export default function Updates({ readOnly, onOpenImage }) {
               ? <span className="ok-text">Every image is on its newest build and version line.</span>
               : <><b>{waiting}</b> {waiting === 1 ? 'image has' : 'images have'} an update. Open one to see what it fixes before you switch.</>}
         </p>
+        {confirm && auto && (
+          <UpdateAllConfirm
+            projects={auto.projects}
+            onCancel={() => setConfirm(false)}
+            onStarted={async () => { setConfirm(false); await load(); }}
+          />
+        )}
       </section>
+
+      {batch && (
+        <BatchPanel
+          batch={batch}
+          onLog={(i) => setRebuild({ project: i.project, jobId: i.jobId })}
+          onDismiss={() => setShownBatch(null)}
+        />
+      )}
+
+      {auto && <AutoUpdatePanel overview={auto} readOnly={readOnly} onChange={load} />}
 
       {GROUPS.map(([g, title, hint]) => {
         const items = by(g);
@@ -192,7 +227,8 @@ export default function Updates({ readOnly, onOpenImage }) {
       )}
 
       {rebuild && (
-        <RebuildModal project={rebuild.project} initialPull={rebuild.pull} onClose={() => { setRebuild(null); load(); }} />
+        <RebuildModal project={rebuild.project} initialPull={rebuild.pull} existingJob={rebuild.jobId || null}
+          onClose={() => { setRebuild(null); load(); }} />
       )}
     </>
   );

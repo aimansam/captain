@@ -6,6 +6,7 @@ import { createScanner, validImageId, validRef } from './scanner.js';
 import { configFix, diffScans, packageFixes } from './remedy.js';
 import { createReviewStore, openFindings } from './review.js';
 import { createUpdateChecker, parseRef } from './updates.js';
+import { createAutoUpdater } from './autoupdate.js';
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, describeVolume, judgeContainer, unusedImages } from './cleanup.js';
 import {
@@ -621,6 +622,33 @@ async function rescanAfter(jobId, project, scannedBefore) {
     return;
   }
 }
+
+// ---- update all / automatic updates --------------------------------------
+
+async function checkAllUpdates() {
+  for (const t of await imageTargets()) {
+    const ref = t.refs[0];
+    if (ref && validRef(ref)) updates.check(t.imageId, { ref, localDigests: t.digests }, { force: true });
+  }
+  await updates.idle();
+}
+
+const autoUpdater = createAutoUpdater({
+  dataDir,
+  listTargets: async () => (await imageTargets()).map((t) => ({
+    ...t, users: t.users.map((u) => ({ ...u, rebuildable: isRebuildable(u.spec) })),
+  })),
+  updateOf: (id) => updates.get(id),
+  checkAll: checkAllUpdates,
+  rebuild: async (project) => (await startRebuild(project, { pull: true })).jobId,
+  jobStatus: (id) => jobStatus(id),
+  allowed: process.env.READ_ONLY !== 'true',
+});
+autoUpdater.start();
+
+export const securityAutoUpdate = () => autoUpdater.overview();
+export const securityAutoUpdateConfigure = async (body) => autoUpdater.configure(body);
+export const securityUpdateAll = () => autoUpdater.updateAll();
 
 const intervalHours = Number(process.env.SCAN_INTERVAL_HOURS) || 0;
 if (intervalHours > 0) {

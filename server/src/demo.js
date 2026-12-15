@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security.js';
 import { configFix, diffScans, packageFixes, vulnKey } from './remedy.js';
 import { diffFindings, openFindings } from './review.js';
+import { createAutoUpdater } from './autoupdate.js';
 import { summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup.js';
 const GB = 1024 ** 3;
@@ -595,6 +596,29 @@ export async function securityUpdates({ imageId: id, all = false } = {}) {
   updatesCheckedAt = Date.now() + 1800;
   return { queued: chosen.length };
 }
+
+// Update all and automatic updates run the real logic against the fake projects.
+const autoUpdater = createAutoUpdater({
+  dataDir: null,
+  listTargets: async () => demoTargets(),
+  updateOf: (id) => {
+    const t = demoTargets().find((x) => x.imageId === id);
+    return t ? { ...updateState(t.image), ref: t.image } : null;
+  },
+  checkAll: async () => {
+    await securityUpdates({ all: true });
+    await new Promise((r) => setTimeout(r, 1900));
+  },
+  rebuild: async (project) => (await startRebuild(project, { pull: true })).jobId,
+  jobStatus: getJob,
+  pollMs: 500,
+});
+// One project already opted in, to show what that looks like.
+autoUpdater.configure({ project: 'media', auto: true });
+
+export const securityAutoUpdate = () => autoUpdater.overview();
+export const securityAutoUpdateConfigure = async (body) => autoUpdater.configure(body);
+export const securityUpdateAll = () => autoUpdater.updateAll();
 
 export async function securityCompare({ imageId: id, tag } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
