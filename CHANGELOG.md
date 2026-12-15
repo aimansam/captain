@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- One-line install: `curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh` checks Docker and Compose, writes a compose file and `.env` with a generated password, starts Captain, waits until it answers and prints the address and password. Run it again to upgrade or to change `--port`, `--bind`, `--version`, `--read-only` or `--stacks`; the password and other settings are kept
+- Uninstall script: removes Captain's container, network, image and install folder, and asks before deleting its data volume (`--yes`, `--purge` for no questions). It never deletes a folder the install script didn't create and refuses a `captain` container that isn't Captain
+- CI lints both scripts with shellcheck
+
 ## 0.2.0
 
 - Cleanup: stopped containers are only pre-selected when they're 7+ days old, part of a compose project and hold less than 50 MB of their own data; ones started by hand or holding data are shown but left unticked, with a "212 MB not in a volume" warning, and the confirmation names them
