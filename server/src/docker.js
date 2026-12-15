@@ -196,8 +196,20 @@ export async function logs(id, tail) {
   return info.Config.Tty ? buf.toString('utf8') : demux(buf);
 }
 
+// `docker system df` walks the whole layer graph and is the slowest call in the poll loop, but
+// disk usage only changes when images or containers come and go, so a short cache is plenty.
+const DF_TTL_MS = 60_000;
+let dfCache = { at: 0, value: null };
+
+async function dockerDf() {
+  if (dfCache.value && Date.now() - dfCache.at < DF_TTL_MS) return dfCache.value;
+  const df = await docker.df().catch(() => null);
+  dfCache = { at: Date.now(), value: df };
+  return df;
+}
+
 export async function system() {
-  const [info, df] = await Promise.all([docker.info(), docker.df().catch(() => null)]);
+  const [info, df] = await Promise.all([docker.info(), dockerDf()]);
   const sumSize = (arr, key) => (arr || []).reduce((n, x) => n + (x[key] || 0), 0);
   return {
     containers: info.Containers,
@@ -314,6 +326,7 @@ export async function cleanupRun(body = {}) {
   const removed = { containers: 0, images: 0, unusedImages: 0, networks: 0, volumes: 0, buildCache: false };
   const freed = { containers: 0, images: 0, volumes: 0, buildCache: 0 };
   const failed = [];
+  dfCache = { at: 0, value: null }; // disk usage just changed: drop the cached df
 
   for (const id of strings(body.containers)) {
     try {
