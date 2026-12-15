@@ -747,11 +747,14 @@ const patcher = createPatcher({
   jobStatus: (id) => jobStatus(id),
   resolve: async (ref) => (await docker.getImage(ref).inspect()).Id,
   scan: (id) => scanner.scan(id),
+  dataDir,
 });
 
 async function patchInfo(imageId, ref, summary, keys) {
   const tool = await copaStatus();
   const e = patcher.get(imageId);
+  // If Captain restarted after a patch finished but before its scan was saved, scan it again.
+  if (e?.status === 'done' && e.patchedId && !scanner.detail(e.patchedId)) scanner.scan(e.patchedId);
   let result = null;
   if (e) {
     const done = e.patchedId ? scanner.detail(e.patchedId) : null;

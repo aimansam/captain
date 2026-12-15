@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { copaArgs, createPatcher, patchPlan } from '../src/patch.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'captain-patch-'));
 
 const scan = (extra = {}) => ({
   status: 'done', os: { family: 'alpine', name: '3.20.3' },
@@ -55,4 +60,41 @@ test('patcher: a failed copa run is reported, not scanned', async () => {
   for (let i = 0; i < 100 && p.get('sha256:src').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
   assert.equal(p.get('sha256:src').status, 'failed');
   assert.match(p.get('sha256:src').error, /see the log/);
+});
+
+test('patcher: a finished patch and its patched image survive a restart', async () => {
+  const dir = tmp();
+  const scanned = [];
+  const patchedId = `sha256:${'p'.repeat(64)}`;
+  const opts = (onScan) => ({
+    start: async () => 'j1', jobStatus: () => ({ status: 'done' }),
+    resolve: async () => patchedId, scan: onScan, pollMs: 2, dataDir: dir,
+  });
+  const p = createPatcher(opts((id) => scanned.push(id)));
+  await p.start('sha256:src', patchPlan({ ref: 'redis:7-alpine', scan: scan() }));
+  for (let i = 0; i < 100 && p.get('sha256:src').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(p.get('sha256:src').status, 'done');
+  assert.deepEqual(scanned, [patchedId]);
+
+  const again = createPatcher(opts(() => {}));
+  assert.equal(again.get('sha256:src').status, 'done');
+  assert.equal(again.get('sha256:src').plan.output, 'redis:7-alpine-patched');
+  assert.deepEqual([...again.patchedIds()], [patchedId]);
+});
+
+test('patcher: a patch interrupted by a restart is marked failed, not left running', async () => {
+  const dir = tmp();
+  const job = { status: 'running' };
+  const p = createPatcher({
+    start: async () => 'j-running', jobStatus: () => job,
+    resolve: async () => 'x', scan: () => {}, pollMs: 2, dataDir: dir,
+  });
+  await p.start('sha256:src', patchPlan({ ref: 'redis:7-alpine', scan: scan() }));
+  const again = createPatcher({
+    start: async () => 'x', jobStatus: () => ({}), resolve: async () => 'x', scan: () => {}, dataDir: dir,
+  });
+  assert.equal(again.get('sha256:src').status, 'failed');
+  assert.match(again.get('sha256:src').error, /restarted/);
+  job.status = 'done'; // let the first patcher's follow loop finish
+  for (let i = 0; i < 100 && p.get('sha256:src').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
 });

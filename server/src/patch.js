@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseRef } from './updates.js';
 
 // Patching OS packages of an image with Copacetic (copa): it upgrades the image's apk/apt/rpm
@@ -48,24 +50,52 @@ export const copaArgs = (plan, { addr = null, timeout = '15m' } = {}) => [
  * @param o.resolve     (ref) => Promise<imageId>  the patched image's ID once loaded
  * @param o.scan        (imageId) => void          queue a scan of the patched image
  */
-export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, now = Date.now }) {
+export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, now = Date.now, dataDir = null }) {
   const patches = new Map(); // source imageId -> { status, plan, jobId, patchedId, startedAt, error }
+  // Saved when a patch starts and ends, so the result and the patched image survive a restart.
+  // Without a data directory (tests, dev) patches stay in memory only.
+  const patchesFile = dataDir ? path.join(dataDir, 'patches.json') : null;
+
+  const persist = () => {
+    if (!patchesFile) return;
+    try {
+      fs.mkdirSync(path.dirname(patchesFile), { recursive: true });
+      fs.writeFileSync(`${patchesFile}.tmp`, JSON.stringify(Object.fromEntries(patches)));
+      fs.renameSync(`${patchesFile}.tmp`, patchesFile);
+    } catch { /* read-only volume: patches stay in memory */ }
+  };
+
+  if (patchesFile) {
+    try {
+      for (const [imageId, e] of Object.entries(JSON.parse(fs.readFileSync(patchesFile, 'utf8')))) {
+        if (!e?.plan) continue;
+        // Captain stopped mid-patch, which also killed the copa process.
+        if (e.status === 'running') Object.assign(e, { status: 'failed', error: 'Captain restarted during the patch' });
+        patches.set(imageId, e);
+      }
+      persist();
+    } catch { /* no saved patches yet */ }
+  }
 
   async function follow(entry) {
-    for (;;) {
-      await new Promise((r) => setTimeout(r, pollMs));
-      let job;
-      try { job = await jobStatus(entry.jobId); } catch { Object.assign(entry, { status: 'failed', error: 'the patch job was lost' }); return; }
-      if (job.status === 'running') continue;
-      if (job.status !== 'done') { Object.assign(entry, { status: 'failed', error: 'copa failed: see the log' }); return; }
-      try {
-        entry.patchedId = await resolve(entry.plan.output);
-        entry.status = 'done';
-        scan(entry.patchedId);
-      } catch {
-        Object.assign(entry, { status: 'failed', error: `copa finished but ${entry.plan.output} isn't in Docker` });
+    try {
+      for (;;) {
+        await new Promise((r) => setTimeout(r, pollMs));
+        let job;
+        try { job = await jobStatus(entry.jobId); } catch { Object.assign(entry, { status: 'failed', error: 'the patch job was lost' }); return; }
+        if (job.status === 'running') continue;
+        if (job.status !== 'done') { Object.assign(entry, { status: 'failed', error: 'copa failed: see the log' }); return; }
+        try {
+          entry.patchedId = await resolve(entry.plan.output);
+          entry.status = 'done';
+          scan(entry.patchedId);
+        } catch {
+          Object.assign(entry, { status: 'failed', error: `copa finished but ${entry.plan.output} isn't in Docker` });
+        }
+        return;
       }
-      return;
+    } finally {
+      persist();
     }
   }
 
@@ -75,6 +105,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
       const entry = { status: 'running', plan, jobId: null, patchedId: null, startedAt: now(), error: null };
       entry.jobId = await start(plan);
       patches.set(imageId, entry);
+      persist();
       follow(entry).catch(() => {});
       return { jobId: entry.jobId, output: plan.output };
     },
