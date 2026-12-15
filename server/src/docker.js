@@ -1339,9 +1339,9 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
       // A switch that was rolled back leaves a "done" patch with no applied record; forget it so
       // this image is patched again instead of skipped.
       const pe = patcher.get(t.imageId);
-      if (pe?.status === 'done' && !appliedFor(t.imageId)) patcher.forget(t.imageId);
+      if (pe && (pe.status === 'failed' || (pe.status === 'done' && !appliedFor(t.imageId)))) patcher.forget(t.imageId);
       const ae = appPatcher.get(t.imageId);
-      if (ae?.status === 'done' && !appliedFor(t.imageId)) appPatcher.forget(t.imageId);
+      if (ae && (ae.status === 'failed' || (ae.status === 'done' && !appliedFor(t.imageId)))) appPatcher.forget(t.imageId);
       if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
       let plan = patchPlan({ ref: t.refs[0] || null, scan: scanner.summary(t.imageId) });
       if (plan.ok) {
