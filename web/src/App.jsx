@@ -202,7 +202,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
           <input placeholder="Search name, image, project or port" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="seg">
-          {['all', 'running', 'stopped'].map((f) => (
+          {['running', 'stopped', 'all'].map((f) => (
             <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f}</button>
           ))}
         </div>
