@@ -24,16 +24,18 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             web/package-lock.json
-      - name: Server tests
+      - name: Server tests and lint
         working-directory: server
         run: |
           npm ci
           npm test
-      - name: Web tests and build
+          npm run lint
+      - name: Web tests, lint and build
         working-directory: web
         run: |
           npm ci
           npm test
+          npm run lint
           npm run build
       - name: Build image
         run: docker build -t captain:ci .
