@@ -957,6 +957,8 @@ const patchResultSummary = (e) => e && {
   status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error || null, startedAt: e.startedAt || null,
   autoApply: Boolean(e.apply), applyDone: Boolean(e.applyDone), applyError: e.applyError || null, applyJobId: e.applyJobId || null,
   applyManual: e.applyManual || [], applyStandalone: e.applyStandalone || [], applyBlocked: e.applyBlocked || [],
+  appPatch: e.appPatch ? { status: e.appPatch.status, output: e.appPatch.output || null, applyJobId: e.appPatch.applyJobId || null } : null,
+  appPatchError: e.appPatchError || null,
 };
 
 export async function securityStatus() {
@@ -968,12 +970,14 @@ export function securityProgress() {
   const scans = scanner.progress();
   const checks = updates.progress();
   const patches = patcher.progress();
+  const appPatches = appPatcher.progress();
   const images = {};
-  for (const id of new Set([...Object.keys(scans), ...Object.keys(checks), ...Object.keys(patches)])) {
+  for (const id of new Set([...Object.keys(scans), ...Object.keys(checks), ...Object.keys(patches), ...Object.keys(appPatches)])) {
     images[id] = {
       ...(scans[id] || {}),
       ...(checks[id] ? { update: updateSummary(checks[id]) } : {}),
       ...(patches[id] ? { patch: patches[id] } : {}),
+      ...(!patches[id] && appPatches[id] ? { patch: appPatches[id] } : {}),
     };
   }
   return { images };
@@ -985,7 +989,7 @@ export async function securityImages() {
   ]);
   const byName = new Map(containers.map((c) => [c.name, c]));
   const ids = new Set(targets.map((t) => t.imageId));
-  scanner.forget(new Set([...ids, ...patcher.patchedIds(), ...appliedBackupIds()]));
+  scanner.forget(new Set([...ids, ...patcher.patchedIds(), ...appPatcher.patchedIds(), ...appliedBackupIds()]));
   updates.forget(ids);
   // Images that came into use without a scan (a patched copy, an updated tag) are scanned right
   // away, so switching to them shows results without a manual Scan click.
@@ -998,7 +1002,7 @@ export async function securityImages() {
     .map(({ users, digests, refs, staleContainers, ...t }) => {
       const ref = refs[0] || null;
       const scan = scanner.summary(t.imageId);
-      const e = patcher.get(t.imageId);
+      const e = patcher.get(t.imageId) || appPatcher.get(t.imageId);
       const upd = updates.get(t.imageId);
       const appliedEntry = appliedFor(t.imageId);
       const i = {
@@ -1281,6 +1285,7 @@ const patcher = createPatcher({
     entry.applyManual = r.manual || [];
     entry.applyStandalone = r.standalone || [];
     entry.applyBlocked = r.blocked || [];
+    await chainAppPatch(imageId, entry);
   },
   cleanup: async (plan) => { if (plan?.copaInput) await removePrepImage(plan.copaInput); },
   dataDir,
@@ -1323,15 +1328,21 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
     if (!tool.available) throw httpError(409, tool.reason);
     const targets = await imageTargets();
     const items = [];
+    const appItems = [];
     for (const t of targets) {
       if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
       let plan = patchPlan({ ref: t.refs[0] || null, scan: scanner.summary(t.imageId) });
       if (plan.ok) {
         plan = await preparePatchPlan(t.imageId, plan);
         items.push({ imageId: t.imageId, plan, apply });
+      } else if (!appPatcher.get(t.imageId)?.status) {
+        const app = await appPatchPlan(t.imageId);
+        if (app) appItems.push({ imageId: t.imageId, plan: app, apply: true });
       }
     }
-    return { queued: patcher.startAll(items) };
+    const queued = patcher.startAll(items);
+    const appQueued = appPatcher.startAll(appItems);
+    return { queued: queued + appQueued, osQueued: queued, appQueued };
   }
   if (!validImageId(imageId)) throw httpError(400, 'bad image id');
   const target = (await imageTargets()).find((t) => t.imageId === imageId);
@@ -1373,6 +1384,110 @@ const appliedFor = (imageId) => appliedEntryFor(imageId)?.entry || null;
 function appliedBackupIds() {
   return new Set(Object.values(applied).flatMap((e) => Object.values(e.tags || {}).filter(validImageId)));
 }
+
+// ---- app patches (build + apply) ----------------------------------------
+// App-library fixes (npm/pip/composer/…) can't be patched by copa; a patched copy is built with
+// `docker build` instead. `chainAppPatch` stacks it on top of an OS patch so one Patch click fixes
+// system packages and app libraries together, and `appPatcher` handles images with only app fixes.
+
+function appPatchCommands(detail) {
+  return (detail?.packages || [])
+    .filter((p) => p.kind === 'app' && p.upgrade?.command)
+    .map((p) => p.upgrade.command);
+}
+
+// The docker build command that turns `baseRef` into the app-patched copy, tagged <tag>-patched.
+function appPatchBuild(plan) {
+  return ['build', '--pull=false', '--progress=plain', '--label', `captain.app-patch-base=${plan.baseId}`,
+    '-t', plan.output, '-f', path.join(plan.dir, 'Dockerfile'), plan.dir];
+}
+
+function writeAppPatchDockerfile(plan, baseRef, commands) {
+  plan.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-app-patch-'));
+  fs.writeFileSync(path.join(plan.dir, 'Dockerfile'), ['FROM ' + baseRef, ...commands.map((c) => `RUN ${c}`)].join('\n'));
+  return plan;
+}
+
+async function awaitJob(jobId) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000).unref());
+    let job;
+    try { job = jobStatus(jobId); } catch { throw httpError(500, 'the job was lost'); }
+    if (job.status === 'running') continue;
+    if (job.status === 'done') return job;
+    throw httpError(409, explainFailure(job.output || '', { action: 'app patch', fallback: 'see the log' }));
+  }
+}
+
+// After an OS patch switched an image, build the app-patched copy on top of it and switch again.
+async function chainAppPatch(imageId, entry) {
+  if (!entry.apply || !entry.patchedId) return;
+  const commands = appPatchCommands(scanner.detail(imageId));
+  if (!commands.length) return;
+  const baseRef = entry.plan?.output;
+  if (!baseRef) return;
+  const plan = { output: baseRef, baseId: entry.patchedId, dir: null };
+  entry.appPatch = { status: 'running', output: baseRef, applyJobId: null };
+  appliedInFlight += 1;
+  try {
+    // Wait for the OS switch to recreate the containers, so the patched copy is the one in use.
+    if (entry.applyJobId) {
+      try { await awaitJob(entry.applyJobId); } catch { entry.appPatch = null; return; }
+    }
+    writeAppPatchDockerfile(plan, baseRef, commands);
+    const job = trackedJob(`app patch ${baseRef}`, [appPatchBuild(plan)], {
+      kind: 'patch', target: baseRef, detail: 'app',
+    });
+    await awaitJob(job.jobId);
+    const applied = await securityApplyPatch({ imageId: entry.patchedId, source: 'app' });
+    entry.appPatch = {
+      status: 'done', output: baseRef, applyJobId: applied.jobId || null,
+      applyManual: applied.manual || [], applyStandalone: applied.standalone || [], applyBlocked: applied.blocked || [],
+    };
+  } catch (e) {
+    entry.appPatchError = e.message || 'app patch failed';
+    entry.appPatch.status = 'failed';
+  } finally {
+    appliedInFlight -= 1;
+    if (plan.dir) fs.rmSync(plan.dir, { recursive: true, force: true });
+  }
+}
+
+// An app-only patch plan (no system package fix, but app libraries can be upgraded in a build).
+async function appPatchPlan(imageId) {
+  const detail = scanner.detail(imageId);
+  const commands = appPatchCommands(detail);
+  if (!commands.length) return null;
+  const target = (await imageTargets(true)).find((t) => t.imageId === imageId);
+  if (!target) return null;
+  const ref = target.refs[0] || target.tags[0] || null;
+  if (!ref || !validRef(ref) || ref.includes('@')) return null;
+  const base = await docker.getImage(imageId).inspect().catch(() => null);
+  if (!base?.Id) return null;
+  const plan = { output: patchedRefFor(ref), baseId: imageId, dir: null };
+  writeAppPatchDockerfile(plan, ref, commands);
+  return plan;
+}
+
+const appPatcher = createPatcher({
+  start: async (plan) => {
+    return trackedJob(`app patch ${plan.output}`, [appPatchBuild(plan)], {
+      kind: 'patch', target: plan.output, detail: 'app',
+    }).jobId;
+  },
+  jobStatus: (id) => jobStatus(id),
+  resolve: async (ref) => (await docker.getImage(ref).inspect()).Id,
+  scan: (id) => scanner.scan(id),
+  onDone: async (imageId, entry) => {
+    const r = await securityApplyPatch({ imageId, source: 'app' });
+    entry.applyJobId = r.jobId || null;
+    entry.applyManual = r.manual || [];
+    entry.applyStandalone = r.standalone || [];
+    entry.applyBlocked = r.blocked || [];
+  },
+  cleanup: async (plan) => { if (plan?.dir) fs.rmSync(plan.dir, { recursive: true, force: true }); },
+  dataDir,
+});
 
 // Counts of an original backup image, for the "Original backup: N findings (not counted)" note.
 // A tiny snapshot is kept on the applied record so it survives scan cleanup and restarts.

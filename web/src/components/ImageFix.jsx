@@ -411,6 +411,12 @@ function PatchBox({ detail, readOnly, onPatch, onLog }) {
         {r.applyError && (
           <p className="banner">Couldn't switch automatically: {r.applyError}. Use the button below to switch manually.</p>
         )}
+        {r.appPatchError && (
+          <p className="banner">System patch applied, but the app patch failed: {r.appPatchError}.</p>
+        )}
+        {r.appPatch?.status === 'done' && (
+          <p className="small ok-text">App patch built and switched on top of the system patch.</p>
+        )}
       </>
     );
   } else if (r?.status === 'done') {

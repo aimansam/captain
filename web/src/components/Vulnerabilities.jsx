@@ -518,6 +518,9 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
                 {i.patch?.result?.status === 'done' && !patchBusy(i) && i.patch.result.applyError && (
                   <span className="err-text small" title={i.patch.result.applyError}>Switch failed</span>
                 )}
+                {i.patch?.result?.status === 'done' && !patchBusy(i) && i.patch.result.appPatchError && (
+                  <span className="err-text small" title={i.patch.result.appPatchError}>app patch failed</span>
+                )}
                 {i.patch?.result?.status === 'done' && !patchBusy(i) && !i.patch.result.applyError && (
                   <span className="muted small" title={i.patch.result.output}>
                     {i.patch.result.applyDone

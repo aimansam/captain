@@ -201,6 +201,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, 
       const entry = {
         status: 'running', plan, jobId: null, patchedId: null, startedAt: now(), error: null,
         apply: Boolean(apply), applyDone: false, applyError: null, applyJobId: null, applyManual: [], applyStandalone: [], applyBlocked: [],
+        appPatch: null, appPatchError: null,
       };
       patches.set(imageId, entry);
       try {
@@ -223,6 +224,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, 
         patches.set(imageId, {
           status: 'queued', plan, jobId: null, patchedId: null, startedAt: now(), error: null,
           apply: Boolean(apply), applyDone: false, applyError: null, applyJobId: null, applyManual: [], applyStandalone: [], applyBlocked: [],
+          appPatch: null, appPatchError: null,
         });
         queue.push(imageId);
         queued += 1;
@@ -251,6 +253,8 @@ export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, 
           status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error || null, startedAt: e.startedAt || null,
           autoApply: Boolean(e.apply), applyDone: Boolean(e.applyDone), applyError: e.applyError || null, applyJobId: e.applyJobId || null,
           applyManual: e.applyManual || [], applyStandalone: e.applyStandalone || [], applyBlocked: e.applyBlocked || [],
+          appPatch: e.appPatch ? { status: e.appPatch.status, output: e.appPatch.output || null, applyJobId: e.appPatch.applyJobId || null } : null,
+          appPatchError: e.appPatchError || null,
         };
       }
       return out;
