@@ -86,3 +86,15 @@ test('read-only mode allows viewing and scanning but still blocks actions', asyn
   assert.equal((await t.call('/api/cleanup', { method: 'POST', body: {} })).status, 403);
   await t.close();
 });
+
+test('progress reports per-image scan state without re-listing', async () => {
+  const t = await start();
+  await t.login();
+  const image = (await t.call('/api/security/images')).json[0];
+  await t.call('/api/security/scan', { method: 'POST', body: { imageId: image.imageId } });
+  const p = (await t.call('/api/security/progress')).json;
+  assert.ok(['queued', 'scanning'].includes(p.images[image.imageId].status));
+  const done = await until(async () => (await t.call('/api/security/progress')).json.images[image.imageId].status === 'done');
+  assert.ok(done);
+  await t.close();
+});

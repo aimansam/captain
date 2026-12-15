@@ -34,6 +34,7 @@ export const api = {
   job: (id) => json(`/jobs/${id}`),
   securityChecks: () => json('/security/checks'),
   securityStatus: () => json('/security/status'),
+  securityProgress: () => json('/security/progress'),
   securityImages: () => json('/security/images'),
   securityImage: (id) => json(`/security/images/${encodeURIComponent(id)}`),
   securityScan: (body) => json('/security/scan', { method: 'POST', body: JSON.stringify(body) }),

@@ -30,6 +30,7 @@ export function createRoutes(d) {
 
   r.get('/security/checks', wrap(async (_q, res) => res.json(await d.securityChecks())));
   r.get('/security/status', wrap(async (_q, res) => res.json(await d.securityStatus())));
+  r.get('/security/progress', wrap(async (_q, res) => res.json(await d.securityProgress())));
   r.get('/security/images', wrap(async (_q, res) => res.json(await d.securityImages())));
   r.get('/security/images/:id', wrap(async (req, res) => res.json(await d.securityImage(req.params.id))));
   r.post('/security/scan', wrap(async (req, res) => {

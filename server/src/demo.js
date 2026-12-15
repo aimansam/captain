@@ -559,6 +559,14 @@ export async function securityStatus() {
   };
 }
 
+export function securityProgress() {
+  const images = {};
+  for (const t of demoTargets()) {
+    images[t.imageId] = { ...scanState(t.image), update: updateState(t.image) };
+  }
+  return { images };
+}
+
 export async function securityImages() {
   const byName = new Map((await listContainers()).map((c) => [c.name, c]));
   return demoTargets()

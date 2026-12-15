@@ -550,6 +550,17 @@ export async function securityStatus() {
   return { ...(await scanner.info()), ...scanner.busy(), checkingUpdates: updates.busy() };
 }
 
+/** Per-image scan and update progress, from the in-memory maps (no Docker calls). */
+export function securityProgress() {
+  const scans = scanner.progress();
+  const checks = updates.progress();
+  const images = {};
+  for (const id of new Set([...Object.keys(scans), ...Object.keys(checks)])) {
+    images[id] = { ...(scans[id] || {}), update: updateSummary(checks[id]) };
+  }
+  return { images };
+}
+
 export async function securityImages() {
   const [targets, containers] = await Promise.all([imageTargets(), listContainers()]);
   const byName = new Map(containers.map((c) => [c.name, c]));

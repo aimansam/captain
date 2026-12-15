@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api } from '../api.js';
 import { AutoUpdatePanel, BatchPanel, UpdateAllConfirm } from './AutoUpdate.jsx';
 import { Chevron } from './Icons.jsx';
@@ -109,13 +109,38 @@ export default function Updates({ readOnly, onOpenImage }) {
 
   useEffect(() => { load(); }, [load]);
 
+  const mergeProgress = useCallback(async () => {
+    try {
+      const p = await api.securityProgress();
+      setImages((prev) => prev && prev.map((i) => {
+        const x = p.images[i.imageId];
+        return x ? { ...i, ...x, update: x.update ?? i.update } : i;
+      }));
+    } catch { /* keep the last view */ }
+  }, []);
+
   const checking = images?.some((i) => i.update?.status === 'checking');
   const updating = Boolean(auto?.batch);
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (!checking && !updating) return undefined;
-    const t = setInterval(load, 1500);
+    if (!checking && !updating) {
+      if (wasBusy.current) { wasBusy.current = false; load(); }
+      return undefined;
+    }
+    wasBusy.current = true;
+    const tick = async () => {
+      await mergeProgress();
+      if (updating) {
+        try {
+          const a = await api.autoUpdate();
+          setAuto(a);
+          if (a.batch) setShownBatch(a.batch.id);
+        } catch { /* keep the last view */ }
+      }
+    };
+    const t = setInterval(tick, 1500);
     return () => clearInterval(t);
-  }, [checking, updating, load]);
+  }, [checking, updating, mergeProgress, load]);
 
   const check = async (body) => {
     try {

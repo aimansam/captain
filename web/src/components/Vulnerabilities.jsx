@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
 import { Chevron } from './Icons.jsx';
 import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
@@ -199,13 +199,30 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // While scanning or checking updates, merge the light progress poll instead of re-listing Docker.
+  const mergeProgress = useCallback(async () => {
+    try {
+      const p = await api.securityProgress();
+      setImages((prev) => prev && prev.map((i) => {
+        const x = p.images[i.imageId];
+        return x ? { ...i, ...x, update: x.update ?? i.update } : i;
+      }));
+    } catch { /* keep the last view */ }
+  }, []);
+
   const scanning = images?.some(busy);
   const checking = images?.some((i) => i.update?.status === 'checking');
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (!scanning && !checking) return undefined;
-    const t = setInterval(load, 1500);
+    if (!scanning && !checking) {
+      // Load the full data once a scan or update check finishes (priority, counts, sort).
+      if (wasBusy.current) { wasBusy.current = false; load(); }
+      return undefined;
+    }
+    wasBusy.current = true;
+    const t = setInterval(mergeProgress, 1500);
     return () => clearInterval(t);
-  }, [scanning, checking, load]);
+  }, [scanning, checking, mergeProgress, load]);
 
   const act = (call) => async (body) => {
     try {

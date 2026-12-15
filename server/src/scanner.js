@@ -248,6 +248,15 @@ export function createScanner({
       const { vulns, keys, ...rest } = results.get(imageId) || { status: 'never' };
       return rest;
     },
+    /** Per-image scan state for polling progress without listing Docker again. */
+    progress() {
+      const out = {};
+      for (const [id, r] of results) {
+        const { vulns, keys, ...rest } = r;
+        out[id] = rest;
+      }
+      return out;
+    },
     detail: (imageId) => results.get(imageId) || null,
     refResult: (ref) => refs.get(ref) || null,
     forget(validIds) {
