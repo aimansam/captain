@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Cleanup: stopped containers are only pre-selected when they're 7+ days old, part of a compose project and hold less than 50 MB of their own data; ones started by hand or holding data are shown but left unticked, with a "212 MB not in a volume" warning, and the confirmation names them
 - Cleanup: new **Unused images** section for tagged images no container uses (previously only dangling images were offered, often a small part of the reclaimable space); never pre-selected, removed tag by tag and never forced
