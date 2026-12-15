@@ -289,6 +289,38 @@ function UsePatched({ output, apply }) {
   );
 }
 
+// Point the tags the containers use at the patched copy, then recreate those compose services.
+function ApplyPatchedButton({ imageId, source, onLog, label }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    setMsg('');
+    try {
+      const r = await api.securityApply(imageId, source);
+      const extra = [...(r.manual || []), ...(r.standalone || [])];
+      if (r.jobId) {
+        setMsg(`Retagged ${r.tagged.join(', ')}; recreating ${r.projects.join(', ')}.`);
+        onLog?.(r.jobId, label);
+      } else {
+        setMsg(`Retagged ${r.tagged.join(', ')}.${extra.length ? ` Recreate ${extra.join(', ')} to use it.` : ''}`);
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="apply">
+      <button className="small-btn" disabled={busy} onClick={go}>{busy ? 'Switching…' : label}</button>
+      {msg && <span className="muted small"> {msg}</span>}
+      {error && <p className="banner">{error}</p>}
+    </div>
+  );
+}
+
 /** Patch the image's system packages with copa, and what that did. */
 function PatchBox({ detail, readOnly, onPatch, onLog }) {
   const [busy, setBusy] = useState(false);
@@ -345,6 +377,14 @@ function PatchBox({ detail, readOnly, onPatch, onLog }) {
                   : <button className="small-btn" disabled={busy} onClick={start}>Patch {p.plan.fixable} fixable {p.plan.fixable === 1 ? 'finding' : 'findings'}</button>}
               </>
             )
+      )}
+      {r?.status === 'done' && !readOnly && detail.imageId && (
+        <ApplyPatchedButton
+          imageId={detail.imageId}
+          source="os"
+          onLog={onLog}
+          label="Switch to patched copy (retag + recreate)"
+        />
       )}
       {r && r.status !== 'running' && !scanning && p.available && p.plan.ok && !readOnly && (
         <button className="link small" disabled={busy} onClick={start}>Patch again</button>
@@ -471,6 +511,14 @@ export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCh
                     {appNoCmd > 0 && ` · ${appNoCmd} not patchable (rebuilt binaries)`}.
                   </p>
                   {detail.apply && <UsePatched output={appRef} apply={detail.apply} />}
+                  {!readOnly && image?.imageId && (
+                    <ApplyPatchedButton
+                      imageId={image.imageId}
+                      source="app"
+                      onLog={onLog}
+                      label="Switch to app-patched copy (retag + recreate)"
+                    />
+                  )}
                 </>
               ) : (
                 <Diff

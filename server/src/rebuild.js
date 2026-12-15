@@ -57,14 +57,21 @@ export function composeSpec(labels = {}) {
 export const isRebuildable = (spec) =>
   Boolean(spec) && fs.existsSync(spec.dir) && spec.files.every((f) => fs.existsSync(f));
 
+const composeBase = (project, spec) =>
+  ['compose', '-p', project, '--project-directory', spec.dir, ...spec.files.flatMap((f) => ['-f', f])];
+
 export function commandsFor(project, spec, { pull = false } = {}) {
-  const base = ['compose', '-p', project, '--project-directory', spec.dir, ...spec.files.flatMap((f) => ['-f', f])];
+  const base = composeBase(project, spec);
   const cmds = [];
   // --ignore-pull-failures: images that exist only here (a patched copy, a local tag) can't be pulled.
   if (pull) cmds.push([...base, 'pull', '--ignore-buildable', '--ignore-pull-failures']);
   cmds.push([...base, 'up', '-d', '--build']);
   return cmds;
 }
+
+// Recreate specific services after an image tag was repointed (e.g. to a patched copy).
+export const recreateCommand = (project, spec, services = []) =>
+  [...composeBase(project, spec), 'up', '-d', '--force-recreate', ...services];
 
 // Child processes get a minimal environment so Captain's own secrets never reach a build.
 const childEnv = () => ({

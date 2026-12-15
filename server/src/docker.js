@@ -13,7 +13,7 @@ import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, describeVolume, judgeContainer, unusedImages } from './cleanup.js';
 import {
-  commandsFor, composeSpec, configureJobs, getJob as jobStatus, isRebuildable, startJob, validProjectName,
+  commandsFor, composeSpec, configureJobs, getJob as jobStatus, isRebuildable, recreateCommand, startJob, validProjectName,
 } from './rebuild.js';
 
 const docker = new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/docker.sock' });
@@ -792,6 +792,76 @@ export async function securityPatch({ imageId } = {}) {
   const tool = await copaStatus();
   if (!tool.available) throw httpError(409, tool.reason);
   return patcher.start(imageId, plan);
+}
+
+// Split an image reference into the repo and tag Docker's tagging API needs; null for a digest.
+const tagParts = (ref) => {
+  if (!validRef(ref) || ref.includes('@')) return null;
+  const slash = ref.lastIndexOf('/');
+  const colon = ref.lastIndexOf(':');
+  if (colon <= slash) return { repo: ref, tag: 'latest' };
+  return { repo: ref.slice(0, colon), tag: ref.slice(colon + 1) };
+};
+
+// Matches the name the web UI builds for the app-patched copy: <name>:<tag>-app-patched.
+const appPatchedRef = (ref) => {
+  const at = ref.indexOf('@');
+  const base = at >= 0 ? ref.slice(0, at) : ref;
+  const slash = base.lastIndexOf('/');
+  const colon = base.lastIndexOf(':');
+  const name = colon > slash ? base.slice(0, colon) : base;
+  const tag = (colon > slash ? base.slice(colon + 1) : 'latest').slice(0, 110);
+  return `${name}:${tag}-app-patched`;
+};
+
+/**
+ * Point the tags the containers use at the patched copy (copa's <tag>-patched or the app-patched
+ * copy) and recreate those compose services, so no compose file has to change.
+ */
+export async function securityApplyPatch({ imageId, source = 'os' } = {}) {
+  if (!validImageId(imageId)) throw httpError(400, 'bad image id');
+  const target = (await imageTargets(true)).find((t) => t.imageId === imageId);
+  if (!target) throw httpError(404, 'image is not used by any container');
+  let patchedId = null;
+  if (source === 'app') {
+    for (const ref of [...target.refs, ...target.tags]) {
+      if (!validRef(ref)) continue;
+      const img = await docker.getImage(appPatchedRef(ref)).inspect().catch(() => null);
+      if (img?.Id) { patchedId = img.Id; break; }
+    }
+    if (!patchedId) throw httpError(409, 'No <tag>-app-patched image in Docker: build it first with the one-line command.');
+  } else {
+    const e = patcher.get(imageId);
+    if (e?.status !== 'done' || !validImageId(e.patchedId)) throw httpError(409, 'Patch the image first.');
+    patchedId = e.patchedId;
+  }
+  const present = await docker.getImage(patchedId).inspect().catch(() => null);
+  if (!present?.Id) throw httpError(409, 'The patched image is no longer in Docker.');
+  const tagged = [];
+  for (const ref of new Set([...target.refs, ...target.tags])) {
+    const parts = tagParts(ref);
+    if (!parts) continue;
+    await docker.getImage(patchedId).tag({ repo: parts.repo, tag: parts.tag });
+    tagged.push(ref);
+  }
+  if (!tagged.length) throw httpError(409, 'The containers run by digest, so retagging will not change what compose uses.');
+  const plan = applyPlan(target);
+  const cmds = [];
+  const manual = [];
+  for (const p of plan.projects) {
+    if (p.self || !p.rebuildable || !p.dir || !p.files?.length) { manual.push(p.project); continue; }
+    cmds.push(recreateCommand(p.project, { dir: p.dir, files: p.files }, p.services));
+  }
+  const jobId = cmds.length
+    ? startJob(`use patched copy for ${target.refs[0] || target.tags[0] || imageId.slice(7, 19)}`, cmds).jobId
+    : null;
+  return {
+    tagged,
+    jobId,
+    projects: plan.projects.filter((p) => !p.self && p.rebuildable).map((p) => p.project),
+    manual,
+    standalone: plan.standalone,
+  };
 }
 
 // ---- update all / automatic updates --------------------------------------

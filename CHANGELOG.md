@@ -17,6 +17,7 @@
 - App-library findings now show a single terminal command that builds a `<tag>-app-patched` copy with each library upgraded to its latest version (pip, composer, npm/yarn/pnpm, gem), or say why it needs a rebuild (Go)
 - Fix packages now list every fixable package even on images with more than 500 findings, and choose the fixed version from the installed series
 - Fix packages now warns when a newer upstream image exists (with a one-click update check) or the scan is in progress or stale, auto-scans images that come into use, summarises the app-library build command, and offers a Rebuild button for newer-version updates; the Update tab lists which bind mounts and volumes to back up first
+- Patch results and app-patched builds can be applied in one click: Captain retags the copy onto the tags the containers use and force-recreates those compose services (a pull restores upstream)
 
 ## 0.4.0
 
