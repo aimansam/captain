@@ -54,6 +54,17 @@ test('parseTrivy caps the stored list but not the counts', () => {
   assert.equal(r.vulns.length, 500);
 });
 
+test('package fixes cover findings past the stored-vuln cap', () => {
+  const many = Array.from({ length: 520 }, (_, i) => ({
+    VulnerabilityID: `CVE-${i}`, PkgName: `pkg-${i}`, InstalledVersion: '1', FixedVersion: '2', Severity: 'CRITICAL',
+  }));
+  many.push({ VulnerabilityID: 'CVE-Z', PkgName: 'zlib', InstalledVersion: '1', FixedVersion: '2.0', Severity: 'LOW' });
+  const r = parseTrivy({ Results: [{ Vulnerabilities: many }] });
+  assert.equal(r.vulns.length, 500);
+  assert.ok(!r.vulns.some((v) => v.pkg === 'zlib'), 'zlib is past the stored cap');
+  assert.ok(r.packages.some((p) => p.pkg === 'zlib' && p.fixedIn === '2.0'), 'but still listed as a package fix');
+});
+
 test('a scan runs, stores the parsed report and persists it', async () => {
   const dir = tmp();
   const s = fake(json(trivyReport), dir);

@@ -121,6 +121,16 @@ test('versions compare numerically, part by part', () => {
   assert.equal(compareVersions('2.4', '2.4'), 0);
 });
 
+test('package fixes choose the fixed branch that matches the installed series', () => {
+  const p = packageFixes([
+    { id: 'A', pkg: 'openssl', installed: '1.1.1k', fixed: '1.1.1w, 3.0.12', severity: 'HIGH' },
+    { id: 'B', pkg: 'libfoo', installed: '1.9', fixed: '2.0, 3.0', severity: 'MEDIUM' },
+  ]);
+  const by = Object.fromEntries(p.map((x) => [x.pkg, x.fixedIn]));
+  assert.equal(by.openssl, '1.1.1w');
+  assert.equal(by.libfoo, '2.0');
+});
+
 test('package fixes: newest fixed version per package, worst first', () => {
   const p = packageFixes([
     { id: 'A', pkg: 'openssl', installed: '3.0.1', fixed: '3.0.9', severity: 'MEDIUM' },

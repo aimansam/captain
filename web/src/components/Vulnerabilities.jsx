@@ -183,6 +183,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const [images, setImages] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [rebuild, setRebuild] = useState(null); // { project, pull }
   const [sort, setSort] = useState('priority');
 
@@ -216,7 +217,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   useEffect(() => {
     if (!scanning && !checking) {
       // Load the full data once a scan or update check finishes (priority, counts, sort).
-      if (wasBusy.current) { wasBusy.current = false; load(); }
+      if (wasBusy.current) { wasBusy.current = false; setNotice(''); load(); }
       return undefined;
     }
     wasBusy.current = true;
@@ -225,11 +226,14 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   }, [scanning, checking, mergeProgress, load]);
 
   const act = (call) => async (body) => {
+    setNotice('');
     try {
-      await call(body);
+      const r = await call(body);
       await load();
+      return r;
     } catch (e) {
       setError(e.message);
+      return null;
     }
   };
   const scan = act(api.securityScan);
@@ -300,13 +304,17 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
               {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
-          <button disabled={!available || scanning} onClick={() => scan({ all: true })}>
+          <button disabled={!available || scanning} onClick={async () => {
+            const r = await scan({ all: true });
+            if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use is already scanned.');
+          }}>
             {scanning ? 'Scanning…' : 'Scan all'}
           </button>
         </div>
         {sort === 'priority' && (
           <p className="muted small sort-note">Fixable critical and high findings first, weighted by how reachable each image's containers are.</p>
         )}
+        {notice && <p className="muted small">{notice}</p>}
 
         {[...(images || [])].sort(SORTS[sort][1]).map((i) => (
           <div key={i.imageId} className="img">

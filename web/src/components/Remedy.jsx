@@ -107,6 +107,10 @@ export function FixBlock({ id, check }) {
   const hasChange = main && main.lines.some((l) => l.t !== 'ctx');
   const hasRemovals = main && main.lines.some((l) => l.t === 'rem');
   const hasAdditions = main && main.lines.some((l) => l.t === 'add');
+  const addOnlyKeys = c && hasChange
+    ? (fix.changes || []).filter((x) => x.key && x.add.length && !x.remove.length).map((x) => x.key)
+    : [];
+  const acceptRemoves = acceptDiff.lines.some((l) => l.t === 'rem');
 
   return (
     <div className="fix">
@@ -122,6 +126,13 @@ export function FixBlock({ id, check }) {
       {hasChange && hasRemovals && (
         <p className="muted small">
           {hasAdditions ? 'Remove the lines marked −, then add the lines marked +.' : 'Delete the lines marked −.'}
+        </p>
+      )}
+      {addOnlyKeys.length > 0 && (
+        <p className="muted small">
+          If your service already has {addOnlyKeys.map((k, i) => (
+            <span key={k}>{i > 0 && ', '}<code>{k}:</code></span>
+          ))}, add the + line under it instead of adding a second entry.
         </p>
       )}
       {fix.extra && (
@@ -142,7 +153,12 @@ export function FixBlock({ id, check }) {
       {accept && (
         <>
           <p className="muted small">Captain then counts it as accepted instead of open. This needs the container recreated too.</p>
-          <Diff lines={acceptDiff.lines} copy={acceptDiff.paste} />
+          <Diff
+            lines={acceptDiff.lines}
+            copy={acceptDiff.paste}
+            copyLabel={acceptRemoves ? 'Copy added lines' : undefined}
+          />
+          {acceptRemoves && <p className="muted small">Remove the lines marked −, then add the lines marked +.</p>}
         </>
       )}
     </div>

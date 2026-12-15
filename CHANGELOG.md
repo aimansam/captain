@@ -15,6 +15,7 @@
 - Patch results now survive a restart; an interrupted patch shows as failed instead of stuck running
 - Patch suggests a `docker-compose.override.yml` snippet (`pull_policy: never`) for the patched copy, and config fixes that replace values now say to remove the old lines and label the copy as the added lines only
 - App-library findings now show the package-manager command that upgrades each library (pip, composer, npm/yarn/pnpm, gem), or say why it needs a rebuild (Go)
+- Fix packages now list every fixable package even on images with more than 500 findings, and choose the fixed version from the installed series
 
 ## 0.4.0
 

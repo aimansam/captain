@@ -228,18 +228,19 @@ function UsePatched({ output, apply }) {
     ...services.flatMap((s) => [`  ${s}:`, `    image: ${output}`, '    pull_policy: never']),
   ].join('\n');
   const isOverride = (f) => /override\.ya?ml$/i.test(f);
-  const overrideName = (p) => {
-    const base = (p.files.find((f) => !isOverride(f)) || p.files[0] || 'docker-compose.yml').split('/').pop();
-    return base.replace(/(\.ya?ml)$/i, '.override$1');
-  };
+  const isDefaultName = (f) => /^(docker-)?compose\.ya?ml$/i.test(f);
+  const overrideName = (base) => (base || 'docker-compose.yml').replace(/(\.ya?ml)$/i, '.override$1');
   const projects = apply.projects.map((p) => {
     const services = p.services?.length ? p.services : null;
     if (!services || !p.dir) return { project: p.project, snippet: null };
     const existing = p.files.find(isOverride);
+    const base = (p.files.find((f) => !isOverride(f)) || p.files[0] || 'docker-compose.yml').split('/').pop();
     return {
       project: p.project,
       dir: p.dir,
-      file: existing ? existing.split('/').pop() : overrideName(p),
+      base,
+      custom: !existing && !isDefaultName(base),
+      file: existing ? existing.split('/').pop() : overrideName(base),
       existing: Boolean(existing),
       snippet: override(services),
     };
@@ -250,7 +251,11 @@ function UsePatched({ output, apply }) {
         <div key={p.project}>
           <p className="muted">
             In {p.project}: add this to <code>{p.file}</code> in <code>{p.dir}</code>
-            {p.existing ? ', then Rebuild.' : ', then run docker compose up -d there.'}
+            {p.existing
+              ? ', then Rebuild.'
+              : p.custom
+                ? <>, then run <code>docker compose -f {p.base} -f {p.file} up -d</code> there.</>
+                : <>, then run <code>docker compose up -d</code> there.</>}
           </p>
           <Diff lines={p.snippet.split('\n').map((s) => ({ t: 'add', s }))} copy={p.snippet} />
         </div>
@@ -397,7 +402,7 @@ export function Packages({ detail, readOnly, onPatch, onLog }) {
                 <p className="muted small">Use the image's <code>pip</code> or its virtualenv path (e.g. <code>/opt/venv/bin/pip</code>) if it isn't on <code>PATH</code>.</p>
               )}
               {appManagers.has('composer') && (
-                <p className="muted small"><code>composer</code> must be in the build stage; adjust the working directory if the app lives elsewhere.</p>
+                <p className="muted small"><code>composer</code> must be in the build stage; the update can conflict with the app's pinned versions, so test the rebuilt image.</p>
               )}
             </>
           )}

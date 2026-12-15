@@ -82,6 +82,26 @@ test('patcher: a finished patch and its patched image survive a restart', async 
   assert.deepEqual([...again.patchedIds()], [patchedId]);
 });
 
+test('patcher: loaded patches are capped to the newest entries', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'patches.json');
+  const saved = {};
+  for (let i = 0; i < 105; i += 1) {
+    saved[`sha256:${String(i).padStart(64, '0')}`] = {
+      status: 'done', plan: { ok: true, input: 'redis:7', tag: '7-patched', output: 'redis:7-patched', fixable: 1 },
+      jobId: `j${i}`, patchedId: null, startedAt: i, error: null,
+    };
+  }
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const p = createPatcher({
+    start: async () => 'x', jobStatus: () => ({}), resolve: async () => 'x', scan: () => {}, dataDir: dir,
+  });
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(Object.keys(kept).length, 100);
+  assert.ok(kept[`sha256:${String(104).padStart(64, '0')}`]);
+  assert.equal(p.get(`sha256:${String(0).padStart(64, '0')}`), null);
+});
+
 test('patcher: a patch interrupted by a restart is marked failed, not left running', async () => {
   const dir = tmp();
   const job = { status: 'running' };

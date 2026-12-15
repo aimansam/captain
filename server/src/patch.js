@@ -13,6 +13,7 @@ export const COPA_FAMILIES = new Set([
 ]);
 
 const TAG_RE = /^[\w][\w.-]{0,127}$/;
+const MAX_PATCHES = 100;
 
 /**
  * Whether an image can be patched, and as what.
@@ -65,6 +66,16 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
     } catch { /* read-only volume: patches stay in memory */ }
   };
 
+  // Keep the newest entries; older source images have been replaced by newer ones anyway.
+  const prune = () => {
+    if (patches.size <= MAX_PATCHES) return;
+    const keep = [...patches.entries()]
+      .sort((a, b) => (b[1].startedAt || 0) - (a[1].startedAt || 0))
+      .slice(0, MAX_PATCHES);
+    patches.clear();
+    for (const [id, e] of keep) patches.set(id, e);
+  };
+
   if (patchesFile) {
     try {
       for (const [imageId, e] of Object.entries(JSON.parse(fs.readFileSync(patchesFile, 'utf8')))) {
@@ -73,6 +84,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
         if (e.status === 'running') Object.assign(e, { status: 'failed', error: 'Captain restarted during the patch' });
         patches.set(imageId, e);
       }
+      prune();
       persist();
     } catch { /* no saved patches yet */ }
   }
@@ -105,6 +117,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
       const entry = { status: 'running', plan, jobId: null, patchedId: null, startedAt: now(), error: null };
       entry.jobId = await start(plan);
       patches.set(imageId, entry);
+      prune();
       persist();
       follow(entry).catch(() => {});
       return { jobId: entry.jobId, output: plan.output };

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { diffScans, vulnKey } from './remedy.js';
+import { diffScans, packageFixes, vulnKey } from './remedy.js';
 
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 const SEVERITY_RANK = { CRITICAL: 5, HIGH: 4, MEDIUM: 3, LOW: 2, UNKNOWN: 1 };
@@ -67,6 +67,8 @@ export function parseTrivy(report) {
     keys: vulns.map(vulnKey),
     os: osInfo?.Family ? { family: osInfo.Family, name: osInfo.Name || '', eosl: Boolean(osInfo.EOSL) } : null,
     vulns: vulns.slice(0, MAX_VULNS),
+    // Package fixes come from all findings, not the capped list, so big images don't lose fixes.
+    packages: packageFixes(vulns),
   };
 }
 

@@ -642,7 +642,7 @@ export async function securityImage(imageId) {
     ...rest,
     scanned: Boolean(detail),
     patch: await patchInfo(imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
-    packages: packageFixes(rest.vulns),
+    packages: rest.packages || packageFixes(rest.vulns),
     update,
     apply: target ? applyPlan(target) : { projects: [], standalone: [] },
   };
@@ -754,7 +754,7 @@ async function patchInfo(imageId, ref, summary, keys) {
   const tool = await copaStatus();
   const e = patcher.get(imageId);
   // If Captain restarted after a patch finished but before its scan was saved, scan it again.
-  if (e?.status === 'done' && e.patchedId && !scanner.detail(e.patchedId)) scanner.scan(e.patchedId);
+  if (e?.status === 'done' && validImageId(e.patchedId) && !scanner.detail(e.patchedId)) scanner.scan(e.patchedId);
   let result = null;
   if (e) {
     const done = e.patchedId ? scanner.detail(e.patchedId) : null;

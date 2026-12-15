@@ -316,7 +316,7 @@ const appManager = (type = '') => {
   if (t.includes('pnpm')) return 'pnpm';
   if (t.includes('npm') || t.includes('node')) return 'npm';
   if (t.includes('bundler') || t.includes('gem') || t.includes('ruby')) return 'gem';
-  if (t.includes('go')) return 'go';
+  if (t === 'go' || t === 'golang' || t === 'gobinary' || t === 'gomod') return 'go';
   return null;
 };
 
@@ -359,16 +359,28 @@ export function appUpgrade({ pkg, type = '', target = null, fixedIn } = {}) {
   return { manager: null, command: null, note: `Update ${pkg} to ${fixedIn} with the app's package manager and rebuild.` };
 }
 
+// Leading version series (major), ignoring an epoch like `1:1.37.0`.
+const series = (v = '') => (String(v).replace(/^\d+:/, '').match(/^[^\d]*(\d+)/) || [])[1] || '';
+
+// FixedVersion can list one fixed version per branch ("1.1.1w, 3.0.12"). Prefer a fix in the
+// installed series; otherwise take the smallest step above the installed version.
+const fixedFor = (fixed, installed) => {
+  const branches = String(fixed).split(/,\s*/).filter(Boolean).sort(compareVersions);
+  const newer = branches.filter((b) => compareVersions(b, installed) > 0);
+  if (!newer.length) return branches[branches.length - 1] || '';
+  return newer.find((b) => series(b) === series(installed)) || newer[0];
+};
+
 /**
- * Packages to upgrade, from the stored findings: for each package with fixes, the lowest version
- * that fixes all of them, how many it fixes and the worst severity among them. Most important first.
+ * Packages to upgrade, from the findings: for each package with fixes, the fixed version it needs
+ * (highest across its findings), how many it fixes and the worst severity. Most important first.
  */
 export function packageFixes(vulns = []) {
   const byPkg = new Map();
   for (const v of vulns) {
     if (!v.fixed) continue;
-    // FixedVersion can list several branches ("1.1.1w, 3.0.12"); the newest covers this finding.
-    const fixed = v.fixed.split(/,\s*/).sort(compareVersions).pop();
+    const fixed = fixedFor(v.fixed, v.installed);
+    if (!fixed) continue;
     const kind = v.kind || 'os';
     const key = `${kind}|${v.pkg}|${v.target || ''}`;
     const p = byPkg.get(key) || {
