@@ -60,7 +60,8 @@ export const isRebuildable = (spec) =>
 export function commandsFor(project, spec, { pull = false } = {}) {
   const base = ['compose', '-p', project, '--project-directory', spec.dir, ...spec.files.flatMap((f) => ['-f', f])];
   const cmds = [];
-  if (pull) cmds.push([...base, 'pull', '--ignore-buildable']);
+  // --ignore-pull-failures: images that exist only here (a patched copy, a local tag) can't be pulled.
+  if (pull) cmds.push([...base, 'pull', '--ignore-buildable', '--ignore-pull-failures']);
   cmds.push([...base, 'up', '-d', '--build']);
   return cmds;
 }

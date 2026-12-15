@@ -13,6 +13,11 @@
 - Each image opens on its own page with Findings, Packages to upgrade and Update
 - **Update all**: pulls newer builds and recreates every compose project that has one, one at a time, with progress and a log per project
 - **Automatic updates**, opt-in per project: on a schedule (every 6 or 12 hours, daily or weekly) Captain checks the registries and updates the projects you switched on to newer builds of the same tag. New versions are never applied automatically; nothing runs in read-only mode
+- **Security score**: Security → Overview scores the setup out of 100 (grade A to F) from container settings, vulnerabilities, updates and coverage, and the Docker daemon, with the change since last week, a 60-day trend, a **Fix first** list of what costs the most points and a breakdown of every point lost. The grade also shows in the sidebar and on the dashboard
+- Images on the Vulnerabilities page show how reachable their containers are (open to the network, host network, this host only) and are sorted **Fix first** by default: fixable critical and high findings, weighed by that reachability. Sorting by findings or name is still there
+- Findings are marked **System** (base image packages) or **App** (libraries inside a program) with a Kind filter; the image's **Packages to upgrade** tab is now **Fix packages**, with system packages and app libraries apart and the file each library was found in
+- **Patch**: upgrades an image's outdated system packages with copa (bundled, about 30 MB) into a `<tag>-patched` copy, then scans it and shows what was fixed. Needs Docker's containerd image store or a BuildKit address in `COPA_BUILDKIT_ADDR`; disabled in read-only mode
+- Rebuild's pull step skips images that exist only on this host (`--ignore-pull-failures`), such as a patched copy
 - Fix: outgoing connections to far-away registries no longer time out where the container has no IPv6 route
 
 ## 0.3.0

@@ -36,7 +36,12 @@ def new_page(browser, scheme, scale=2):
 
 
 def security_shots(page):
-    page.click(".nav a:has-text('Security')")
+    page.click(".nav a:has-text('Overview')")
+    page.wait_for_selector(".fix-first li")
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "security-score.png")
+
+    page.click(".nav a:has-text('Config checks')")
     page.wait_for_selector(".check")
     page.locator(".check-head", has_text="Database port").click()
     page.locator(".fix-row", has_text="shop-postgres").get_by_role("button", name="Show fix").click()
@@ -108,8 +113,12 @@ def demo_gif(browser):
         img = img.resize((900, round(900 * img.height / img.width)), Image.LANCZOS)
         frames.append((img, ms))
 
-    # 1. config checks
-    page.click(".nav a:has-text('Security')")
+    # 1. the security score, then config checks
+    page.click(".nav a:has-text('Overview')")
+    page.wait_for_selector(".fix-first li")
+    page.wait_for_timeout(500)
+    snap(2600)
+    page.click(".nav a:has-text('Config checks')")
     page.wait_for_selector(".check")
     for head in page.locator(".check-head").all()[:2]:
         head.click()
@@ -153,7 +162,7 @@ def demo_gif(browser):
 
 
 def social_preview(browser):
-    shot = base64.b64encode((OUT / "security.png").read_bytes()).decode()
+    shot = base64.b64encode((OUT / "security-score.png").read_bytes()).decode()
     html = f"""<html><body style="margin:0;width:1280px;height:640px;overflow:hidden;
       background:linear-gradient(135deg,#0d1117 0%,#12233f 100%);font-family:Inter,system-ui,sans-serif;color:#e6edf3">
       <div style="position:absolute;left:64px;top:110px;width:540px">

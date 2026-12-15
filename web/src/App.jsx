@@ -8,13 +8,14 @@ import SecurityView from './components/SecurityView.jsx';
 import PortsView from './components/PortsView.jsx';
 import { portMatches } from './ports.js';
 import Sidebar from './components/Sidebar.jsx';
+import { ScoreCard } from './components/SecurityOverview.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import { Anchor, Broom, Menu, Search } from './components/Icons.jsx';
 import { go, pageOf, useRoute } from './router.js';
 
 const TITLES = {
   containers: 'Containers', ports: 'Ports',
-  config: 'Config checks', vulns: 'Vulnerabilities', updates: 'Updates', changes: 'Changes',
+  overview: 'Overview', config: 'Config checks', vulns: 'Vulnerabilities', updates: 'Updates', changes: 'Changes',
 };
 
 const POLL_MS = 3000;
@@ -185,6 +186,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
             <span className="value">{fmtBytes(totals.mem)}</span>
             <span className="hint">of {fmtBytes(system.memTotal)}</span>
           </div>
+          <ScoreCard />
           {system.disk && (
             <div className="card">
               <span className="label">Disk</span>

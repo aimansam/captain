@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../api.js';
+import { href } from '../router.js';
+import { Chevron } from './Icons.jsx';
+
+const TONE = { A: 'ok', B: 'ok', C: 'warn', D: 'bad', F: 'bad' };
+const WORD = { A: 'Strong', B: 'Good', C: 'Fair', D: 'Weak', F: 'Poor' };
+const PART_HINT = {
+  config: 'Risky container settings: published databases, privileged mode, the Docker socket, running as root.',
+  vulns: 'Fixable vulnerabilities in the images in use, weighted by how reachable their containers are.',
+  upkeep: 'Newer builds waiting, end-of-life base systems, and images not scanned yet.',
+  daemon: 'Settings of the Docker daemon itself.',
+};
+const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+function useScore() {
+  const [score, setScore] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try { setScore(await api.securityScore()); setError(''); } catch (e) { setError(e.message); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  return { score, error, load };
+}
+
+function Ring({ value, grade, size = 132 }) {
+  const r = size / 2 - 9;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg className={`ring t-${TONE[grade]}`} width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Score ${value} of 100`}>
+      <circle cx={size / 2} cy={size / 2} r={r} className="ring-track" />
+      <circle cx={size / 2} cy={size / 2} r={r} className="ring-value"
+        strokeDasharray={`${(c * value) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <text x="50%" y="47%" className="ring-num">{value}</text>
+      <text x="50%" y="67%" className="ring-of">of 100</text>
+    </svg>
+  );
+}
+
+function Trend({ history }) {
+  if (!history || history.length < 2) return null;
+  const w = 220;
+  const h = 44;
+  const lo = Math.min(...history.map((d) => d.score)) - 3;
+  const hi = Math.max(...history.map((d) => d.score)) + 3;
+  const x = (i) => (i / (history.length - 1)) * w;
+  const y = (s) => h - ((s - lo) / Math.max(1, hi - lo)) * h;
+  const pts = history.map((d, i) => `${x(i).toFixed(1)},${y(d.score).toFixed(1)}`).join(' ');
+  const last = history[history.length - 1];
+  return (
+    <svg className="trend" width={w} height={h + 4} viewBox={`0 -2 ${w} ${h + 4}`} role="img"
+      aria-label={`Score over the last ${history.length} days, from ${history[0].score} to ${last.score}`}>
+      <polyline points={pts} />
+      <circle cx={x(history.length - 1)} cy={y(last.score)} r="3" />
+    </svg>
+  );
+}
+
+function Part({ part }) {
+  const [open, setOpen] = useState(false);
+  const pct = Math.round((part.lost / part.max) * 100);
+  return (
+    <div className="part">
+      <button className="part-head" onClick={() => setOpen(!open)} disabled={!part.items.length} aria-expanded={open}>
+        <Chevron open={open} />
+        <span className="part-name">{part.label}</span>
+        <span className="part-bar"><span style={{ width: `${100 - pct}%` }} className={pct > 50 ? 'bad' : pct > 20 ? 'warn' : 'ok'} /></span>
+        <span className="part-pts">{part.lost ? `−${part.lost}` : 'full marks'}<span className="muted"> / {part.max}</span></span>
+      </button>
+      {open && (
+        <div className="part-body">
+          <p className="muted small">{PART_HINT[part.key]}</p>
+          <ul className="score-items">
+            {part.items.map((i) => (
+              <li key={`${i.label}|${i.detail}`}>
+                <a href={href(...i.to)}>{i.label}</a>
+                <span className="muted small">{i.detail}</span>
+                <span className="pts">−{i.points}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The score on the Containers page, linking to the overview. */
+export function ScoreCard() {
+  const { score } = useScore();
+  if (!score) return null;
+  return (
+    <a className={`card score-card t-${TONE[score.grade]}`} href={href('security', 'overview')}>
+      <span className="label">Security</span>
+      <span className="value">{score.score}<small> / 100</small> <span className={`grade g-${score.grade}`}>{score.grade}</span></span>
+      <span className="hint">
+        {score.change?.delta ? `${score.change.delta > 0 ? '+' : ''}${score.change.delta} since ${fmtDate(score.change.from)}` : WORD[score.grade]}
+      </span>
+    </a>
+  );
+}
+
+export default function SecurityOverview() {
+  const { score, error, load } = useScore();
+  const [how, setHow] = useState(false);
+  if (error) return <p className="banner">{error}</p>;
+  if (!score) return <p className="muted">Working out the score…</p>;
+  const unscanned = score.coverage.images - score.coverage.scanned;
+
+  return (
+    <>
+      <section className="panel score-hero">
+        <Ring value={score.score} grade={score.grade} />
+        <div className="score-text">
+          <div className="score-title">
+            <span className={`grade big g-${score.grade}`}>{score.grade}</span>
+            <h2>{WORD[score.grade]}</h2>
+          </div>
+          {score.change && (
+            <p className="small">
+              <b className={score.change.delta > 0 ? 'ok-text' : score.change.delta < 0 ? 'bad-text' : ''}>
+                {score.change.delta > 0 ? '+' : ''}{score.change.delta}
+              </b>
+              <span className="muted"> since {fmtDate(score.change.from)}</span>
+            </p>
+          )}
+          <Trend history={score.history} />
+          {unscanned > 0 && (
+            <p className="small muted">
+              {unscanned} of {score.coverage.images} images {unscanned === 1 ? "isn't" : "aren't"} scanned yet, so their vulnerabilities aren't counted.{' '}
+              <a href={href('security', 'vulns')}>Scan them</a>
+            </p>
+          )}
+        </div>
+        <button className="ghost score-refresh" onClick={load}>Refresh</button>
+      </section>
+
+      {score.fixFirst.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Fix first</h2>
+            <span className="muted small">what costs the most points</span>
+          </div>
+          <ol className="fix-first">
+            {score.fixFirst.map((i) => (
+              <li key={`${i.part}|${i.label}|${i.detail}`}>
+                <span className={`part-dot ${i.part}`} title={score.parts.find((p) => p.key === i.part)?.label} />
+                <span className="ff-what">
+                  <b>{i.label}</b>
+                  <span className="muted small">{i.detail}</span>
+                </span>
+                <span className="pts">−{i.points}</span>
+                <a className="ff-go" href={href(...i.to)}>Fix →</a>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Where the points go</h2>
+          <button className="link small" onClick={() => setHow(!how)}>{how ? 'Hide' : 'How the score works'}</button>
+        </div>
+        {how && (
+          <p className="muted small how">
+            The score starts at 100. Each part can lose at most its share (35 for settings, 35 for vulnerabilities, 20 for
+            upkeep, 10 for the daemon), and the first problems in a part cost the most, so one messy area can't zero
+            everything. Accepted findings (the ignore label) cost nothing. Vulnerabilities count when a fix exists, and
+            weigh more on containers reachable from your network. Grades: A 90+, B 75+, C 60+, D 45+.
+          </p>
+        )}
+        {score.parts.map((p) => <Part key={p.key} part={p} />)}
+      </section>
+    </>
+  );
+}

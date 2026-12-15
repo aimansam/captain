@@ -23,6 +23,9 @@ export function parseTrivy(report) {
   const seen = new Set();
   const vulns = [];
   for (const result of report?.Results || []) {
+    // OS packages (apk/apt/rpm) can be upgraded in the image; app libraries (npm, pip, Go
+    // binaries, jars) only by whoever builds the app.
+    const kind = result.Class === 'os-pkgs' ? 'os' : 'app';
     for (const v of result.Vulnerabilities || []) {
       const key = `${v.VulnerabilityID}|${v.PkgName}|${v.InstalledVersion}`;
       if (seen.has(key)) continue;
@@ -34,11 +37,23 @@ export function parseTrivy(report) {
         fixed: v.FixedVersion || '',
         severity: SEVERITY_RANK[v.Severity] ? v.Severity : 'UNKNOWN',
         title: v.Title || '',
+        kind,
+        type: result.Type || '',
+        ...(kind === 'app' && result.Target ? { target: String(result.Target).slice(0, 200) } : {}),
       });
     }
   }
   const counts = emptyCounts();
-  for (const v of vulns) counts[v.severity.toLowerCase()] += 1;
+  const fixableCounts = emptyCounts();
+  const byKind = { os: { total: 0, fixable: 0 }, app: { total: 0, fixable: 0 } };
+  for (const v of vulns) {
+    counts[v.severity.toLowerCase()] += 1;
+    byKind[v.kind].total += 1;
+    if (v.fixed) {
+      fixableCounts[v.severity.toLowerCase()] += 1;
+      byKind[v.kind].fixable += 1;
+    }
+  }
   const osInfo = report?.Metadata?.OS;
   vulns.sort((a, b) =>
     SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || Number(Boolean(b.fixed)) - Number(Boolean(a.fixed)));
@@ -46,6 +61,8 @@ export function parseTrivy(report) {
     counts,
     total: vulns.length,
     fixable: vulns.filter((v) => v.fixed).length,
+    fixableCounts,
+    byKind,
     // Every finding as a short key, to compare scans; the full rows are capped.
     keys: vulns.map(vulnKey),
     os: osInfo?.Family ? { family: osInfo.Family, name: osInfo.Name || '', eosl: Boolean(osInfo.EOSL) } : null,

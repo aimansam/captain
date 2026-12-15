@@ -40,7 +40,7 @@ test('commands pass every value as a separate argument, even with spaces', () =>
   ]);
   const withPull = commandsFor('shop', spec, { pull: true });
   assert.equal(withPull.length, 2);
-  assert.ok(withPull[0].includes('pull') && withPull[0].includes('--ignore-buildable'));
+  assert.ok(withPull[0].includes('pull') && withPull[0].includes('--ignore-buildable') && withPull[0].includes('--ignore-pull-failures'));
 });
 
 test('a job captures output and finishes', async () => {

@@ -196,54 +196,168 @@ const UPGRADE_CMD = {
   wolfi: 'RUN apk upgrade --no-cache',
 };
 
-export function Packages({ detail }) {
+function PackageTable({ list }) {
   const [all, setAll] = useState(false);
+  const shown = all ? list : list.slice(0, 6);
+  return (
+    <>
+      <table className="tbl pk">
+        <thead><tr><th>Package</th><th>Installed</th><th>Upgrade to</th><th>Fixes</th></tr></thead>
+        <tbody>
+          {shown.map((p) => (
+            <tr key={`${p.kind}|${p.pkg}|${p.target || ''}`}>
+              <td title={p.target || undefined}>{p.pkg}{p.target && <span className="muted small pk-where"> in {p.target.split('/').slice(-2).join('/')}</span>}</td>
+              <td className="num">{p.installed}</td>
+              <td className="num">{p.fixedIn}</td>
+              <td><SevDot severity={p.worst} /> <span className="muted small">{p.count} {p.count === 1 ? 'finding' : 'findings'}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {list.length > 6 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
+    </>
+  );
+}
+
+const count = (list) => list.reduce((n, p) => n + p.count, 0);
+
+// How to put a patched copy to use: the compose line, or recreating a plain container.
+function UsePatched({ output, apply }) {
+  const line = `image: ${output}`;
+  return (
+    <div className="small use-patched">
+      {apply.projects.length > 0 && (
+        <p>
+          <span className="muted">In {apply.projects.map((p) => p.project).join(', ')}: change the service's image line, then Rebuild: </span>
+          <code>{line}</code> <CopyButton text={line} />
+        </p>
+      )}
+      {apply.standalone.length > 0 && (
+        <p className="muted">Recreate {apply.standalone.join(', ')} from <code>{output}</code> with the same options.</p>
+      )}
+      <p className="muted">
+        The copy exists only on this host, so pulls skip it. When the original tag gets a newer build, update and patch again.
+      </p>
+    </div>
+  );
+}
+
+/** Patch the image's system packages with copa, and what that did. */
+function PatchBox({ detail, readOnly, onPatch, onLog }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const p = detail.patch;
+  if (!p) return null;
+  const r = p.result;
+  const start = async () => {
+    setBusy(true);
+    try { await onPatch(); setError(''); } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const log = r?.jobId && <button className="link small" onClick={() => onLog(r.jobId, `Patch ${r.output}`)}>log</button>;
+  const scanning = r?.status === 'done' && (!r.scan || r.scan.status === 'queued' || r.scan.status === 'scanning');
+
+  let body;
+  if (r?.status === 'running') {
+    body = <p className="status-line small"><span className="spinner" />Patching into <code>{r.output}</code>… {log}</p>;
+  } else if (r?.status === 'failed') {
+    body = <p className="small"><span className="err-text wrap">{r.error}</span> {log}</p>;
+  } else if (scanning) {
+    body = <p className="status-line small"><span className="spinner" />Patched. Scanning <code>{r.output}</code>… {log}</p>;
+  } else if (r?.status === 'done' && r.fixed) {
+    body = (
+      <>
+        <p className="small">
+          <code>{r.output}</code>:{' '}
+          <b className="ok-text">fixes {r.fixed.total}</b>
+          {(r.fixed.critical || r.fixed.high) ? ` (${[r.fixed.critical && `${r.fixed.critical} critical`, r.fixed.high && `${r.fixed.high} high`].filter(Boolean).join(', ')})` : ''}
+          <span className="muted"> · {r.remaining} remain</span>
+          {r.added.total > 0 && <span className="bad-text"> · {r.added.total} new</span>} · {log}
+        </p>
+        <UsePatched output={r.output} apply={detail.apply} />
+      </>
+    );
+  } else if (r?.status === 'done') {
+    body = <p className="small"><span className="err-text wrap">Patched, but the copy couldn't be scanned{r.scan?.error ? `: ${r.scan.error}` : ''}.</span> {log}</p>;
+  }
+
+  return (
+    <div className="patch-box">
+      <h4>Patch with copa</h4>
+      {body || (
+        !p.available ? <p className="muted small">{p.reason}</p>
+          : !p.plan.ok ? <p className="muted small">{p.plan.reason}</p>
+            : (
+              <>
+                <p className="small muted">
+                  Upgrades every outdated system package in a new layer and saves the result as <code>{p.plan.output}</code>,
+                  without a Dockerfile. The original image stays as it is. App libraries aren't touched.
+                </p>
+                {readOnly
+                  ? <p className="muted small">Read-only mode: patching is off.</p>
+                  : <button className="small-btn" disabled={busy} onClick={start}>Patch {p.plan.fixable} fixable {p.plan.fixable === 1 ? 'finding' : 'findings'}</button>}
+              </>
+            )
+      )}
+      {r && r.status !== 'running' && !scanning && p.available && p.plan.ok && !readOnly && (
+        <button className="link small" disabled={busy} onClick={start}>Patch again</button>
+      )}
+      {error && <p className="banner">{error}</p>}
+    </div>
+  );
+}
+
+export function Packages({ detail, readOnly, onPatch, onLog }) {
   const pk = detail.packages || [];
-  const fixes = pk.reduce((n, p) => n + p.count, 0);
-  const shown = all ? pk : pk.slice(0, 6);
+  const sys = pk.filter((p) => (p.kind || 'os') === 'os');
+  const app = pk.filter((p) => p.kind === 'app');
   const os = detail.os;
   const local = detail.update?.inRegistry === false;
   const cmd = os && UPGRADE_CMD[os.family];
   return (
-    <div className="fixp-sec">
-      <h3>
-        Packages to upgrade
-        {pk.length > 0 && <span className="muted small"> {pk.length} {pk.length === 1 ? 'package fixes' : 'packages fix'} {fixes} {fixes === 1 ? 'finding' : 'findings'}</span>}
-      </h3>
-      {os && (
-        <p className="small">
-          <span className="muted">Base system: </span>{os.family} {os.name}
-          {os.eosl && <span className="bad-text"> · end of life: it gets no more security fixes, so move to a newer base image</span>}
-        </p>
-      )}
-      {pk.length === 0 ? (
-        <p className="muted small">None of the findings has a fixed version yet.</p>
-      ) : (
-        <>
-          <table className="tbl pk">
-            <thead><tr><th>Package</th><th>Installed</th><th>Upgrade to</th><th>Fixes</th></tr></thead>
-            <tbody>
-              {shown.map((p) => (
-                <tr key={p.pkg}>
-                  <td>{p.pkg}</td>
-                  <td className="num">{p.installed}</td>
-                  <td className="num">{p.fixedIn}</td>
-                  <td><SevDot severity={p.worst} /> <span className="muted small">{p.count} {p.count === 1 ? 'finding' : 'findings'}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {pk.length > 6 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${pk.length}`}</button>}
-          {local && cmd && (
-            <p className="small">
-              <span className="muted">For an image you build, upgrade its system packages in the Dockerfile and rebuild: </span>
-              <code>{cmd}</code> <CopyButton text={cmd} />
+    <>
+      <div className="fixp-sec">
+        <h3>
+          System packages
+          {sys.length > 0 && <span className="muted small"> {sys.length} {sys.length === 1 ? 'package fixes' : 'packages fix'} {count(sys)} {count(sys) === 1 ? 'finding' : 'findings'}</span>}
+        </h3>
+        {os && (
+          <p className="small">
+            <span className="muted">Base system: </span>{os.family} {os.name}
+            {os.eosl && <span className="bad-text"> · end of life: it gets no more security fixes, so move to a newer base image</span>}
+          </p>
+        )}
+        {sys.length === 0 ? (
+          <p className="muted small">No system package has a fixed version yet.</p>
+        ) : (
+          <>
+            <PackageTable list={sys} />
+            <p className="muted small">
+              {local
+                ? 'Fix these by rebuilding on an updated base image, or by upgrading packages in the Dockerfile:'
+                : 'A newer build or version (see Update) usually fixes these. If there is none yet, patch the image:'}
+              {local && cmd && <> <code>{cmd}</code> <CopyButton text={cmd} /></>}
             </p>
-          )}
-          {!local && <p className="muted small">For a published image, a newer build or version (see Update) is usually the way to get these.</p>}
-        </>
+          </>
+        )}
+        <PatchBox detail={detail} readOnly={readOnly} onPatch={onPatch} onLog={onLog} />
+      </div>
+
+      {app.length > 0 && (
+        <div className="fixp-sec">
+          <h3>
+            App libraries
+            <span className="muted small"> {app.length} {app.length === 1 ? 'library fixes' : 'libraries fix'} {count(app)} {count(app) === 1 ? 'finding' : 'findings'}</span>
+          </h3>
+          <PackageTable list={app} />
+          <p className="muted small">
+            {local
+              ? 'These come with your app: update them in its dependency file (package.json, go.mod, requirements.txt) and rebuild.'
+              : "These are built into the app, so only the image's maintainers can update them: a newer version of the image is the way to get the fix. Patching can't change them."}
+          </p>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -264,11 +378,18 @@ export function useImageDetail(imageId, refreshKey) {
   useEffect(() => { load(); }, [load, refreshKey]);
 
   const comparing = detail?.update?.compares?.some((c) => c.status === 'queued' || c.status === 'scanning');
+  const pr = detail?.patch?.result;
+  const patching = pr && (pr.status === 'running' || (pr.status === 'done' && (!pr.scan || ['queued', 'scanning'].includes(pr.scan.status))));
   useEffect(() => {
-    if (!comparing) return undefined;
+    if (!comparing && !patching) return undefined;
     const t = setInterval(load, 1500);
     return () => clearInterval(t);
-  }, [comparing, load]);
+  }, [comparing, patching, load]);
+
+  const patch = async () => {
+    await api.securityPatch(imageId);
+    await load();
+  };
 
   const compare = async (tag) => {
     try {
@@ -279,7 +400,7 @@ export function useImageDetail(imageId, refreshKey) {
     }
   };
 
-  return { detail, error, compare };
+  return { detail, error, compare, patch };
 }
 
 /** A short label for what the registry has: "newer build", "1.29-alpine available". */

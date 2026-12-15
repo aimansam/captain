@@ -98,6 +98,8 @@ test('read-only mode allows update checks, comparisons and reviews, but not appl
   assert.equal((await t.call('/api/security/review', { method: 'POST' })).status, 200);
   assert.equal((await t.call('/api/projects/shop/rebuild', { method: 'POST', body: { pull: true } })).status, 403);
   assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 403);
+  assert.equal((await t.call('/api/security/patch', { method: 'POST', body: { imageId: img.imageId } })).status, 403);
+  assert.equal((await t.call('/api/security/score')).status, 200, 'the score is read-only');
   assert.equal((await t.call('/api/security/auto-update', { method: 'POST', body: { project: 'shop', auto: true } })).status, 403);
   await t.close();
 });
@@ -123,5 +125,50 @@ test('update all recreates the projects with newer builds that Captain can rebui
   assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 409);
   const running = await get(t, '/api/security/auto-update');
   assert.equal(running.batch.items[0].status, 'running');
+  await t.close();
+});
+
+test('score, exposure and finding kinds', async () => {
+  const t = await start();
+  await t.login();
+  const s = await get(t, '/api/security/score');
+  assert.ok(s.score >= 0 && s.score <= 100);
+  assert.match(s.grade, /^[A-F]$/);
+  assert.deepEqual(s.parts.map((p) => p.key), ['config', 'vulns', 'upkeep', 'daemon']);
+  assert.ok(s.fixFirst.length > 0 && s.fixFirst.every((i) => Array.isArray(i.to)));
+  assert.ok(s.history.length > 1 && s.change);
+
+  const imgs = await get(t, '/api/security/images');
+  const jelly = imgs.find((i) => i.tags[0] === 'jellyfin/jellyfin:10.9');
+  assert.equal(jelly.exposure.level, 'public');
+  assert.ok(jelly.priority > 0);
+  assert.equal(imgs.find((i) => i.tags[0] === 'redis:7-alpine').exposure.level, 'internal');
+
+  const graf = imgs.find((i) => i.tags[0] === 'grafana/grafana:11');
+  const d = await get(t, `/api/security/images/${encodeURIComponent(graf.imageId)}`);
+  assert.ok(d.vulns.some((v) => v.kind === 'app' && v.type === 'gobinary' && v.target));
+  assert.ok(d.packages.some((p) => p.kind === 'os') && d.packages.some((p) => p.kind === 'app'));
+  await t.close();
+});
+
+test('patch: copies the image as <tag>-patched and reports what it fixed', async () => {
+  const t = await start();
+  await t.login();
+  const img = await imageOf(t, 'nginx:1.27-alpine');
+  const before = await get(t, `/api/security/images/${encodeURIComponent(img.imageId)}`);
+  assert.equal(before.patch.plan.output, 'nginx:1.27-alpine-patched');
+  const r = await t.call('/api/security/patch', { method: 'POST', body: { imageId: img.imageId } });
+  assert.equal(r.status, 202);
+  assert.equal(r.json.output, 'nginx:1.27-alpine-patched');
+  assert.equal((await t.call('/api/security/patch', { method: 'POST', body: { imageId: img.imageId } })).status, 409);
+  let after;
+  for (let i = 0; i < 40; i += 1) {
+    after = await get(t, `/api/security/images/${encodeURIComponent(img.imageId)}`);
+    if (after.patch.result.status !== 'running') break;
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  assert.equal(after.patch.result.status, 'done');
+  assert.equal(after.patch.result.fixed.total, before.vulns.filter((v) => v.kind === 'os' && v.fixed).length);
+  assert.ok(after.patch.result.fixed.total > 0);
   await t.close();
 });

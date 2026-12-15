@@ -22,14 +22,18 @@ export function Counts({ counts }) {
   );
 }
 
+const KIND = { os: ['System', 'A system package (apk, apt or rpm): an update, a patch or a rebuilt base image fixes it'], app: ['App', 'An app library: only whoever builds the app can update it'] };
+
 function CveTable({ detail }) {
   const [fixable, setFixable] = useState(false);
   const [min, setMin] = useState('LOW');
+  const [kind, setKind] = useState('');
 
   const rows = useMemo(() => {
     const limit = SEV.indexOf(min);
-    return detail.vulns.filter((v) => SEV.indexOf(v.severity) <= limit && (!fixable || v.fixed));
-  }, [detail, fixable, min]);
+    return detail.vulns.filter((v) => SEV.indexOf(v.severity) <= limit && (!fixable || v.fixed) && (!kind || (v.kind || 'os') === kind));
+  }, [detail, fixable, min, kind]);
+  const app = detail.vulns.some((v) => v.kind === 'app');
 
   return (
     <>
@@ -43,19 +47,30 @@ function CveTable({ detail }) {
             {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((s) => <option key={s} value={s}>{s.toLowerCase()}</option>)}
           </select>
         </label>
+        {app && (
+          <label className="inline">
+            Kind{' '}
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">all</option>
+              <option value="os">system packages</option>
+              <option value="app">app libraries</option>
+            </select>
+          </label>
+        )}
         <span className="muted small">
           {rows.length} shown{detail.total > detail.vulns.length && ` (the ${detail.vulns.length} most severe of ${detail.total} are stored)`}
         </span>
       </div>
       <div className="tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th><th>Summary</th></tr></thead>
+          <thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Kind</th><th>Installed</th><th>Fixed in</th><th>Summary</th></tr></thead>
           <tbody>
             {rows.slice(0, 200).map((v) => (
               <tr key={`${v.id}-${v.pkg}-${v.installed}`}>
                 <td><a href={`https://avd.aquasec.com/nvd/${v.id.toLowerCase()}`} target="_blank" rel="noreferrer noopener">{v.id}</a></td>
                 <td><span className={`sev ${v.severity === 'CRITICAL' ? 'high' : v.severity.toLowerCase()}`}>{v.severity.toLowerCase()}</span></td>
-                <td>{v.pkg}</td>
+                <td title={v.target || undefined}>{v.pkg}</td>
+                <td><span className={`kind ${v.kind || 'os'}`} title={`${KIND[v.kind || 'os'][1]}${v.type ? ` (${v.type})` : ''}`}>{KIND[v.kind || 'os'][0]}</span></td>
                 <td className="num">{v.installed}</td>
                 <td className="num">{v.fixed || <span className="muted">no fix yet</span>}</td>
                 <td className="muted">{v.title}</td>
@@ -69,19 +84,42 @@ function CveTable({ detail }) {
   );
 }
 
+const EXPO = {
+  public: ['network', 'Published on your network: other machines can reach it'],
+  host: ['host network', 'Uses the host network: any port it opens is reachable'],
+  local: ['this host only', 'Published only on 127.0.0.1: reachable from the Docker host, not the network'],
+};
+
+/** How reachable an image's containers are, as a small chip. Internal-only shows nothing. */
+export function Exposure({ e }) {
+  if (!e || e.level === 'internal') return null;
+  const [label, title] = EXPO[e.level];
+  return (
+    <span className={`expo ${e.level}`} title={`${title}${e.ports.length ? ` (ports ${e.ports.join(', ')})` : ''}`}>
+      {label}{e.level === 'public' && e.ports.length > 0 && ` :${e.ports.slice(0, 2).join(', :')}${e.ports.length > 2 ? '…' : ''}`}
+    </span>
+  );
+}
+
+const SORTS = {
+  priority: ['Fix first', (a, b) => (b.priority || 0) - (a.priority || 0) || (b.total || 0) - (a.total || 0)],
+  findings: ['Most findings', (a, b) => (b.total || 0) - (a.total || 0)],
+  name: ['Name', (a, b) => (a.tags[0] || '').localeCompare(b.tags[0] || '')],
+};
+
 export const imageName = (i) => i.tags[0] || `${i.imageId.slice(7, 19)} (untagged)`;
 
 // One image on its own page: findings, packages to upgrade and updates, one at a time.
-function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild }) {
+function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild, onLog }) {
   const [view, setView] = useState('findings');
-  const { detail, error, compare } = useImageDetail(
+  const { detail, error, compare, patch } = useImageDetail(
     image.imageId, `${image.status}|${image.scannedAt}|${image.update?.status}|${image.update?.checkedAt}`,
   );
   const scanned = image.status === 'done';
   const pk = detail?.packages?.length || 0;
   const views = [
     ['findings', 'Findings', scanned ? image.total : null],
-    ['packages', 'Packages to upgrade', scanned ? pk : null],
+    ['packages', 'Fix packages', scanned ? pk : null],
     ['update', 'Update', null],
   ];
 
@@ -92,6 +130,7 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
         <div className="panel-head">
           <h2 className="img-title" title={image.imageId}>{imageName(image)}</h2>
           {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
+          <Exposure e={image.exposure} />
           <UpdateBadge u={image.update} />
           <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>
         </div>
@@ -130,7 +169,7 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
             <CveTable detail={detail} />
           </>
         )}
-        {detail && scanned && view === 'packages' && <Packages detail={detail} />}
+        {detail && scanned && view === 'packages' && <Packages detail={detail} readOnly={readOnly} onPatch={patch} onLog={onLog} />}
         {detail && view === 'update' && (
           <UpdateSection image={image} detail={detail} available={available} readOnly={readOnly}
             onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
@@ -145,6 +184,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
   const [rebuild, setRebuild] = useState(null); // { project, pull }
+  const [sort, setSort] = useState('priority');
 
   const load = useCallback(async () => {
     try {
@@ -183,7 +223,8 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const available = status?.available !== false;
   const page = openId && images?.find((i) => i.imageId === openId);
   const rebuildModal = rebuild && (
-    <RebuildModal project={rebuild.project} initialPull={rebuild.pull} onClose={() => { setRebuild(null); load(); }} />
+    <RebuildModal project={rebuild.project} initialPull={rebuild.pull} existingJob={rebuild.jobId || null} title={rebuild.title}
+      onClose={() => { setRebuild(null); load(); }} />
   );
 
   if (page) {
@@ -198,6 +239,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
           onScan={() => scan({ imageId: page.imageId })}
           onCheck={() => checkUpdates({ imageId: page.imageId })}
           onRebuild={(project, pull) => setRebuild({ project, pull })}
+          onLog={(jobId, title) => setRebuild({ jobId, title })}
         />
         {rebuildModal}
       </>
@@ -235,12 +277,21 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
             {status?.version && `Trivy ${status.version}`}
             {status?.dbUpdatedAt && ` · database ${ago(Date.parse(status.dbUpdatedAt))}`}
           </span>
+          <label className="inline small sort-by">
+            Sort{' '}
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
           <button disabled={!available || scanning} onClick={() => scan({ all: true })}>
             {scanning ? 'Scanning…' : 'Scan all'}
           </button>
         </div>
+        {sort === 'priority' && (
+          <p className="muted small sort-note">Fixable critical and high findings first, weighted by how reachable each image's containers are.</p>
+        )}
 
-        {(images || []).map((i) => (
+        {[...(images || [])].sort(SORTS[sort][1]).map((i) => (
           <div key={i.imageId} className="img">
             <div className="img-row">
               <button className="ghost icon" aria-label="Open image" onClick={() => onOpen(i.imageId)}>
@@ -252,6 +303,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
                 <div className="sub">
                   used by {i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`} · {fmtBytes(i.size)}
                 </div>
+                <Exposure e={i.exposure} />
               </div>
               <div className="img-result">
                 {i.status === 'done' && (
