@@ -134,6 +134,23 @@ test('package fixes: newest fixed version per package, worst first', () => {
   ]);
 });
 
+test('app libraries get the command that upgrades them, or a note when they cannot be patched', () => {
+  const p = packageFixes([
+    { id: 'A', pkg: 'guzzlehttp/guzzle', installed: '7.4.0', fixed: '7.15.2', severity: 'HIGH', kind: 'app', type: 'composer-vendor', target: 'var/www/MISP/app/Vendor/composer/installed.json' },
+    { id: 'B', pkg: 'urllib3', installed: '2.6.3', fixed: '2.8.0', severity: 'HIGH', kind: 'app', type: 'python-pkg', target: 'Python' },
+    { id: 'C', pkg: 'express', installed: '4.0.0', fixed: '4.21.2', severity: 'MEDIUM', kind: 'app', type: 'node-pkg', target: 'app/node_modules/express/package.json' },
+    { id: 'D', pkg: 'golang.org/x/net', installed: '0.20.0', fixed: '0.33.0', severity: 'HIGH', kind: 'app', type: 'gobinary', target: 'usr/share/grafana/bin/grafana' },
+    { id: 'E', pkg: 'openssl', installed: '3.0.1', fixed: '3.0.12', severity: 'HIGH' },
+  ]);
+  const by = Object.fromEntries(p.map((x) => [x.pkg, x]));
+  assert.equal(by['guzzlehttp/guzzle'].upgrade.command, 'composer update guzzlehttp/guzzle:7.15.2 --no-interaction --working-dir=/var/www/MISP/app');
+  assert.equal(by.urllib3.upgrade.command, 'pip install --no-cache-dir --upgrade urllib3==2.8.0');
+  assert.equal(by.express.upgrade.command, 'npm install express@4.21.2 --prefix /app');
+  assert.equal(by['golang.org/x/net'].upgrade.command, null);
+  assert.match(by['golang.org/x/net'].upgrade.note, /go get golang\.org\/x\/net@0\.33\.0/);
+  assert.equal(by.openssl.upgrade, undefined, 'system packages are not app upgrades');
+});
+
 test('scan diff: fixed and new by severity, a severity change is not a new finding', () => {
   const k = (id, pkg, severity) => vulnKey({ id, pkg, severity });
   const before = [k('CVE-1', 'openssl', 'CRITICAL'), k('CVE-2', 'zlib', 'HIGH'), k('CVE-3', 'curl', 'LOW')];

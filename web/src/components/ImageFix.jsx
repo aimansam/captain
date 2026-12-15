@@ -343,6 +343,9 @@ export function Packages({ detail, readOnly, onPatch, onLog }) {
   const os = detail.os;
   const local = detail.update?.inRegistry === false;
   const cmd = os && UPGRADE_CMD[os.family];
+  const appCmds = app.map((p) => p.upgrade?.command).filter(Boolean);
+  const appNotes = [...new Set(app.map((p) => p.upgrade?.note).filter(Boolean))];
+  const appManagers = new Set(app.map((p) => p.upgrade?.manager).filter(Boolean));
   return (
     <>
       <div className="fixp-sec">
@@ -379,10 +382,30 @@ export function Packages({ detail, readOnly, onPatch, onLog }) {
             <span className="muted small"> {app.length} {app.length === 1 ? 'library fixes' : 'libraries fix'} {count(app)} {count(app) === 1 ? 'finding' : 'findings'}</span>
           </h3>
           <PackageTable list={app} />
+          {appCmds.length > 0 && (
+            <>
+              <p className="muted small">
+                {local
+                  ? 'Upgrade them in your image build with these lines, then rebuild:'
+                  : "App libraries can't be patched in place. A newer image is the supported fix; to upgrade them yourself, build a derived image (`FROM` this image) with these lines — pinned versions can make the app break:"}
+              </p>
+              <Diff
+                lines={appCmds.map((c) => ({ t: 'add', s: `RUN ${c}` }))}
+                copy={appCmds.map((c) => `RUN ${c}`).join('\n')}
+              />
+              {appManagers.has('pip') && (
+                <p className="muted small">Use the image's <code>pip</code> or its virtualenv path (e.g. <code>/opt/venv/bin/pip</code>) if it isn't on <code>PATH</code>.</p>
+              )}
+              {appManagers.has('composer') && (
+                <p className="muted small"><code>composer</code> must be in the build stage; adjust the working directory if the app lives elsewhere.</p>
+              )}
+            </>
+          )}
+          {appNotes.map((n, i) => <p key={i} className="muted small">{n}</p>)}
           <p className="muted small">
             {local
-              ? 'These come with your app: update them in its dependency file (package.json, go.mod, requirements.txt) and rebuild.'
-              : "These are built into the app, so only the image's maintainers can update them: a newer version of the image is the way to get the fix. Patching can't change them."}
+              ? 'Also update its dependency file (package.json, composer.json, go.mod, requirements.txt) so future rebuilds stay fixed.'
+              : "These are built into the app, so only the image's maintainers can update them: patching can't change them."}
           </p>
         </div>
       )}
