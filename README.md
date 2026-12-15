@@ -16,6 +16,39 @@ Captain shows which of your containers are misconfigured or exposed and which im
 
 ## Quick start
 
+Run this on the Linux machine whose containers you want to watch (needs Docker and Compose v2):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
+```
+
+It writes `docker-compose.yml` and `.env` to `/opt/captain` (`~/captain` when not root), generates a password, starts Captain and prints the address and password. If your user can't use Docker, pipe it to `sudo sh` instead. Run it again to upgrade; your password and settings are kept. Options go after `sh -s --`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000 --bind 127.0.0.1
+```
+
+| Option | What it does |
+| --- | --- |
+| `--dir DIR` | Where to keep the compose file and `.env` |
+| `--port PORT` | Port to serve on (default `8787`) |
+| `--bind ADDRESS` | Only listen on this address, e.g. `127.0.0.1` (default: all; `--bind all` resets it) |
+| `--password PASS` | Use this password instead of a generated one |
+| `--version TAG` | Run a specific release, e.g. `0.2.0` (default `latest`) |
+| `--read-only` | View-only dashboard |
+| `--stacks DIR` | Mount a folder of compose projects read-only to enable [Rebuild](#enabling-rebuild); repeatable |
+
+To remove it, run the uninstall script. It removes Captain's container, network, image and the folder the install script made, and asks before deleting its data volume. A folder the install script didn't create, such as a git clone, is left alone, and so are your other containers.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/uninstall.sh | sh
+# no questions: add  -s -- --yes   (and --purge to delete the data volume too)
+```
+
+Prefer to read a script before running it? Download it first (`curl -fsSLO …/install.sh`), then run `sh install.sh --help`.
+
+Or run it with plain Docker:
+
 ```bash
 docker run -d --name captain --restart unless-stopped \
   -p 8787:8787 \

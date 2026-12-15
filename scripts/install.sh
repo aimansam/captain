@@ -1,0 +1,249 @@
+#!/bin/sh
+# Install or upgrade Captain (https://github.com/aimansam/captain) with Docker Compose.
+#
+#   curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000
+#
+# Run it again to upgrade: the password and settings in .env are kept.
+# Everything runs inside main(), so a download cut short runs nothing.
+set -eu
+
+IMAGE=ghcr.io/aimansam/captain
+NAME=captain
+MARKER=.captain-install
+RAW=https://raw.githubusercontent.com/aimansam/captain/main/scripts
+
+usage() {
+  cat <<'EOF'
+Install or upgrade Captain, a security dashboard for Docker.
+
+Usage: install.sh [options]
+  (piped:  curl -fsSL .../install.sh | sh -s -- [options])
+
+Options:
+  --dir DIR         Where to keep docker-compose.yml and .env
+                    (default: /opt/captain as root, ~/captain otherwise)
+  --port PORT       Port to serve Captain on (default: 8787)
+  --bind ADDRESS    Only listen on this address, e.g. 127.0.0.1 for this machine only
+                    (default: all addresses). Use --bind all to go back to the default.
+  --password PASS   Sign-in password, 8+ characters (default: a generated one)
+  --version TAG     Image tag to run, e.g. 0.2.0 (default: latest)
+  --read-only       View-only dashboard: every action is disabled
+  --stacks DIR      Mount a folder holding compose projects read-only, to enable
+                    Rebuild. Repeat for more folders.
+  -h, --help        Show this help
+
+Run it again to upgrade or to change an option; options you leave out keep their value.
+EOF
+}
+
+if [ -t 1 ]; then B=$(printf '\033[1m'); D=$(printf '\033[2m'); R=$(printf '\033[0m'); else B=; D=; R=; fi
+step() { printf '%s==>%s %s\n' "$B" "$R" "$*"; }
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+# .env values are written single-quoted so Compose takes them literally ($, # and spaces included).
+env_get() { # KEY: print its value from $env_file
+  sed -n "s/^$1=//p" "$env_file" | tail -n 1 | sed "s/^'\(.*\)'\$/\1/"
+}
+env_set() { # KEY VALUE: replace or append the line in $env_file
+  K=$1 V=$2 awk 'BEGIN { k = ENVIRON["K"]; line = k "='\''" ENVIRON["V"] "'\''" }
+    index($0, k "=") == 1 { if (!done) print line; done = 1; next }
+    { print }
+    END { if (!done) print line }' "$env_file" >"$env_file.tmp"
+  mv "$env_file.tmp" "$env_file"
+}
+
+random() { # N: N random letters and digits
+  LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | dd bs=1 count="$1" 2>/dev/null
+}
+
+main() {
+  dir='' port='' bind='' password='' version='' read_only='' stacks='' stacks_set=''
+  while [ $# -gt 0 ]; do
+    case $1 in --*=*) opt=${1%%=*} val=${1#*=}; shift; set -- "$opt" "$val" "$@" ;; esac
+    case $1 in
+      -h | --help) usage; exit 0 ;;
+      --read-only) read_only=true; shift; continue ;;
+      --dir | --port | --bind | --password | --version | --stacks)
+        [ $# -ge 2 ] || die "$1 needs a value" ;;
+      *) die "unknown option: $1 (see --help)" ;;
+    esac
+    case $1 in
+      --dir) dir=$2 ;;
+      --port) port=$2 ;;
+      --bind) bind=$2 ;;
+      --password) password=$2 ;;
+      --version) version=${2#v} ;;
+      --stacks) stacks="${stacks:+$stacks,}$2"; stacks_set=1 ;;
+    esac
+    shift 2
+  done
+
+  [ -z "$port" ] || { [ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ]; } || die "--port must be a number from 1 to 65535"
+  [ "$bind" != all ] || bind=0.0.0.0
+  case $password in *"'"* | *'
+'*) die "the password can't contain a single quote or a line break" ;; esac
+  [ -z "$password" ] || [ ${#password} -ge 8 ] || die "the password needs at least 8 characters"
+  case $version in *[!A-Za-z0-9._-]*) die "--version looks wrong: $version" ;; esac
+  old_ifs=$IFS; IFS=,
+  for s in $stacks; do
+    case $s in /*) ;; *) die "--stacks needs an absolute path: $s" ;; esac
+    case $s in *[,:]*) die "--stacks paths can't contain , or :" ;; esac
+    [ -d "$s" ] || die "--stacks folder not found: $s"
+  done
+  IFS=$old_ifs
+
+  # Docker and Compose v2
+  command -v docker >/dev/null 2>&1 || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install/"
+  if ! docker info >/dev/null 2>&1; then
+    if [ "$(id -u)" -ne 0 ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then
+      die "$(id -un) can't use Docker. Run it with sudo:  curl -fsSL $RAW/install.sh | sudo sh"
+    fi
+    die "can't reach the Docker daemon. Is it running?  (docker info)"
+  fi
+  if docker compose version >/dev/null 2>&1; then
+    compose='docker compose'
+  elif command -v docker-compose >/dev/null 2>&1; then
+    compose=docker-compose
+  else
+    die "Docker Compose isn't installed. Get it from https://docs.docker.com/compose/install/"
+  fi
+  cv=$($compose version --short 2>/dev/null || echo 0)
+  [ "${cv%%.*}" -ge 2 ] 2>/dev/null || die "Docker Compose v2 is needed (found ${cv:-unknown})"
+
+  # Where. An existing Captain installed by this script is upgraded in place.
+  existing=$(docker ps -aq --filter "name=^${NAME}\$")
+  if [ -n "$existing" ]; then
+    wd=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$existing")
+    if [ -z "$dir" ] && [ -n "$wd" ] && [ -f "$wd/$MARKER" ]; then dir=$wd; fi
+  fi
+  if [ -z "$dir" ]; then
+    if [ "$(id -u)" -eq 0 ]; then dir=/opt/captain; else dir=${HOME:?}/captain; fi
+  fi
+  case $dir in /*) ;; *) dir=$(pwd)/$dir ;; esac
+  dir=${dir%/}
+  if [ -n "$existing" ] && [ "${wd:-}" != "$dir" ]; then
+    if [ -n "${wd:-}" ]; then how="from $wd"; else how="with docker run"; fi
+    die "a container named $NAME already exists (started $how).
+Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
+  fi
+  if [ ! -f "$dir/$MARKER" ] && [ -e "$dir/docker-compose.yml" ]; then
+    die "$dir already has a docker-compose.yml that this script didn't write. Pick another --dir."
+  fi
+
+  mkdir -p "$dir"
+  env_file=$dir/.env
+  umask 077
+  if [ -f "$dir/$MARKER" ] && [ -f "$env_file" ]; then
+    upgrade=1
+    step "Upgrading Captain in $dir"
+  else
+    upgrade=''
+    step "Installing Captain in $dir"
+    generated=''
+    if [ -z "$password" ]; then password=$(random 20); generated=1; fi
+    cat >"$env_file" <<EOF
+# Captain settings. Apply a change with:  cd $dir && docker compose up -d
+# Change BIND or STACKS by re-running install.sh with --bind or --stacks.
+CAPTAIN_VERSION='latest'
+ADMIN_PASSWORD=''
+# Keeps sessions valid across restarts.
+SESSION_SECRET='$(random 48)'
+PORT='8787'
+BIND=''
+STACKS=''
+# Set to true when served over HTTPS (reverse proxy, tunnel).
+SECURE_COOKIE='false'
+# Behind a reverse proxy: 1 (one hop), loopback, or the proxy's address or subnet.
+TRUST_PROXY=''
+READ_ONLY='false'
+# Re-scan images for vulnerabilities every N hours (0 = only when you press Scan).
+SCAN_INTERVAL_HOURS='0'
+# Optional mirror for the vulnerability database, e.g. public.ecr.aws/aquasecurity/trivy-db
+TRIVY_DB_REPOSITORY=''
+EOF
+  fi
+  [ -z "$password" ] || env_set ADMIN_PASSWORD "$password"
+  [ -z "$port" ] || env_set PORT "$port"
+  [ -z "$bind" ] || env_set BIND "$( [ "$bind" = 0.0.0.0 ] || printf %s "$bind")"
+  [ -z "$version" ] || env_set CAPTAIN_VERSION "$version"
+  [ -z "$read_only" ] || env_set READ_ONLY true
+  [ -z "$stacks_set" ] || env_set STACKS "$stacks"
+  echo "Installed by Captain's install.sh. uninstall.sh deletes this folder only when this file is here." >"$dir/$MARKER"
+
+  # The compose file is rewritten on every run from .env, so upgrades pick up changes to it.
+  bind=$(env_get BIND)
+  # shellcheck disable=SC2016 # ${...} here is for Compose to expand, not the shell
+  if [ -n "$bind" ]; then ports='"${BIND}:${PORT:-8787}:8787"'; else ports='"${PORT:-8787}:8787"'; fi
+  {
+    cat <<EOF
+# Written by Captain's install.sh: settings live in .env, and re-running install.sh rewrites this file.
+name: captain
+services:
+  captain:
+    image: $IMAGE:\${CAPTAIN_VERSION:-latest}
+    container_name: $NAME
+    restart: unless-stopped
+    ports:
+      - $ports
+    environment:
+      ADMIN_PASSWORD: \${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      SESSION_SECRET: \${SESSION_SECRET:-}
+      SECURE_COOKIE: \${SECURE_COOKIE:-false}
+      TRUST_PROXY: \${TRUST_PROXY:-}
+      READ_ONLY: \${READ_ONLY:-false}
+      SCAN_INTERVAL_HOURS: \${SCAN_INTERVAL_HOURS:-0}
+      TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - captain-data:/data
+EOF
+    old_ifs=$IFS; IFS=,
+    for s in $(env_get STACKS); do printf '      - %s:%s:ro\n' "$s" "$s"; done
+    IFS=$old_ifs
+    printf '\nvolumes:\n  captain-data:\n'
+  } >"$dir/docker-compose.yml"
+  [ -n "$(env_get ADMIN_PASSWORD)" ] || die "ADMIN_PASSWORD is empty in $env_file"
+
+  step "Pulling $IMAGE:$(env_get CAPTAIN_VERSION)"
+  (cd "$dir" && $compose pull --quiet)
+  step "Starting Captain"
+  (cd "$dir" && $compose up -d --remove-orphans)
+
+  # The image's own healthcheck first runs after 30s, so probe it directly.
+  i=0
+  until docker exec "$NAME" node -e "fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null; do
+    i=$((i + 1))
+    if [ "$i" -ge 60 ] || [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]; then
+      docker logs --tail 20 "$NAME" >&2 || true
+      die "Captain didn't start. Its last log lines are above."
+    fi
+    sleep 1
+  done
+
+  port=$(env_get PORT)
+  case $bind in
+    '') host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+        [ -n "$host" ] || host=$(hostname -I 2>/dev/null | awk '{print $1}')
+        [ -n "$host" ] || host=localhost ;;
+    127.* | ::1 | localhost) host=localhost ;;
+    *:*) host="[$bind]" ;;
+    *) host=$bind ;;
+  esac
+  running=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$NAME" 2>/dev/null || true)
+
+  echo
+  printf '%sCaptain%s%s is running.%s\n\n' "$B" "${running:+ $running}" "" "$R"
+  printf '  Open      http://%s:%s\n' "$host" "$port"
+  if [ -n "$password" ]; then
+    printf '  Password  %s%s\n' "$password" "$( [ -n "${generated:-}" ] && printf '   %s(generated: save it)%s' "$D" "$R")"
+  else
+    printf '  Password  unchanged (in %s)\n' "$env_file"
+  fi
+  printf '  Settings  %s\n\n' "$env_file"
+  echo "Captain can control every container on this host. Keep it on your LAN or behind a VPN,"
+  echo "and don't expose it to the internet directly."
+  [ -n "$upgrade" ] || printf '\nUpgrade:    re-run this script\nUninstall:  curl -fsSL %s/uninstall.sh | sh\n' "$RAW"
+}
+
+main "$@"
