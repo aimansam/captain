@@ -652,12 +652,14 @@ export async function securityImage(imageId) {
     update = { ...update, ref: u.ref, name, compares, pulledNotRunning: Boolean(local && local.Id !== imageId) };
   }
   const packagesStored = Array.isArray(rest.packages);
+  const ap = appliedFor(imageId);
   return {
     ...rest,
     scanned: Boolean(detail),
     patch: await patchInfo(imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
     packages: packagesStored ? rest.packages : packageFixes(rest.vulns),
     packagesStale: Boolean(detail) && !packagesStored,
+    applied: ap ? { source: ap.source, patchedId: ap.patchedId, tags: Object.keys(ap.tags || {}), at: ap.at } : null,
     update,
     apply: target ? applyPlan(target) : { projects: [], standalone: [] },
   };
@@ -794,6 +796,20 @@ export async function securityPatch({ imageId } = {}) {
   return patcher.start(imageId, plan);
 }
 
+// What each retag switch replaced, so the original tags/images can be restored (survives restarts).
+const appliedFile = `${dataDir}/applied-patches.json`;
+let applied = {};
+try { applied = JSON.parse(fs.readFileSync(appliedFile, 'utf8')) || {}; } catch { applied = {}; }
+const saveApplied = () => {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(`${appliedFile}.tmp`, JSON.stringify(applied));
+    fs.renameSync(`${appliedFile}.tmp`, appliedFile);
+  } catch { /* read-only volume: the record lasts until restart */ }
+};
+const appliedFor = (imageId) =>
+  applied[imageId] || Object.values(applied).find((e) => e.patchedId === imageId) || null;
+
 // Split an image reference into the repo and tag Docker's tagging API needs; null for a digest.
 const tagParts = (ref) => {
   if (!validRef(ref) || ref.includes('@')) return null;
@@ -814,9 +830,47 @@ const appPatchedRef = (ref) => {
   return `${name}:${tag}-app-patched`;
 };
 
+// Put the recorded original image back on each tag; returns the refs that were restored.
+const restoreTags = async (tags) => {
+  const restored = [];
+  for (const [ref, prevId] of Object.entries(tags || {})) {
+    const parts = tagParts(ref);
+    if (!parts || !validImageId(prevId)) continue;
+    const img = await docker.getImage(prevId).inspect().catch(() => null);
+    if (!img?.Id) continue;
+    await docker.getImage(prevId).tag({ repo: parts.repo, tag: parts.tag }).catch(() => {});
+    restored.push(ref);
+  }
+  return restored;
+};
+
+// If recreating with the patched copy fails, put the old tags back and recreate again, so no
+// service is left half-switched.
+function watchFailedSwitch(jobId, imageId, cmds) {
+  (async () => {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000).unref());
+      let job;
+      try { job = await jobStatus(jobId); } catch { return; }
+      if (job.status === 'running') continue;
+      if (job.status === 'done') return;
+      const e = applied[imageId];
+      delete applied[imageId];
+      saveApplied();
+      if (!e) return;
+      await restoreTags(e.tags);
+      if (cmds.length) {
+        try { startJob(`restore original image for ${imageId.slice(7, 19)}`, cmds); } catch { /* nothing more to do */ }
+      }
+      return;
+    }
+  })().catch(() => {});
+}
+
 /**
  * Point the tags the containers use at the patched copy (copa's <tag>-patched or the app-patched
- * copy) and recreate those compose services, so no compose file has to change.
+ * copy) and recreate those compose services, so no compose file has to change. The previous image
+ * for each tag is saved so the change can be undone, and a failed recreate restores it.
  */
 export async function securityApplyPatch({ imageId, source = 'os' } = {}) {
   if (!validImageId(imageId)) throw httpError(400, 'bad image id');
@@ -837,10 +891,14 @@ export async function securityApplyPatch({ imageId, source = 'os' } = {}) {
   }
   const present = await docker.getImage(patchedId).inspect().catch(() => null);
   if (!present?.Id) throw httpError(409, 'The patched image is no longer in Docker.');
+  const before = applied[imageId] || null;
+  const tags = { ...(before?.tags || {}) };
   const tagged = [];
   for (const ref of new Set([...target.refs, ...target.tags])) {
     const parts = tagParts(ref);
     if (!parts) continue;
+    const cur = await docker.getImage(ref).inspect().catch(() => null);
+    if (cur?.Id && cur.Id !== patchedId && !tags[ref]) tags[ref] = cur.Id;
     await docker.getImage(patchedId).tag({ repo: parts.repo, tag: parts.tag });
     tagged.push(ref);
   }
@@ -852,16 +910,55 @@ export async function securityApplyPatch({ imageId, source = 'os' } = {}) {
     if (p.self || !p.rebuildable || !p.dir || !p.files?.length) { manual.push(p.project); continue; }
     cmds.push(recreateCommand(p.project, { dir: p.dir, files: p.files }, p.services));
   }
-  const jobId = cmds.length
-    ? startJob(`use patched copy for ${target.refs[0] || target.tags[0] || imageId.slice(7, 19)}`, cmds).jobId
-    : null;
-  return {
-    tagged,
-    jobId,
-    projects: plan.projects.filter((p) => !p.self && p.rebuildable).map((p) => p.project),
-    manual,
-    standalone: plan.standalone,
-  };
+  const projects = plan.projects.filter((p) => !p.self && p.rebuildable).map((p) => p.project);
+  let jobId = null;
+  try {
+    if (cmds.length) {
+      jobId = startJob(`use patched copy for ${target.refs[0] || target.tags[0] || imageId.slice(7, 19)}`, cmds).jobId;
+    }
+  } catch (e) {
+    await restoreTags(tags);
+    if (before) applied[imageId] = before; else delete applied[imageId];
+    saveApplied();
+    throw e;
+  }
+  applied[imageId] = { source, patchedId, tags, projects, jobId, at: Date.now() };
+  saveApplied();
+  if (jobId) watchFailedSwitch(jobId, imageId, cmds);
+  return { tagged, jobId, projects, manual, standalone: plan.standalone, backups: applied[imageId].tags };
+}
+
+/** Undo securityApplyPatch: put the original images back on the tags and recreate the services. */
+export async function securityRevert({ imageId } = {}) {
+  if (!validImageId(imageId)) throw httpError(400, 'bad image id');
+  const key = applied[imageId] ? imageId : Object.keys(applied).find((k) => applied[k].patchedId === imageId);
+  const entry = key ? applied[key] : null;
+  if (!entry) throw httpError(409, 'This image was not switched from a patched copy.');
+  const reverted = await restoreTags(entry.tags);
+  if (!reverted.length) {
+    throw httpError(409, 'The original image is no longer in Docker; pull its tag again (docker compose pull) and retry.');
+  }
+  delete applied[key];
+  saveApplied();
+  const target = (await imageTargets(true)).find((t) => t.imageId === imageId || t.imageId === key);
+  let jobId = null;
+  let projects = [];
+  let manual = [];
+  let standalone = [];
+  if (target) {
+    const plan = applyPlan(target);
+    const cmds = [];
+    for (const p of plan.projects) {
+      if (p.self || !p.rebuildable || !p.dir || !p.files?.length) { manual.push(p.project); continue; }
+      cmds.push(recreateCommand(p.project, { dir: p.dir, files: p.files }, p.services));
+    }
+    projects = plan.projects.filter((p) => !p.self && p.rebuildable).map((p) => p.project);
+    standalone = plan.standalone;
+    if (cmds.length) {
+      jobId = startJob(`restore original image for ${target.refs[0] || target.tags[0] || key.slice(7, 19)}`, cmds).jobId;
+    }
+  }
+  return { reverted, jobId, projects, manual, standalone };
 }
 
 // ---- update all / automatic updates --------------------------------------

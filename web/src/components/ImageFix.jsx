@@ -321,6 +321,38 @@ function ApplyPatchedButton({ imageId, source, onLog, label }) {
   );
 }
 
+// Undo a patched-copy switch: put the original image back on the tags and recreate the services.
+export function RevertButton({ imageId, onLog }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    setMsg('');
+    try {
+      const r = await api.securityRevert(imageId);
+      const extra = [...(r.manual || []), ...(r.standalone || [])];
+      if (r.jobId) {
+        setMsg(`Restored ${r.reverted.join(', ')}; recreating ${r.projects.join(', ')}.`);
+        onLog?.(r.jobId, 'Revert to original image');
+      } else {
+        setMsg(`Restored ${r.reverted.join(', ')}.${extra.length ? ` Recreate ${extra.join(', ')} to use it.` : ''}`);
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="apply">
+      <button className="small-btn" disabled={busy} onClick={go}>{busy ? 'Reverting…' : 'Revert to original image'}</button>
+      {msg && <span className="muted small"> {msg}</span>}
+      {error && <p className="banner">{error}</p>}
+    </div>
+  );
+}
+
 /** Patch the image's system packages with copa, and what that did. */
 function PatchBox({ detail, readOnly, onPatch, onLog }) {
   const [busy, setBusy] = useState(false);

@@ -49,6 +49,7 @@ export const api = {
   securityPatch: (imageId) => json('/security/patch', { method: 'POST', body: JSON.stringify({ imageId }) }),
   securityApply: (imageId, source = 'os') =>
     json('/security/apply', { method: 'POST', body: JSON.stringify({ imageId, source }) }),
+  securityRevert: (imageId) => json('/security/revert', { method: 'POST', body: JSON.stringify({ imageId }) }),
   projectAction: (name, action) =>
     json(`/projects/${encodeURIComponent(name)}/${action}`, { method: 'POST' }),
   logs: async (id, tail = 200) => (await request(`/containers/${id}/logs?tail=${tail}`)).text(),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
 import { Chevron } from './Icons.jsx';
-import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
+import { Packages, RevertButton, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
 import RebuildModal from './RebuildModal.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 
@@ -140,6 +140,12 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
           {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
           {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
         </p>
+        {detail?.applied && !readOnly && (
+          <div className="muted small">
+            This image is a patched copy applied to {detail.applied.tags.join(', ')}; the original is kept so it can be reverted.
+            <RevertButton imageId={image.imageId} onLog={onLog} />
+          </div>
+        )}
         {scanned && (
           <div className="img-result">
             <Counts counts={image.counts} />

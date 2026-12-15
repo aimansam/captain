@@ -732,6 +732,12 @@ export async function securityApplyPatch({ imageId: id } = {}) {
   return { tagged: [t.image], jobId: null, projects: [], manual: [], standalone: [] };
 }
 
+export async function securityRevert({ imageId: id } = {}) {
+  const t = demoTargets().find((x) => x.imageId === id);
+  if (!t) throw err(404, 'image is not used by any container');
+  return { reverted: [t.image], jobId: null, projects: [], manual: [], standalone: [] };
+}
+
 export async function securityPatch({ imageId: id } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');

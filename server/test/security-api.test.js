@@ -101,6 +101,20 @@ test('apply retags the patched copy and is blocked in read-only mode', async () 
   await t.close();
 });
 
+test('revert is accepted and blocked in read-only mode', async () => {
+  const t = await start();
+  await t.login();
+  const img = (await t.call('/api/security/images')).json[0];
+  const r = await t.call('/api/security/revert', { method: 'POST', body: { imageId: img.imageId } });
+  assert.equal(r.status, 202);
+  assert.ok(r.json.reverted.includes(img.ref));
+  const ro = await start({ readOnly: true });
+  await ro.login();
+  assert.equal((await ro.call('/api/security/revert', { method: 'POST', body: { imageId: img.imageId } })).status, 403);
+  await ro.close();
+  await t.close();
+});
+
 test('progress reports per-image scan state without re-listing', async () => {
   const t = await start();
   await t.login();

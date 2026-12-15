@@ -50,6 +50,9 @@ export function createRoutes(d) {
       imageId: req.body?.imageId, source: req.body?.source === 'app' ? 'app' : 'os',
     }));
   }));
+  r.post('/security/revert', wrap(async (req, res) => {
+    res.status(202).json(await d.securityRevert({ imageId: req.body?.imageId }));
+  }));
   r.get('/security/score', wrap(async (_q, res) => res.json(await d.securityScore())));
   r.get('/security/auto-update', wrap(async (_q, res) => res.json(await d.securityAutoUpdate())));
   r.post('/security/auto-update', wrap(async (req, res) => {
