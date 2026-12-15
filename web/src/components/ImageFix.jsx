@@ -341,7 +341,18 @@ function PatchBox({ detail, readOnly, onPatch, onLog }) {
   );
 }
 
-export function Packages({ detail, readOnly, onPatch, onLog }) {
+// e.g. ghcr.io/misp/misp-docker/misp-core:latest -> ghcr.io/misp/misp-docker/misp-core:latest-app-patched
+const appPatchedRef = (ref) => {
+  const at = ref.indexOf('@');
+  const base = at >= 0 ? ref.slice(0, at) : ref;
+  const slash = base.lastIndexOf('/');
+  const colon = base.lastIndexOf(':');
+  const name = colon > slash ? base.slice(0, colon) : base;
+  const tag = (colon > slash ? base.slice(colon + 1) : 'latest').slice(0, 110);
+  return `${name}:${tag}-app-patched`;
+};
+
+export function Packages({ image, detail, readOnly, onPatch, onLog }) {
   const pk = detail.packages || [];
   const sys = pk.filter((p) => (p.kind || 'os') === 'os');
   const app = pk.filter((p) => p.kind === 'app');
@@ -351,6 +362,12 @@ export function Packages({ detail, readOnly, onPatch, onLog }) {
   const appCmds = app.map((p) => p.upgrade?.command).filter(Boolean);
   const appNotes = [...new Set(app.map((p) => p.upgrade?.note).filter(Boolean))];
   const appManagers = new Set(app.map((p) => p.upgrade?.manager).filter(Boolean));
+  const ref = image?.ref || image?.tags?.[0] || null;
+  const canBuild = ref && appCmds.length > 0 && appCmds.every((c) => !c.includes("'"));
+  const appRef = canBuild ? appPatchedRef(ref) : null;
+  const appBuild = appRef
+    ? `printf '%s\\n' 'FROM ${ref}' ${appCmds.map((c) => `'RUN ${c}'`).join(' ')} | docker build -t ${appRef} -`
+    : null;
   return (
     <>
       <div className="fixp-sec">
@@ -391,13 +408,20 @@ export function Packages({ detail, readOnly, onPatch, onLog }) {
             <>
               <p className="muted small">
                 {local
-                  ? 'Upgrade them in your image build with these lines, then rebuild:'
-                  : "App libraries can't be patched in place. A newer image is the supported fix; to upgrade them yourself, build a derived image (`FROM` this image) with these lines — pinned versions can make the app break:"}
+                  ? 'Upgrade them in your image build, or build a patched copy from any terminal with:'
+                  : "App libraries can't be patched in place. A newer image is the supported fix; or build a patched copy from any terminal with:"}
               </p>
-              <Diff
-                lines={appCmds.map((c) => ({ t: 'add', s: `RUN ${c}` }))}
-                copy={appCmds.map((c) => `RUN ${c}`).join('\n')}
-              />
+              {appBuild ? (
+                <>
+                  <Diff lines={[{ t: 'add', s: appBuild }]} copy={appBuild} />
+                  {detail.apply && <UsePatched output={appRef} apply={detail.apply} />}
+                </>
+              ) : (
+                <Diff
+                  lines={appCmds.map((c) => ({ t: 'add', s: `RUN ${c}` }))}
+                  copy={appCmds.map((c) => `RUN ${c}`).join('\n')}
+                />
+              )}
               {appManagers.has('pip') && (
                 <p className="muted small">Use the image's <code>pip</code> or its virtualenv path (e.g. <code>/opt/venv/bin/pip</code>) if it isn't on <code>PATH</code>.</p>
               )}

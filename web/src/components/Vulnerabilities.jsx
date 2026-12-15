@@ -169,7 +169,7 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
             <CveTable detail={detail} />
           </>
         )}
-        {detail && scanned && view === 'packages' && <Packages detail={detail} readOnly={readOnly} onPatch={patch} onLog={onLog} />}
+        {detail && scanned && view === 'packages' && <Packages image={image} detail={detail} readOnly={readOnly} onPatch={patch} onLog={onLog} />}
         {detail && view === 'update' && (
           <UpdateSection image={image} detail={detail} available={available} readOnly={readOnly}
             onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
