@@ -1,7 +1,7 @@
 // In-memory fake Docker backend: same interface as docker.js, used when DEMO=true.
 import crypto from 'node:crypto';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
-import { summarizePorts } from './ports.js';
+import { summarizeInternal, summarizePorts } from './ports.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -17,7 +17,7 @@ const ago = (t) => {
 const mk = (name, image, project, o = {}) => ({
   id: Buffer.from(name).toString('hex').padEnd(64, '0').slice(0, 64),
   name, image, project,
-  state: 'running', restart: 'unless-stopped', rebuildable: false, ports: [], self: false,
+  state: 'running', restart: 'unless-stopped', rebuildable: false, ports: [], expose: [], self: false,
   cpu: 1, mem: 100 * MB, rx: 1e6, tx: 5e5, stoppedAt: null, size: 0,
   ...o,
 });
@@ -29,13 +29,13 @@ let state = [
   mk('qbittorrent', 'linuxserver/qbittorrent:4.6', 'media', { rebuildable: true, ports: ['8080:8080', '6881:6881', '6881:6881/udp'], cpu: 3.4, mem: 380 * MB }),
   mk('shop-web', 'acme/shop-web:2.4.1', 'shop', { rebuildable: true, ports: ['127.0.0.1:3000:3000'], cpu: 2.1, mem: 190 * MB }),
   mk('shop-api', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, ports: ['127.0.0.1:4000:4000'], cpu: 4.7, mem: 420 * MB }),
-  mk('shop-worker', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, cpu: 9.5, mem: 510 * MB }),
+  mk('shop-worker', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, expose: ['4000'], cpu: 9.5, mem: 510 * MB }),
   mk('shop-postgres', 'postgres:16', 'shop', { rebuildable: true, ports: ['5432:5432'], cpu: 1.9, mem: 640 * MB, restart: 'always' }),
-  mk('shop-redis', 'redis:7-alpine', 'shop', { rebuildable: true, cpu: 0.4, mem: 28 * MB }),
+  mk('shop-redis', 'redis:7-alpine', 'shop', { rebuildable: true, expose: ['6379'], cpu: 0.4, mem: 28 * MB }),
   mk('grafana', 'grafana/grafana:11', 'monitoring', { ports: ['127.0.0.1:3001:3000'], cpu: 0.9, mem: 260 * MB }),
   mk('prometheus', 'prom/prometheus:v2.54', 'monitoring', { ports: ['127.0.0.1:9090:9090'], cpu: 2.3, mem: 540 * MB }),
-  mk('node-exporter', 'prom/node-exporter:v1.8', 'monitoring', { cpu: 0.2, mem: 18 * MB }),
-  mk('nginx-proxy', 'nginx:1.27-alpine', null, { ports: ['80-81:80-81', '443:443'], cpu: 0.6, mem: 22 * MB }),
+  mk('node-exporter', 'prom/node-exporter:v1.8', 'monitoring', { expose: ['9100'], cpu: 0.2, mem: 18 * MB }),
+  mk('nginx-proxy', 'nginx:1.27-alpine', null, { ports: ['80-81:80-81', '443:443'], expose: ['8080'], cpu: 0.6, mem: 22 * MB }),
   mk('pihole', 'pihole/pihole:2024.07', null, { ports: [], cpu: 0.5, mem: 95 * MB }),
   mk('old-experiment', 'node:18', null, { state: 'exited', restart: 'no', stoppedAt: days(34), size: 212 * MB }),
   mk('test-nginx', 'nginx:latest', null, { ports: ['8080:80'], state: 'exited', restart: 'no', stoppedAt: days(2), size: 1 * MB }),
@@ -80,7 +80,9 @@ export async function listContainers() {
     .map((c) => ({
       id: c.id, name: c.name, image: c.image, project: c.project, restart: c.restart, rebuildable: c.rebuildable,
       risk: ['high', 'medium'].includes(riskOf(evaluate(inspectOf(c), { self: c.self }))) ? riskOf(evaluate(inspectOf(c), { self: c.self })) : null,
-      state: c.state, ports: summarizePorts(rawPorts(c.ports)), hostNetwork: SEC[c.name]?.net === 'host', self: c.self,
+      state: c.state, ports: summarizePorts(rawPorts(c.ports)),
+      internal: summarizeInternal([...rawPorts(c.ports), ...c.expose.map((p) => ({ PrivatePort: Number(p), Type: 'tcp' }))]),
+      hostNetwork: SEC[c.name]?.net === 'host', self: c.self,
       status: c.state === 'running' ? `Up ${3 + (c.name.length % 9)} days` : `Exited ${ago(c.stoppedAt)}`,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

@@ -97,7 +97,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
 
 /* rows */
-.row, .rows-head { display: grid; grid-template-columns: minmax(200px, 2.4fr) 1.2fr 1fr 1fr 1fr 84px 130px; gap: 14px; align-items: center; padding: 10px 16px; }
+.row, .rows-head { display: grid; grid-template-columns: minmax(240px, 3.2fr) 1.1fr 1fr 1fr 1fr 84px 130px; gap: 14px; align-items: center; padding: 10px 16px; }
 .row { border-top: 1px solid var(--line); transition: background .12s; }
 .row:hover { background: var(--panel-2); }
 .row.busy { opacity: .55; pointer-events: none; }
@@ -213,7 +213,13 @@ select { background: var(--panel); color: var(--text); border: 1px solid var(--l
 }
 
 /* ports */
-.ports { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.port-groups { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; align-items: flex-start; }
+.ports { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.port-line { display: flex; align-items: flex-start; gap: 4px; }
+.port-kind { width: 68px; flex: none; line-height: 20px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.port-none { font-size: 12px; line-height: 20px; color: var(--muted); }
+.port.more.indent { margin-left: 72px; }
+.port.internal { border-color: transparent; background: var(--idle-bg); color: var(--muted); }
 .port { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
 .port b { font-weight: 600; }
 .port svg { color: var(--muted); flex: none; }
@@ -226,6 +232,8 @@ button.port.more:hover { color: var(--text); filter: none; }
 .proto { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--warn-bg); color: var(--warn); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
 .seg.plain button { text-transform: none; }
 .ports-summary { margin: -4px 0 12px; }
+.ports-section { margin: 26px 0 8px; }
+.ports-tbl .internal-port { color: var(--muted); }
 .warn-text { color: var(--warn); }
 .free-port { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; }
 .panel.flush { padding: 0; overflow-x: auto; }

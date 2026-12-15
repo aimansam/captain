@@ -3,7 +3,7 @@ import os from 'node:os';
 import Docker from 'dockerode';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
 import { createScanner, validImageId } from './scanner.js';
-import { bindingsToRaw, summarizePorts } from './ports.js';
+import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import {
   commandsFor, composeSpec, configureJobs, getJob as jobStatus, isRebuildable, startJob, validProjectName,
 } from './rebuild.js';
@@ -44,6 +44,9 @@ async function refreshInspect(ids) {
           restart: info.HostConfig?.RestartPolicy?.Name || 'no',
           // What it publishes when running: stopped containers are listed without ports.
           configuredPorts: summarizePorts(bindingsToRaw(info.HostConfig?.PortBindings)),
+          configuredInternal: summarizeInternal([
+            ...exposedToRaw(info.Config?.ExposedPorts), ...bindingsToRaw(info.HostConfig?.PortBindings),
+          ]),
           findings,
           risk: riskOf(findings),
           at: now,
@@ -76,6 +79,7 @@ export async function listContainers() {
   return items
     .map((c) => {
       const live = summarizePorts(c.Ports);
+      const listed = c.State === 'running' || (c.Ports || []).length > 0;
       return {
         id: c.Id,
         name: (c.Names?.[0] || c.Id).replace(/^\//, ''),
@@ -86,7 +90,9 @@ export async function listContainers() {
         restart: inspectCache.get(c.Id)?.restart || 'no',
         risk: (({ high: 'high', medium: 'medium' })[inspectCache.get(c.Id)?.risk]) || null,
         rebuildable: rebuildable(c.Labels),
-        ports: c.State === 'running' || live.length ? live : (inspectCache.get(c.Id)?.configuredPorts || []),
+        ports: listed ? live : (inspectCache.get(c.Id)?.configuredPorts || []),
+        // Every port it listens on inside Docker; `published: false` ones can't be reached from outside.
+        internal: listed ? summarizeInternal(c.Ports) : (inspectCache.get(c.Id)?.configuredInternal || []),
         // Host-network containers listen on host ports directly, so Docker can't list them.
         hostNetwork: c.HostConfig?.NetworkMode === 'host',
         self: isSelf(c.Id),

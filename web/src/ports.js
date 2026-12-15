@@ -4,6 +4,7 @@
 const range = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
 
 export const hostLabel = (p) => range(p.host, p.hostEnd);
+export const internalLabel = (i) => range(i.port, i.portEnd);
 export const insideLabel = (p) => range(p.container, p.containerEnd);
 export const sameInside = (p) => p.host === p.container && p.hostEnd === p.containerEnd;
 
@@ -28,20 +29,31 @@ export function portUrl(p) {
 }
 
 export function portTitle(p, running = true) {
-  const side = sameInside(p) ? `Port ${hostLabel(p)}` : `Host port ${hostLabel(p)} → container port ${insideLabel(p)}`;
+  const side = sameInside(p)
+    ? `Open port ${hostLabel(p)} (same internal port)`
+    : `Open port ${hostLabel(p)} → internal port ${insideLabel(p)}`;
   const where = { all: 'reachable from all networks', local: 'reachable only from the Docker host' }[p.bind]
     || `reachable only on ${p.bind}`;
   const state = running ? '' : ' Not in use while the container is stopped.';
   return `${side} (${p.proto}), ${where}.${state}`;
 }
 
+export function internalTitle(i, ports = []) {
+  const opened = ports.filter((p) => p.proto === i.proto && p.container <= i.portEnd && i.port <= p.containerEnd);
+  const how = i.published
+    ? `Open on the host as ${opened.map(hostLabel).join(', ') || 'a published port'}.`
+    : 'Not open on the host: only other containers on the same Docker network can reach it.';
+  return `Internal port ${internalLabel(i)} (${i.proto}), what the container listens on. ${how}`;
+}
+
 /** True when the search text is a port number (or "8080/udp") that falls inside one of these ports. */
-export function portMatches(ports, query) {
+export function portMatches(ports, query, internal = []) {
   const m = /^:?(\d{1,5})(?:\/(tcp|udp|sctp))?$/.exec(query.trim());
   if (!m) return false;
   const n = Number(m[1]);
   return ports.some((p) => (!m[2] || p.proto === m[2])
-    && ((n >= p.host && n <= p.hostEnd) || (n >= p.container && n <= p.containerEnd)));
+    && ((n >= p.host && n <= p.hostEnd) || (n >= p.container && n <= p.containerEnd)))
+    || internal.some((i) => (!m[2] || i.proto === m[2]) && n >= i.port && n <= i.portEnd);
 }
 
 /** Whether two bindings compete for the same host port. */

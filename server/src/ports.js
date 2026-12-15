@@ -52,3 +52,41 @@ export function bindingsToRaw(portBindings = {}) {
   }
   return raw;
 }
+
+/**
+ * Ports the container listens on inside Docker (the container side), published or not:
+ *   { port, portEnd, proto, published }
+ * `published` is false for ports only other containers on the same network can reach
+ * (declared with EXPOSE, or listed without a host port).
+ */
+export function summarizeInternal(raw = []) {
+  const unique = new Map();
+  for (const p of raw || []) {
+    const port = Number(p.PrivatePort);
+    if (!port) continue;
+    const proto = p.Type || 'tcp';
+    const key = `${proto}|${port}`;
+    const published = Boolean(Number(p.PublicPort)) || Boolean(unique.get(key)?.published);
+    unique.set(key, { port, proto, published });
+  }
+  const sorted = [...unique.values()].sort((a, b) =>
+    a.proto.localeCompare(b.proto) || Number(a.published) - Number(b.published) || a.port - b.port);
+  const out = [];
+  for (const p of sorted) {
+    const last = out[out.length - 1];
+    if (last && last.proto === p.proto && last.published === p.published && p.port === last.portEnd + 1) {
+      last.portEnd = p.port;
+    } else {
+      out.push({ port: p.port, portEnd: p.port, proto: p.proto, published: p.published });
+    }
+  }
+  return out.sort((a, b) => a.port - b.port || a.proto.localeCompare(b.proto));
+}
+
+/** `Config.ExposedPorts` from inspect ({ "8000/tcp": {} }) in the shape of `Ports`, unpublished. */
+export function exposedToRaw(exposed = {}) {
+  return Object.keys(exposed || {}).map((key) => {
+    const [port, proto = 'tcp'] = key.split('/');
+    return { PrivatePort: Number(port), PublicPort: 0, Type: proto };
+  });
+}

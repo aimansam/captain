@@ -24,8 +24,8 @@ export default function ContainerRow({ c, stat, busy, onAction, onLogs, onAutoSt
             )}
           </div>
           <div className="sub" title={c.image}>{c.image}</div>
-          <PortChips ports={c.ports} running={running} />
-          {c.hostNetwork && <div className="ports"><span className="port idle" title="Uses the host network: it listens on host ports directly, so Docker can't list them.">host network</span></div>}
+          <PortChips ports={c.ports} internal={c.internal || []} running={running} />
+          {c.hostNetwork && <div className="port-groups"><span className="port idle" title="Uses the host network: it listens on host ports directly, so Docker can't list them.">host network</span></div>}
         </div>
       </div>
 

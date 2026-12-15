@@ -106,7 +106,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
     const visible = containers.filter((c) =>
       (filter === 'all' || (filter === 'running') === (c.state === 'running')) &&
       (!q || c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q) ||
-        (c.project || '').toLowerCase().includes(q) || portMatches(c.ports, q)));
+        (c.project || '').toLowerCase().includes(q) || portMatches(c.ports, q, c.internal || [])));
     for (const c of visible) {
       const key = c.project || 'standalone';
       if (!map.has(key)) map.set(key, []);

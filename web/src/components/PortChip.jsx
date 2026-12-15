@@ -1,14 +1,14 @@
 import { External, Lock } from './Icons.jsx';
-import { hostLabel, insideLabel, portTitle, portUrl, sameInside } from '../ports.js';
+import { hostLabel, portTitle, portUrl } from '../ports.js';
 
-// One published port: the host port (what you type in the browser) is prominent, the container side muted.
+// One open (published) port: the host port, what you type in the browser. Its internal side is in the
+// Internal group and the tooltip.
 export default function PortChip({ p, running = true }) {
   const url = running ? portUrl(p) : null;
   const body = (
     <>
       {p.bind === 'local' && <Lock />}
       <b>{hostLabel(p)}</b>
-      {!sameInside(p) && <span className="inside">→ {insideLabel(p)}</span>}
       {p.proto !== 'tcp' && <span className="proto">{p.proto}</span>}
       {p.bind !== 'all' && p.bind !== 'local' && <span className="proto">{p.bind}</span>}
       {url && <External />}

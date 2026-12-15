@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- Ports: each container's published ports are shown as chips under its image, host port first with a link to open it; ranges are collapsed (`25500–25600`), UDP is marked, and loopback-only ports show a lock. Previously ports were appended to the image line and often cut off
-- Ports tab: every published port in one table, sorted by port, with what's inside, the protocol and where it's reachable from; flags a port wanted by two containers, says when a searched port is free, and lists host-network containers
-- Search on the Containers tab matches port numbers (`8080`, `53/udp`)
+- Ports: each container shows **Open** ports (published on the host, clickable, a lock when open only to the Docker host) and **Internal** ports (what it listens on inside Docker, including ones that aren't published) as two labelled groups; ranges are collapsed (`25500–25600`) and UDP is marked. Previously ports were appended to the image line, often cut off, and unpublished ports weren't shown at all
+- Ports tab: every open port in one table, sorted by port, with its internal port, the protocol and where it's reachable from, plus an **Internal only** section; flags a port wanted by two containers, says when a searched port is free, and lists host-network containers
+- Search on the Containers tab matches open and internal port numbers (`8080`, `53/udp`)
 - Stopped containers show the ports they will publish when started
-- The API now returns ports as objects (`host`, `hostEnd`, `container`, `containerEnd`, `proto`, `bind`) and a `hostNetwork` flag
+- The API now returns open ports as objects (`host`, `hostEnd`, `container`, `containerEnd`, `proto`, `bind`), internal ports (`port`, `portEnd`, `proto`, `published`) and a `hostNetwork` flag
 - Security: actions are refused when they come from another site or another app on the same host (checked with `Sec-Fetch-Site` and `Origin`), and pages can't be framed
 - Security: an undecodable cookie set by another app on the same host no longer makes every request fail
 - Security: changing `ADMIN_PASSWORD` signs out existing sessions
