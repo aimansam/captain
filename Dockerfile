@@ -6,7 +6,7 @@ COPY web/ ./
 RUN npm run build
 
 # Trivy (vulnerability scanner), pinned by version and sha256. Runs on the build host; only downloads.
-FROM --platform=$BUILDPLATFORM alpine:3.22 AS trivy
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS trivy
 ARG TARGETARCH
 ARG TRIVY_VERSION=0.76.2
 ARG TRIVY_SHA256_AMD64=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
@@ -23,7 +23,7 @@ RUN apk add --no-cache curl \
  && tar -xzf "/tmp/$F" -C /usr/local/bin trivy
 
 # Copacetic (copa) patches OS packages of an image without a Dockerfile; pinned the same way.
-FROM --platform=$BUILDPLATFORM alpine:3.22 AS copa
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS copa
 ARG TARGETARCH
 ARG COPA_VERSION=0.15.1
 ARG COPA_SHA256_AMD64=569efe826e1ad80fe1fb4c284cfc41cb2834f3d7dce2518263365428f30770dd
