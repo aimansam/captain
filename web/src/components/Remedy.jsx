@@ -32,9 +32,9 @@ export function CopyButton({ text, label = 'Copy' }) {
 }
 
 /** A code block with removed (−) and added (+) lines and an optional Copy button. */
-export function Diff({ title, lines, copy, copyLabel }) {
+export function Diff({ title, lines, copy, copyLabel, wrap = false }) {
   return (
-    <div className="diff">
+    <div className={`diff${wrap ? ' wrap' : ''}`}>
       {(title || copy) && (
         <div className="diff-head">
           <span className="muted small">{title}</span>

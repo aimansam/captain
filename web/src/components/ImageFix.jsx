@@ -167,6 +167,7 @@ export function UpdateSection({ image, detail, available, readOnly, onCheck, onC
                   <span className="muted small">
                     Change the image line in your compose file, then Rebuild.{level === 'major' && ' Major version: read its release notes first (databases usually need a data migration).'}
                   </span>
+                  {!readOnly && <ApplyBuild apply={detail.apply} refName={`${u.name}:${c.tag}`} onRebuild={onRebuild} />}
                 </>
               ) : (
                 <>
@@ -352,16 +353,28 @@ const appPatchedRef = (ref) => {
   return `${name}:${tag}-app-patched`;
 };
 
-export function Packages({ image, detail, readOnly, onPatch, onLog }) {
+const majorOf = (v = '') => {
+  const m = String(v).replace(/^\d+:/, '').match(/^[^\d]*(\d+)/);
+  return m ? m[1] : '';
+};
+const isMajorBump = (p) => majorOf(p.installed) && majorOf(p.fixedIn) && majorOf(p.installed) !== majorOf(p.fixedIn);
+
+export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onView }) {
   const pk = detail.packages || [];
   const sys = pk.filter((p) => (p.kind || 'os') === 'os');
   const app = pk.filter((p) => p.kind === 'app');
   const os = detail.os;
+  const u = detail.update;
+  const newerTags = u?.candidates ? Object.values(u.candidates).filter(Boolean) : [];
+  const hasNewer = u?.status === 'done' && u.inRegistry !== false && (u.newerBuild || newerTags.length > 0);
+  const scanning = image && (image.status === 'scanning' || image.status === 'queued');
   const local = detail.update?.inRegistry === false;
   const cmd = os && UPGRADE_CMD[os.family];
   const appCmds = app.map((p) => p.upgrade?.command).filter(Boolean);
   const appNotes = [...new Set(app.map((p) => p.upgrade?.note).filter(Boolean))];
   const appManagers = new Set(app.map((p) => p.upgrade?.manager).filter(Boolean));
+  const appMajor = app.filter((p) => p.upgrade?.command && isMajorBump(p)).map((p) => p.pkg);
+  const appNoCmd = app.filter((p) => p.upgrade?.note && !p.upgrade?.command).length;
   const ref = image?.ref || image?.tags?.[0] || null;
   const canBuild = ref && appCmds.length > 0 && appCmds.every((c) => !c.includes("'"));
   const appRef = canBuild ? appPatchedRef(ref) : null;
@@ -370,6 +383,28 @@ export function Packages({ image, detail, readOnly, onPatch, onLog }) {
     : null;
   return (
     <>
+      {scanning && (
+        <p className="banner">Scanning this image — the lists below are from the previous scan and will refresh when it finishes.</p>
+      )}
+      {detail.packagesStale && (
+        <p className="banner">
+          This scan was saved before full package lists;{' '}
+          {onScan ? <button className="link small" disabled={scanning} onClick={onScan}>rescan</button> : 'rescan'} to see every fixable package.
+        </p>
+      )}
+      {hasNewer && onView && (
+        <p className="banner">
+          {u.newerBuild ? `A newer build of ${u.tag} is available` : `Upstream has ${u.name}:${newerTags.join(', ')}`}
+          {' — updating usually fixes most of these findings. '}
+          <button className="link small" onClick={onView}>Go to Update</button>
+        </p>
+      )}
+      {u?.status === 'never' && onView && (
+        <p className="banner">
+          A newer image may fix most of these findings.{' '}
+          <button className="link small" onClick={onView}>Check for updates</button>
+        </p>
+      )}
       <div className="fixp-sec">
         <h3>
           System packages
@@ -413,7 +448,13 @@ export function Packages({ image, detail, readOnly, onPatch, onLog }) {
               </p>
               {appBuild ? (
                 <>
-                  <Diff lines={[{ t: 'add', s: appBuild }]} copy={appBuild} />
+                  <Diff wrap lines={[{ t: 'add', s: appBuild }]} copy={appBuild} />
+                  <p className="muted small">
+                    {appCmds.length} upgrade {appCmds.length === 1 ? 'command' : 'commands'} for {app.length}{' '}
+                    {app.length === 1 ? 'library' : 'libraries'}
+                    {appMajor.length > 0 && ` · major bump at minimum for ${appMajor.slice(0, 4).join(', ')}${appMajor.length > 4 ? ` +${appMajor.length - 4}` : ''}`}
+                    {appNoCmd > 0 && ` · ${appNoCmd} not patchable (rebuilt binaries)`}.
+                  </p>
                   {detail.apply && <UsePatched output={appRef} apply={detail.apply} />}
                 </>
               ) : (

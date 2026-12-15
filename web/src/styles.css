@@ -294,6 +294,7 @@ button.link.small { font-size: 12px; font-weight: 500; color: var(--accent); }
 .diff-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 5px 6px 5px 10px; border-bottom: 1px solid var(--line); }
 .diff pre { margin: 0; padding: 6px 0; overflow-x: auto; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .dl { padding: 0 12px 0 0; white-space: pre; }
+.diff.wrap .dl { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dl .gut { display: inline-block; width: 22px; text-align: center; color: var(--muted); user-select: none; }
 .dl.ctx { color: var(--muted); }
 .dl.add { background: var(--ok-bg); color: var(--ok); }

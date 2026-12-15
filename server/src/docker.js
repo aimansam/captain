@@ -567,6 +567,13 @@ export async function securityImages() {
   const ids = new Set(targets.map((t) => t.imageId));
   scanner.forget(new Set([...ids, ...patcher.patchedIds()]));
   updates.forget(ids);
+  // Images that came into use without a scan (a patched copy, an updated tag) are scanned right
+  // away, so switching to them shows results without a manual Scan click.
+  if ((await scanner.info()).available) {
+    for (const t of targets) {
+      if (scanner.summary(t.imageId).status === 'never') scanner.scan(t.imageId, { lineage: t.containers });
+    }
+  }
   return targets
     .map(({ users, digests, refs, ...t }) => {
       const i = {
@@ -638,11 +645,13 @@ export async function securityImage(imageId) {
     const local = await docker.getImage(u.ref).inspect().catch(() => null);
     update = { ...update, ref: u.ref, name, compares, pulledNotRunning: Boolean(local && local.Id !== imageId) };
   }
+  const packagesStored = Array.isArray(rest.packages);
   return {
     ...rest,
     scanned: Boolean(detail),
     patch: await patchInfo(imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
-    packages: rest.packages || packageFixes(rest.vulns),
+    packages: packagesStored ? rest.packages : packageFixes(rest.vulns),
+    packagesStale: Boolean(detail) && !packagesStored,
     update,
     apply: target ? applyPlan(target) : { projects: [], standalone: [] },
   };
