@@ -4,6 +4,7 @@ import Docker from 'dockerode';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
 import { createScanner, validImageId } from './scanner.js';
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
+import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, describeVolume, judgeContainer, unusedImages } from './cleanup.js';
 import {
   commandsFor, composeSpec, configureJobs, getJob as jobStatus, isRebuildable, startJob, validProjectName,
 } from './rebuild.js';
@@ -210,14 +211,13 @@ export function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-const ANON_VOLUME = /^[0-9a-f]{64}$/;
 const DEFAULT_NETWORKS = new Set(['bridge', 'host', 'none']);
-const STALE_DAYS = 7;
 
 export async function cleanupPreview() {
-  const [all, images, networks, df] = await Promise.all([
+  const [all, dangling, images, networks, df] = await Promise.all([
     docker.listContainers({ all: true }),
     docker.listImages({ filters: { dangling: ['true'] } }),
+    docker.listImages(),
     docker.listNetworks(),
     docker.df().catch(() => ({})),
   ]);
@@ -229,15 +229,19 @@ export async function cleanupPreview() {
       const finished = info.State?.FinishedAt;
       const finishedAt = finished && !finished.startsWith('0001') ? finished : null;
       const ageDays = finishedAt ? (Date.now() - Date.parse(finishedAt)) / 86_400_000 : null;
+      const project = c.Labels?.[PROJECT_LABEL] || null;
+      const size = info.SizeRw || 0;
       return {
         id: c.Id,
         name: (c.Names?.[0] || c.Id).replace(/^\//, ''),
         image: c.Image,
-        project: c.Labels?.[PROJECT_LABEL] || null,
+        project,
         finishedAt,
         ageDays,
-        size: info.SizeRw || 0,
-        stale: ageDays !== null && ageDays >= STALE_DAYS,
+        size,
+        // Volumes it holds on to: they show up as unused once the container is removed.
+        volumes: (info.Mounts || []).filter((m) => m.Type === 'volume').length,
+        ...judgeContainer({ ageDays, project, size }),
       };
     }),
   );
@@ -251,18 +255,17 @@ export async function cleanupPreview() {
 
   const volumes = (df.Volumes || [])
     .filter((v) => v.UsageData?.RefCount === 0)
-    .map((v) => ({
-      name: v.Name,
-      size: Math.max(v.UsageData?.Size ?? 0, 0),
-      anonymous: ANON_VOLUME.test(v.Name),
-    }));
+    .map(describeVolume)
+    .sort(bySizeDesc);
 
   const cache = (df.BuildCache || []).filter((b) => !b.InUse);
 
   return {
     staleDays: STALE_DAYS,
+    dataWarnBytes: DATA_WARN_BYTES,
     containers: containers.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0)),
-    images: { count: images.length, size: images.reduce((n, i) => n + (i.Size || 0), 0) },
+    images: { count: dangling.length, size: dangling.reduce((n, i) => n + (i.Size || 0), 0) },
+    unusedImages: unusedImages(images, all, new Set(dangling.map((i) => i.Id))),
     networks: unusedNetworks,
     volumes,
     buildCache: { count: cache.length, size: cache.reduce((n, b) => n + (b.Size || 0), 0) },
@@ -271,21 +274,51 @@ export async function cleanupPreview() {
 
 const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
+// Remove an unused image by each of its tags, then by ID if anything is left. Never forced: Docker
+// refuses if a container (even a stopped one) still uses it.
+async function removeImage(id, usedIds) {
+  if (usedIds.has(id)) throw httpError(409, 'image is used by a container');
+  const info = await docker.getImage(id).inspect();
+  for (const tag of (info.RepoTags || []).filter((t) => t !== '<none>:<none>')) {
+    await docker.getImage(tag).remove();
+  }
+  try {
+    await docker.getImage(id).remove();
+  } catch (e) {
+    if (e.statusCode !== 404) throw e; // 404: the last tag's removal already deleted it
+  }
+  return info.Size || 0;
+}
+
 export async function cleanupRun(body = {}) {
-  const removed = { containers: 0, images: 0, networks: 0, volumes: 0, buildCache: false };
+  const removed = { containers: 0, images: 0, unusedImages: 0, networks: 0, volumes: 0, buildCache: false };
+  const freed = { containers: 0, images: 0, volumes: 0, buildCache: 0 };
   const failed = [];
-  let reclaimed = 0;
 
   for (const id of strings(body.containers)) {
     try {
       const c = docker.getContainer(id);
-      const info = await c.inspect();
+      const info = await c.inspect({ size: true });
       if (info.State?.Running || isSelf(info.Id)) throw httpError(409, 'container is running');
       // keep volumes: only the container itself is removed
       await c.remove({ v: false });
       removed.containers += 1;
+      freed.containers += info.SizeRw || 0;
     } catch (e) {
       failed.push(`container ${id.slice(0, 12)}: ${e.message}`);
+    }
+  }
+
+  const imageIds = strings(body.unusedImages).filter(validImageId);
+  if (imageIds.length) {
+    const usedIds = new Set((await docker.listContainers({ all: true })).map((c) => c.ImageID));
+    for (const id of imageIds) {
+      try {
+        freed.images += await removeImage(id, usedIds);
+        removed.unusedImages += 1;
+      } catch (e) {
+        failed.push(`image ${id.slice(7, 19)}: ${e.message}`);
+      }
     }
   }
 
@@ -293,7 +326,7 @@ export async function cleanupRun(body = {}) {
     try {
       const r = await docker.pruneImages({ filters: { dangling: ['true'] } });
       removed.images = r.ImagesDeleted?.length || 0;
-      reclaimed += r.SpaceReclaimed || 0;
+      freed.images += r.SpaceReclaimed || 0;
     } catch (e) {
       failed.push(`images: ${e.message}`);
     }
@@ -309,13 +342,19 @@ export async function cleanupRun(body = {}) {
     }
   }
 
-  for (const name of strings(body.volumes)) {
-    try {
-      // no force: Docker refuses if a container still references the volume
-      await docker.getVolume(name).remove();
-      removed.volumes += 1;
-    } catch (e) {
-      failed.push(`volume ${name.slice(0, 16)}: ${e.message}`);
+  const volumeNames = strings(body.volumes);
+  if (volumeNames.length) {
+    const sizes = new Map(((await docker.df().catch(() => ({}))).Volumes || [])
+      .map((v) => [v.Name, Math.max(v.UsageData?.Size ?? 0, 0)]));
+    for (const name of volumeNames) {
+      try {
+        // no force: Docker refuses if a container still references the volume
+        await docker.getVolume(name).remove();
+        removed.volumes += 1;
+        freed.volumes += sizes.get(name) || 0;
+      } catch (e) {
+        failed.push(`volume ${name.slice(0, 16)}: ${e.message}`);
+      }
     }
   }
 
@@ -327,13 +366,14 @@ export async function cleanupRun(body = {}) {
           (err, data) => (err ? reject(err) : resolve(data)),
         ));
       removed.buildCache = true;
-      reclaimed += r?.SpaceReclaimed || 0;
+      freed.buildCache += r?.SpaceReclaimed || 0;
     } catch (e) {
       failed.push(`build cache: ${e.message}`);
     }
   }
 
-  return { removed, reclaimed, failed };
+  const reclaimed = freed.containers + freed.images + freed.volumes + freed.buildCache;
+  return { removed, freed, reclaimed, failed };
 }
 
 export async function startRebuild(project, { pull = false } = {}) {

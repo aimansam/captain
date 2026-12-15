@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Cleanup: stopped containers are only pre-selected when they're 7+ days old, part of a compose project and hold less than 50 MB of their own data; ones started by hand or holding data are shown but left unticked, with a "212 MB not in a volume" warning, and the confirmation names them
+- Cleanup: new **Unused images** section for tagged images no container uses (previously only dangling images were offered, often a small part of the reclaimable space); never pre-selected, removed tag by tag and never forced
+- Cleanup: containers and volumes are grouped by compose project with a tick box per group; anonymous volumes have their own group and a "Select all anonymous" shortcut; volumes are sorted biggest first with their age
+- Cleanup: the result shows the space freed per type and lists anything that couldn't be removed
+- The cleanup API accepts `unusedImages` (image IDs) and the preview returns `unusedImages`, per-container `preselect`, `hasData`, `recreatable` and `volumes`, and each volume's `project` and `createdAt`
 - Ports: each container shows **Open** ports (published on the host, clickable, a lock when open only to the Docker host) and **Internal** ports (what it listens on inside Docker, including ones that aren't published) as two labelled groups; ranges are collapsed (`25500–25600`) and UDP is marked. Previously ports were appended to the image line, often cut off, and unpublished ports weren't shown at all
 - Ports tab: every open port in one table, sorted by port, with its internal port, the protocol and where it's reachable from, plus an **Internal only** section; flags a port wanted by two containers, says when a searched port is free, and lists host-network containers
 - Search on the Containers tab matches open and internal port numbers (`8080`, `53/udp`)

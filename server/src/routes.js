@@ -4,6 +4,7 @@ import { Router } from 'express';
 // Docker API paths, so nothing else (slashes, dots-only, query characters) may get through.
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/;
 export const validName = (v) => typeof v === 'string' && NAME_RE.test(v);
+const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 
 const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
@@ -45,6 +46,10 @@ export function createRoutes(d) {
       if (body[key] !== undefined && !(Array.isArray(body[key]) && body[key].every(validName))) {
         throw badRequest(`bad ${key} list`);
       }
+    }
+    if (body.unusedImages !== undefined
+      && !(Array.isArray(body.unusedImages) && body.unusedImages.every((id) => typeof id === 'string' && IMAGE_ID_RE.test(id)))) {
+      throw badRequest('bad unusedImages list');
     }
     res.json(await d.cleanupRun(body));
   }));
