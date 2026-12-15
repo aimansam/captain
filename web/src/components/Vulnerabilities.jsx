@@ -404,9 +404,14 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
     const r = i.patch?.result;
     return r?.status === 'done' && r.autoApply && !r.applyDone && r.applyError;
   };
+  const needsRePatch = (i) => {
+    const r = i.patch?.result;
+    return r?.status === 'done' && r.autoApply && r.applyDone && !i.patchState;
+  };
   const canPatch = images?.some((i) => (
     (i.patch?.available && i.patch?.plan?.ok && !['queued', 'running', 'done'].includes(i.patch?.result?.status))
     || needsSwitch(i)
+    || needsRePatch(i)
   ));
   const patchReason = images?.find((i) => i.patch && !i.patch.available)?.patch.reason || '';
 
