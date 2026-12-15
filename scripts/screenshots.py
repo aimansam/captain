@@ -135,6 +135,7 @@ def demo_gif(browser):
     page.wait_for_selector(".row")
     page.wait_for_timeout(1200)
     snap(2200)
+    page.locator(".toolbar .seg button:text-is('all')").click()  # keep stopped containers in view
     page.locator('.group:has(h2:text-is("shop"))').get_by_role("button", name="Down").click()
     page.wait_for_timeout(1200)
     snap(1700)

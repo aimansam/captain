@@ -71,7 +71,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
   const [showCleanup, setShowCleanup] = useState(false);
   const [rebuildProject, setRebuildProject] = useState(null);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('running');
 
   const refresh = useCallback(async () => {
     try {
