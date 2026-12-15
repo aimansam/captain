@@ -318,12 +318,17 @@ export function packageFixes(vulns = []) {
     if (!v.fixed) continue;
     // FixedVersion can list several branches ("1.1.1w, 3.0.12"); the newest covers this finding.
     const fixed = v.fixed.split(/,\s*/).sort(compareVersions).pop();
-    const p = byPkg.get(v.pkg) || { pkg: v.pkg, installed: v.installed, fixedIn: fixed, count: 0, worst: 'UNKNOWN', ids: [] };
+    const kind = v.kind || 'os';
+    const key = `${kind}|${v.pkg}|${v.target || ''}`;
+    const p = byPkg.get(key) || {
+      pkg: v.pkg, kind, type: v.type || '', target: v.target || null,
+      installed: v.installed, fixedIn: fixed, count: 0, worst: 'UNKNOWN', ids: [],
+    };
     if (compareVersions(fixed, p.fixedIn) > 0) p.fixedIn = fixed;
     if (SEV_RANK[v.severity] > SEV_RANK[p.worst]) p.worst = v.severity;
     p.count += 1;
     if (p.ids.length < 5) p.ids.push(v.id);
-    byPkg.set(v.pkg, p);
+    byPkg.set(key, p);
   }
   return [...byPkg.values()].sort((a, b) => SEV_RANK[b.worst] - SEV_RANK[a.worst] || b.count - a.count);
 }

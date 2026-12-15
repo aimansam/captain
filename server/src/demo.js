@@ -4,6 +4,8 @@ import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security.
 import { configFix, diffScans, packageFixes, vulnKey } from './remedy.js';
 import { diffFindings, openFindings } from './review.js';
 import { createAutoUpdater } from './autoupdate.js';
+import { copaArgs, createPatcher, patchPlan } from './patch.js';
+import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './score.js';
 import { summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup.js';
 const GB = 1024 ** 3;
@@ -236,7 +238,7 @@ export async function cleanupRun(body = {}) {
 
 const demoJobs = new Map();
 const rebuildScript = (project, pull) => [
-  ...(pull ? [`$ docker compose -p ${project} pull --ignore-buildable`, ' ✔ Image redis:7-alpine  Pulled', ' ✔ Image postgres:16     Pulled'] : []),
+  ...(pull ? [`$ docker compose -p ${project} pull --ignore-buildable --ignore-pull-failures`, ' ✔ Image redis:7-alpine  Pulled', ' ✔ Image postgres:16     Pulled'] : []),
   `$ docker compose -p ${project} up -d --build`,
   '#1 [api internal] load build definition from Dockerfile',
   '#2 [api internal] load metadata for docker.io/library/node:22-alpine',
@@ -393,6 +395,16 @@ const OS = {
 const osOf = (image) => OS[image] || { family: 'alpine', name: '3.20.3', eosl: false };
 const PKGS = ['openssl', 'libssl3', 'zlib', 'busybox', 'glibc', 'curl', 'libxml2', 'nghttp2', 'sqlite-libs', 'expat', 'libcrypto3', 'musl'];
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+// App libraries in images that ship a compiled or packaged app; the rest of their findings are OS packages.
+const APP_PKGS = {
+  'grafana/grafana:11': [['stdlib', 'gobinary', 'usr/share/grafana/bin/grafana'], ['golang.org/x/net', 'gobinary', 'usr/share/grafana/bin/grafana']],
+  'prom/prometheus:v2.54': [['stdlib', 'gobinary', 'bin/prometheus']],
+  'prom/node-exporter:v1.8': [['stdlib', 'gobinary', 'bin/node_exporter']],
+  'node:18': [['cross-spawn', 'node-pkg', 'usr/local/lib/node_modules/npm/node_modules/cross-spawn/package.json'], ['ip', 'node-pkg', 'usr/local/lib/node_modules/npm/node_modules/ip/package.json']],
+  'acme/shop-api:2.4.1': [['express', 'node-pkg', 'app/node_modules/express/package.json'], ['jsonwebtoken', 'node-pkg', 'app/node_modules/jsonwebtoken/package.json']],
+  'jellyfin/jellyfin:10.9': [['System.Text.Json', 'dotnet-core', 'jellyfin/jellyfin.deps.json']],
+  'pihole/pihole:2024.07': [['stdlib', 'gobinary', 'usr/bin/pihole-FTL']],
+};
 
 function fakeVulns(image, counts) {
   const seed = crypto.createHash('sha256').update(image).digest();
@@ -401,12 +413,15 @@ function fakeVulns(image, counts) {
   counts.forEach((count, si) => {
     for (let i = 0; i < Math.min(count, 40); i++, n++) {
       const b = seed[n % seed.length];
-      const pkg = PKGS[(b + i) % PKGS.length];
+      const app = APP_PKGS[image] && n % 3 === 1 ? APP_PKGS[image][n % APP_PKGS[image].length] : null;
+      const pkg = app ? app[0] : PKGS[(b + i) % PKGS.length];
       const fixed = (b + i) % 3 === 0 ? '' : `1.${b % 9}.${(i % 7) + 1}`;
       out.push({
         id: `CVE-2024-${String(10000 + ((b * 131 + n * 977) % 40000))}`,
         pkg, installed: `1.${b % 9}.0`, fixed, severity: SEV[si],
         title: `Demo finding in ${pkg} (illustrative data)`,
+        kind: app ? 'app' : 'os', type: app ? app[1] : osOf(image)?.family || 'debian',
+        ...(app ? { target: app[2] } : {}),
       });
     }
   });
@@ -464,10 +479,17 @@ function scanState(image) {
   }
   const run = scans.get(id);
   const sum = (c) => ({ critical: c[0], high: c[1], medium: c[2], low: c[3], unknown: 0 });
+  const vulns = counts ? currentVulns(image) : [];
+  const fixableCounts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+  const byKind = { os: { total: 0, fixable: 0 }, app: { total: 0, fixable: 0 } };
+  for (const v of vulns) {
+    byKind[v.kind].total += 1;
+    if (v.fixed) { fixableCounts[v.severity.toLowerCase()] += 1; byKind[v.kind].fixable += 1; }
+  }
   const done = {
     status: 'done', phase: null, scannedAt: Date.now() - 3 * 3_600_000, counts: counts && sum(counts),
-    total: counts?.reduce((a, b) => a + b, 0), fixable: counts && currentVulns(image).filter((v) => v.fixed).length,
-    os: osOf(image), changes: demoChanges(image),
+    total: counts?.reduce((a, b) => a + b, 0), fixable: counts && vulns.filter((v) => v.fixed).length,
+    fixableCounts, byKind, os: osOf(image), changes: demoChanges(image),
   };
   if (isApplied(image) && !run) return { ...done, scannedAt: applied.get(image) + 3000 };
   if (run) {
@@ -529,9 +551,31 @@ export async function securityStatus() {
 }
 
 export async function securityImages() {
+  const byName = new Map((await listContainers()).map((c) => [c.name, c]));
   return demoTargets()
-    .map(({ image, users, ...t }) => ({ ...t, ref: image, ...scanState(image), update: updateState(image) }))
+    .map(({ image, users, ...t }) => {
+      const i = { ...t, ref: image, ...scanState(image), update: updateState(image), exposure: imageExposure(t.containers, byName) };
+      return { ...i, priority: priorityOf(i) };
+    })
     .sort((a, b) => b.containers.length - a.containers.length || a.tags[0].localeCompare(b.tags[0]));
+}
+
+// A month of history that climbs to today's score, so the trend line has something to show.
+const scoreHistory = createScoreHistory({ dataDir: null });
+let historySeeded = false;
+
+export async function securityScore() {
+  const [checks, images] = await Promise.all([securityChecks(), securityImages()]);
+  const s = computeScore({ checks: checks.checks, daemon: checks.daemon, images });
+  if (!historySeeded) {
+    historySeeded = true;
+    const day = (k) => new Date(Date.now() - k * 86_400_000).toISOString().slice(0, 10);
+    scoreHistory.seed(Array.from({ length: 30 }, (_, k) => ({
+      date: day(30 - k), score: Math.max(0, s.score - 9 + Math.round((k * 7) / 29) - (k % 5 === 2 ? 2 : 0)),
+    })));
+  }
+  const history = scoreHistory.record(s.score);
+  return { ...s, history: history.slice(-60), change: changeOver(history) };
 }
 
 export async function securityImage(id) {
@@ -572,6 +616,7 @@ export async function securityImage(id) {
   }
   return {
     imageId: id, ...s, scanned, vulns, packages: packageFixes(vulns), update,
+    patch: demoPatchInfo(id, t.image, scanned ? s : null, vulns),
     apply: { projects: [...projects.values()], standalone },
   };
 }
@@ -619,6 +664,57 @@ autoUpdater.configure({ project: 'media', auto: true });
 export const securityAutoUpdate = () => autoUpdater.overview();
 export const securityAutoUpdateConfigure = async (body) => autoUpdater.configure(body);
 export const securityUpdateAll = () => autoUpdater.updateAll();
+
+// Patching with copa: a job that prints what copa would, then a patched copy without the
+// fixable system-package findings.
+const patcher = createPatcher({
+  start: async (plan) => {
+    const id = `demo-${demoJobs.size + 1}`;
+    const lines = [
+      `$ copa ${copaArgs(plan).join(' ')}`,
+      `#1 resolve image config for docker-image://docker.io/library/${plan.input}`,
+      '#2 [internal] load metadata',
+      '#3 Updating package database',
+      '#4 Upgrading packages',
+      '#5 Validating package updates',
+      '#6 exporting to docker image format',
+      '#6 sending tarball',
+      `level=info msg="Patched image (linux/amd64): ${plan.output}"`,
+    ];
+    demoJobs.set(id, { id, project: `patch ${plan.output}`, startedAt: Date.now(), lines });
+    return id;
+  },
+  jobStatus: getJob,
+  resolve: async (ref) => imageId(ref),
+  scan: () => {},
+  pollMs: 500,
+});
+
+function demoPatchInfo(id, image, scan, vulns) {
+  const e = patcher.get(id);
+  let result = null;
+  if (e) {
+    const done = e.status === 'done';
+    const after = vulns.filter((v) => !(v.kind === 'os' && v.fixed));
+    const counts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+    for (const v of after) counts[v.severity.toLowerCase()] += 1;
+    result = {
+      status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error, startedAt: e.startedAt,
+      scan: done && { status: 'done', counts, total: after.length, error: null },
+      ...(done ? diffScans(vulns.map(vulnKey), after.map(vulnKey)) : {}),
+    };
+  }
+  return { available: true, reason: null, plan: patchPlan({ ref: image, scan }), result };
+}
+
+export async function securityPatch({ imageId: id } = {}) {
+  const t = demoTargets().find((x) => x.imageId === id);
+  if (!t) throw err(404, 'image is not used by any container');
+  const s = scanState(t.image);
+  const plan = patchPlan({ ref: t.image, scan: s });
+  if (!plan.ok) throw err(409, plan.reason);
+  return patcher.start(id, plan);
+}
 
 export async function securityCompare({ imageId: id, tag } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);

@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, imageExposure, priorityOf,
+} from '../src/score.js';
+
+const port = (host, bind = 'all', proto = 'tcp') => ({ host, hostEnd: host, container: host, containerEnd: host, proto, bind });
+
+test('exposure: public beats host network beats localhost beats internal', () => {
+  assert.deepEqual(containerExposure({ ports: [port(8080), port(53, 'local', 'udp')] }), { level: 'public', ports: ['8080'] });
+  assert.deepEqual(containerExposure({ ports: [port(5432, 'local')] }), { level: 'local', ports: ['5432'] });
+  assert.deepEqual(containerExposure({ hostNetwork: true, ports: [] }), { level: 'host', ports: [] });
+  assert.deepEqual(containerExposure({ ports: [] }), { level: 'internal', ports: [] });
+  assert.equal(containerExposure({ ports: [port(8443, '192.168.1.5')] }).level, 'public', 'a LAN address is reachable too');
+
+  const byName = new Map([
+    ['db', { ports: [port(5432, 'local')] }],
+    ['web', { ports: [port(80)] }],
+    ['web2', { ports: [port(443)] }],
+  ]);
+  assert.deepEqual(imageExposure(['db', 'web', 'web2'], byName), { level: 'public', ports: ['80', '443'], containers: ['web', 'web2'] });
+  assert.equal(imageExposure(['gone'], byName).level, 'internal');
+});
+
+test('priority: fixable and reachable first', () => {
+  const base = { status: 'done', counts: { critical: 1, high: 2, medium: 0, low: 0 }, fixableCounts: { critical: 1, high: 2 } };
+  const pub = priorityOf({ ...base, exposure: { level: 'public' } });
+  const internal = priorityOf({ ...base, exposure: { level: 'internal' } });
+  assert.ok(pub > internal);
+  const unfixed = priorityOf({ ...base, fixableCounts: {}, exposure: { level: 'public' } });
+  assert.ok(unfixed < pub, 'nothing to do about unfixed findings yet, so they rank lower');
+  assert.equal(priorityOf({ status: 'never' }), 0);
+});
+
+test('score: a clean setup is an A, problems cost points with diminishing returns', () => {
+  assert.deepEqual(computeScore({}).score, 100);
+  assert.equal(gradeOf(100), 'A');
+  const one = computeScore({ checks: [{ title: 'Privileged', severity: 'high', containers: [{ name: 'x' }] }] });
+  const many = computeScore({ checks: [{ title: 'Privileged', severity: 'high', containers: Array.from({ length: 40 }, (_, i) => ({ name: `x${i}` })) }] });
+  assert.ok(one.score < 100 && one.score > 90);
+  assert.ok(many.score >= 65, 'one part alone never takes more than its max');
+  assert.equal(many.parts.find((p) => p.key === 'config').lost <= 35, true);
+});
+
+test('score: accepted findings are free; items say where points went and link to the fix', () => {
+  const s = computeScore({
+    checks: [{ title: 'Docker socket mounted', severity: 'high', containers: [{ name: 'portainer', ignored: true }] }],
+    daemon: { findings: [{ title: 'Inter-container communication is unrestricted' }] },
+    images: [
+      { imageId: 'sha256:a', tags: ['redis:7'], status: 'done', counts: { critical: 1, high: 3 }, fixableCounts: { critical: 1, high: 3 }, exposure: { level: 'public' }, os: { family: 'alpine', name: '3.18', eosl: true } },
+      { imageId: 'sha256:b', tags: ['app:1'], status: 'never', update: { status: 'done', newerBuild: true } },
+    ],
+  });
+  assert.equal(s.parts.find((p) => p.key === 'config').lost, 0);
+  const v = s.parts.find((p) => p.key === 'vulns').items[0];
+  assert.match(v.detail, /1 critical, 3 high fixable, reachable from the network/);
+  assert.deepEqual(v.to, ['security', 'vulns', 'sha256:a']);
+  const upkeep = s.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail);
+  assert.deepEqual(upkeep.sort(), ['a newer build is waiting', 'alpine 3.18 is end of life', 'not scanned']);
+  assert.equal(s.fixFirst[0].part, 'vulns');
+  assert.deepEqual(s.coverage, { scanned: 1, images: 2 });
+});
+
+test('history: one entry per day, persisted; change over a week', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-score-'));
+  let t = Date.parse('2026-12-01T10:00:00Z');
+  const h = createScoreHistory({ dataDir: dir, now: () => t });
+  h.record(60);
+  h.record(62);
+  t += 8 * 86_400_000;
+  const days = h.record(70);
+  assert.deepEqual(days, [{ date: '2026-12-01', score: 62 }, { date: '2026-12-09', score: 70 }]);
+  assert.deepEqual(changeOver(days, 7, t), { from: '2026-12-01', delta: 8 });
+  const again = createScoreHistory({ dataDir: dir, now: () => t }).record(70);
+  assert.equal(again.length, 2);
+  assert.equal(changeOver([{ date: '2026-12-09', score: 70 }]), null);
+  fs.rmSync(dir, { recursive: true });
+});

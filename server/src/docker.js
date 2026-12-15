@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import Docker from 'dockerode';
@@ -7,6 +8,8 @@ import { configFix, diffScans, packageFixes } from './remedy.js';
 import { createReviewStore, openFindings } from './review.js';
 import { createUpdateChecker, parseRef } from './updates.js';
 import { createAutoUpdater } from './autoupdate.js';
+import { copaArgs, createPatcher, patchPlan } from './patch.js';
+import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './score.js';
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, describeVolume, judgeContainer, unusedImages } from './cleanup.js';
 import {
@@ -496,15 +499,30 @@ export async function securityStatus() {
 }
 
 export async function securityImages() {
-  const targets = await imageTargets();
+  const [targets, containers] = await Promise.all([imageTargets(), listContainers()]);
+  const byName = new Map(containers.map((c) => [c.name, c]));
   const ids = new Set(targets.map((t) => t.imageId));
-  scanner.forget(ids);
+  scanner.forget(new Set([...ids, ...patcher.patchedIds()]));
   updates.forget(ids);
   return targets
-    .map(({ users, digests, refs, ...t }) => ({
-      ...t, ref: refs[0] || null, ...scanner.summary(t.imageId), update: updateSummary(updates.get(t.imageId)),
-    }))
+    .map(({ users, digests, refs, ...t }) => {
+      const i = {
+        ...t, ref: refs[0] || null, ...scanner.summary(t.imageId), update: updateSummary(updates.get(t.imageId)),
+        exposure: imageExposure(t.containers, byName),
+      };
+      return { ...i, priority: priorityOf(i) };
+    })
     .sort((a, b) => b.containers.length - a.containers.length || (a.tags[0] || '').localeCompare(b.tags[0] || ''));
+}
+
+const scoreHistory = createScoreHistory({ dataDir: process.env.DATA_DIR || '/data' });
+
+/** The overall security score, what costs points, and its trend. */
+export async function securityScore() {
+  const [checks, images] = await Promise.all([securityChecks(), securityImages()]);
+  const s = computeScore({ checks: checks.checks, daemon: checks.daemon, images });
+  const history = scoreHistory.record(s.score);
+  return { ...s, history: history.slice(-60), change: changeOver(history) };
 }
 
 // How an update can be applied: compose projects Captain can recreate, and everything else.
@@ -551,6 +569,7 @@ export async function securityImage(imageId) {
   return {
     ...rest,
     scanned: Boolean(detail),
+    patch: await patchInfo(imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
     packages: packageFixes(rest.vulns),
     update,
     apply: target ? applyPlan(target) : { projects: [], standalone: [] },
@@ -621,6 +640,67 @@ async function rescanAfter(jobId, project, scannedBefore) {
     }
     return;
   }
+}
+
+// ---- patching with copa ---------------------------------------------------
+
+let copaCache = null;
+/** Whether copa can run here: the binary, and a BuildKit it can reach. Re-checked every 10 minutes. */
+async function copaStatus() {
+  if (copaCache && Date.now() - copaCache.at < 600_000) return copaCache;
+  const version = await new Promise((res) => {
+    execFile('copa', ['--version'], { timeout: 5000 }, (e, out) => res(e ? null : String(out).trim()));
+  });
+  let s;
+  if (!version) s = { available: false, reason: "copa isn't installed in this image." };
+  else if (process.env.COPA_BUILDKIT_ADDR) s = { available: true, version, addr: process.env.COPA_BUILDKIT_ADDR };
+  else {
+    // copa uses Docker's own BuildKit, which can only read local images with the containerd image store.
+    const info = await docker.info().catch(() => ({}));
+    const containerd = (info.DriverStatus || []).some(([k, v]) => k === 'driver-type' && /containerd\.snapshotter/.test(v));
+    s = containerd
+      ? { available: true, version, addr: null }
+      : { available: false, version, reason: "Patching needs Docker's containerd image store (the default on new Docker 29 installs), or a BuildKit address in COPA_BUILDKIT_ADDR." };
+  }
+  copaCache = { ...s, at: Date.now() };
+  return copaCache;
+}
+
+const patcher = createPatcher({
+  start: async (plan) => {
+    const { addr } = await copaStatus();
+    return startJob(`patch ${plan.output}`, [copaArgs(plan, { addr })], { bin: 'copa' }).jobId;
+  },
+  jobStatus: (id) => jobStatus(id),
+  resolve: async (ref) => (await docker.getImage(ref).inspect()).Id,
+  scan: (id) => scanner.scan(id),
+});
+
+async function patchInfo(imageId, ref, summary, keys) {
+  const tool = await copaStatus();
+  const e = patcher.get(imageId);
+  let result = null;
+  if (e) {
+    const done = e.patchedId ? scanner.detail(e.patchedId) : null;
+    result = {
+      status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error, startedAt: e.startedAt,
+      scan: done && { status: done.status, counts: done.counts || null, total: done.total ?? null, error: done.error || null },
+      ...(done?.status === 'done' && keys ? diffScans(keys, done.keys || []) : {}),
+    };
+  }
+  return { available: tool.available, reason: tool.available ? null : tool.reason, plan: patchPlan({ ref, scan: summary }), result };
+}
+
+/** Patch an image's system packages with copa into <tag>-patched, then scan the result. */
+export async function securityPatch({ imageId } = {}) {
+  if (!validImageId(imageId)) throw httpError(400, 'bad image id');
+  const target = (await imageTargets()).find((t) => t.imageId === imageId);
+  if (!target) throw httpError(404, 'image is not used by any container');
+  const plan = patchPlan({ ref: target.refs[0] || null, scan: scanner.detail(imageId) });
+  if (!plan.ok) throw httpError(409, plan.reason);
+  const tool = await copaStatus();
+  if (!tool.available) throw httpError(409, tool.reason);
+  return patcher.start(imageId, plan);
 }
 
 // ---- update all / automatic updates --------------------------------------

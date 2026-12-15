@@ -43,6 +43,8 @@ export const api = {
   autoUpdate: () => json('/security/auto-update'),
   autoUpdateSet: (body) => json('/security/auto-update', { method: 'POST', body: JSON.stringify(body) }),
   updateAll: () => json('/security/update-all', { method: 'POST' }),
+  securityScore: () => json('/security/score'),
+  securityPatch: (imageId) => json('/security/patch', { method: 'POST', body: JSON.stringify({ imageId }) }),
   projectAction: (name, action) =>
     json(`/projects/${encodeURIComponent(name)}/${action}`, { method: 'POST' }),
   logs: async (id, tail = 200) => (await request(`/containers/${id}/logs?tail=${tail}`)).text(),

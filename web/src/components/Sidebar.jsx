@@ -5,6 +5,7 @@ import { Anchor, Box, LogOut, Plug, ShieldNav } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 
 const SECURITY = [
+  ['overview', 'Overview'],
   ['config', 'Config checks'],
   ['vulns', 'Vulnerabilities'],
   ['updates', 'Updates'],
@@ -13,7 +14,7 @@ const SECURITY = [
 
 // Small counts on Updates and Changes, so there is a reason to look.
 async function securityCounts() {
-  const [checks, images] = await Promise.all([api.securityChecks(), api.securityImages()]);
+  const [checks, images, score] = await Promise.all([api.securityChecks(), api.securityImages(), api.securityScore()]);
   const updates = images.filter((i) => {
     const u = i.update;
     return u?.status === 'done' && (u.newerBuild || u.candidates?.patch || u.candidates?.minor);
@@ -21,7 +22,7 @@ async function securityCounts() {
   const review = checks.changes ? checks.changes.added.length + checks.changes.fixed.length : 0;
   const scans = images.filter((i) => i.changes && (i.changes.fixed.total || i.changes.added.total)).length;
   const issues = checks.summary.high + checks.summary.medium;
-  return { updates, changes: review + scans, config: issues };
+  return { updates, changes: review + scans, config: issues, grade: score.grade, score: score.score };
 }
 
 function Item({ to, active, icon, label, count, tone }) {
@@ -52,10 +53,16 @@ export default function Sidebar({ page, system, readOnly, demo, onLogout }) {
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
         <a href={href('security')} className={`nav-parent ${inSecurity ? 'within' : ''}`}><ShieldNav /><span>Security</span></a>
         <div className="nav-sub">
-          {SECURITY.map(([k, label]) => (
+          {SECURITY.map(([k, label]) => (k === 'overview' ? (
+            <a key={k} href={href('security', k)} className={inSecurity && page.page === k ? 'active' : ''}
+              aria-current={inSecurity && page.page === k ? 'page' : undefined}>
+              <span>{label}</span>
+              {counts.grade && <span className={`nav-grade g-${counts.grade}`} title={`Security score ${counts.score}`}>{counts.grade}</span>}
+            </a>
+          ) : (
             <Item key={k} to={href('security', k)} active={inSecurity && page.page === k} label={label}
               count={k === 'config' ? counts.config : counts[k]} tone={k === 'config' ? 'warn' : 'on'} />
-          ))}
+          )))}
         </div>
       </nav>
       <div className="side-foot">

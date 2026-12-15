@@ -41,6 +41,8 @@ export function createRoutes(d) {
   r.post('/security/updates', wrap(async (req, res) => {
     res.status(202).json(await d.securityUpdates({ imageId: req.body?.imageId, all: req.body?.all === true }));
   }));
+  r.post('/security/patch', wrap(async (req, res) => res.status(202).json(await d.securityPatch({ imageId: req.body?.imageId }))));
+  r.get('/security/score', wrap(async (_q, res) => res.json(await d.securityScore())));
   r.get('/security/auto-update', wrap(async (_q, res) => res.json(await d.securityAutoUpdate())));
   r.post('/security/auto-update', wrap(async (req, res) => {
     const { project, auto, intervalHours } = req.body || {};

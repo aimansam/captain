@@ -21,14 +21,14 @@ export function useRoute() {
 export const href = (...parts) => `#/${parts.filter(Boolean).map(encodeURIComponent).join('/')}`;
 export const go = (...parts) => { window.location.hash = href(...parts); };
 
-export const SECURITY_PAGES = ['config', 'vulns', 'updates', 'changes'];
+export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'changes'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
 export function pageOf(route) {
   const [section, sub, id] = route;
   if (section === 'ports') return { section: 'ports' };
   if (section === 'security') {
-    return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'config', imageId: sub === 'vulns' ? id || null : null };
+    return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: sub === 'vulns' ? id || null : null };
   }
   return { section: 'containers' };
 }

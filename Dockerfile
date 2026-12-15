@@ -22,6 +22,23 @@ RUN apk add --no-cache curl \
  && echo "$SUM  /tmp/$F" | sha256sum -c - \
  && tar -xzf "/tmp/$F" -C /usr/local/bin trivy
 
+# Copacetic (copa) patches OS packages of an image without a Dockerfile; pinned the same way.
+FROM --platform=$BUILDPLATFORM alpine:3.22 AS copa
+ARG TARGETARCH
+ARG COPA_VERSION=0.15.1
+ARG COPA_SHA256_AMD64=569efe826e1ad80fe1fb4c284cfc41cb2834f3d7dce2518263365428f30770dd
+ARG COPA_SHA256_ARM64=a4c0211a59f0722409baaf1950699936ea4c4ce5dc4ef0926446085215760be9
+RUN apk add --no-cache curl \
+ && case "$TARGETARCH" in \
+      amd64) SUM="$COPA_SHA256_AMD64" ;; \
+      arm64) SUM="$COPA_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && F="copa_${COPA_VERSION}_linux_${TARGETARCH}.tar.gz" \
+ && curl -fsSL -o "/tmp/$F" "https://github.com/project-copacetic/copacetic/releases/download/v${COPA_VERSION}/$F" \
+ && echo "$SUM  /tmp/$F" | sha256sum -c - \
+ && tar -xzf "/tmp/$F" -C /usr/local/bin copa
+
 FROM node:22-alpine
 LABEL org.opencontainers.image.title="Captain" \
       org.opencontainers.image.description="Secure your Docker containers: audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard." \
@@ -29,6 +46,7 @@ LABEL org.opencontainers.image.title="Captain" \
       org.opencontainers.image.licenses="MIT"
 RUN apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=copa /usr/local/bin/copa /usr/local/bin/copa
 RUN mkdir -p /data
 WORKDIR /app
 ENV NODE_ENV=production WEB_DIR=/app/web-dist DATA_DIR=/data
