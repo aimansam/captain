@@ -94,7 +94,7 @@ volumes:
 - **Security score**: one number out of 100, with a grade from A to F, that sums up container settings, vulnerabilities, updates and the Docker daemon. It shows a 60-day trend and a **Fix first** list of what costs the most points, each with a link to the fix. See [Security score](#security-score).
 - **Security checks**: reviews every container's configuration (privileged, Docker socket mounted, host network, database ports open to the network, root user, no limits...) and the Docker daemon, with a fix hint for each finding. Containers with a high or medium finding get a badge right on the dashboard. See [Security checks](#security-checks).
 - **Vulnerability scan**: scans the images your containers actually use for known CVEs with [Trivy](https://github.com/aquasecurity/trivy). Images are sorted by what to fix first, weighed by how reachable their containers are. Findings are split into system packages and app libraries, can be filtered by severity, kind or "fixable only", and link out to each CVE.
-- **Fix guidance**: each config finding comes with the exact compose change for that service (or the `docker run` flags), ready to copy. Each image shows whether a newer build or version exists, what it would fix before you pull it, a one-click update for compose projects, and which packages to upgrade. When no newer build exists yet, **Patch** upgrades the image's system packages in place with [copa](https://github.com/project-copacetic/copacetic). Captain also tracks what was fixed and what is new since your last review or scan.
+- **Fix guidance**: each config finding comes with the exact compose change for that service (or the `docker run` flags), ready to copy. Each image shows whether a newer build or version exists, what it would fix before you pull it, a one-click update for compose projects, and which packages to upgrade. When no newer build exists yet, **Patch** upgrades the image's system packages in place with [copa](https://github.com/project-copacetic/copacetic), and app libraries get a single terminal command that builds a patched copy with their latest versions. A patched copy can be switched in one click (retag + recreate) and reverted again; Captain also tracks what was fixed and what is new since your last review or scan.
 - **Live overview**: running count, CPU, memory and disk usage, plus per-container CPU, RAM and network, refreshed every 3 seconds.
 - **One-click control**: start, stop and restart any container. Stopping Captain itself is blocked.
 - **Compose projects**: containers are grouped by project, with a single **Up** and **Down** button per project. Down only stops containers; nothing is removed.
@@ -141,7 +141,7 @@ Plenty of good Docker tools exist. Captain aims at a specific gap: seeing and fi
 | Updates and coverage | 20 | Base systems at end of life, images with a newer build, images not scanned yet |
 | Docker daemon | 10 | Daemon findings such as seccomp turned off |
 
-Each part loses points more slowly as problems pile up, so one bad container can't zero a part and a long tail of low findings doesn't outweigh one critical. Accepted findings (see below) don't count, nor do findings with no fix yet, beyond a small amount for unfixed criticals. Grades: A from 90, B from 75, C from 60, D from 45, F below. The overview shows the change since a week ago, a 60-day trend (one point a day, kept in `/data`), the **Fix first** list and every point lost by part. The grade is also shown in the sidebar and on the dashboard.
+Each part loses points more slowly as problems pile up, so one bad container can't zero a part and a long tail of low findings doesn't outweigh one critical. Accepted findings (see below) don't count, nor do findings with no fix yet, beyond a small amount for unfixed criticals. Grades: A from 90, B from 75, C from 60, D from 45, F below. The overview shows the change since a week ago, a 60-day trend (one point a day, recorded in the background and kept in `/data`), the **Fix first** list and every point lost by part. The grade is also shown in the sidebar and on the dashboard.
 
 Reachability is read from the containers using an image: **network** (a port published on all interfaces), **host network**, **this host only** (ports bound to `127.0.0.1`) or internal. A critical finding in an image whose container is open to the network counts 2.5 times as much as the same finding in an image that only talks to other containers.
 
@@ -170,14 +170,14 @@ services:
 
 Captain's own Docker socket mount is accepted automatically. Containers with a high or medium finding get a small badge on the main dashboard.
 
-Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Captain doesn't edit your files: copy the change, then apply it with `docker compose up -d` or **Rebuild**. The **Changes** page lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
+Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Fixes that replace or edit lines mark the old ones and copy only the added lines, and a note warns when a key like `environment:` may already exist in your service. Captain doesn't edit your files: copy the change, then apply it with `docker compose up -d` or **Rebuild**. The **Changes** page lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
 
-**Vulnerabilities** scans the images in use with Trivy. Press **Scan all** or scan one image, then open it to see each CVE, its package, the fixed version and a link to details. Images are sorted **Fix first** by default: fixable critical and high findings first, weighed by how reachable the image's containers are (see [Security score](#security-score)); you can also sort by number of findings or by name.
+**Vulnerabilities** scans the images in use with Trivy. Images that come into use unscanned are scanned automatically, **Scan all** skips images already scanned (use **Rescan** on one image to force it), and scans run two at a time once the database is ready. Open an image to see each CVE, its package, the fixed version and a link to details. Images are sorted **Fix first** by default: fixable critical and high findings first, weighed by how reachable the image's containers are (see [Security score](#security-score)); you can also sort by number of findings or by name.
 
 Each finding is either a **system** package (installed by the base image's package manager: `apk`, `apt`, `dnf`...) or an **app** library (bundled inside a program: a Go binary, `node_modules`, a Python or Java app). The difference decides who can fix it:
 
 - System packages can be fixed by a newer build of the image, by your own Dockerfile (`apk upgrade` / `apt-get upgrade`), or by **Patch** (below).
-- App libraries are compiled into the program, so only a new release of that program fixes them. **Fix packages** names the file each library was found in, so you know which project to update or report to.
+- App libraries live inside the program (`node_modules`, a Python environment, Composer vendor, Go binaries...), so only a new release of the program or a rebuilt image fixes them. **Fix packages** names the file each library was found in and, for pip, Composer, npm/yarn/pnpm and gem, a copyable command that upgrades it to the latest version; a single terminal line builds a `<tag>-app-patched` copy with all of those upgrades (see [Patching images](#patching-images)). Go libraries are compiled in, so the program has to be rebuilt.
 
 Things to know:
 
@@ -191,20 +191,22 @@ Security has five pages in the sidebar: **Overview** (the score), **Config check
 
 - **Check for updates** asks each image's registry whether its tag has a newer build, and lists newer patch, minor and major versions of the same tag line (`1.27-alpine` → `1.29-alpine`). Only public registry metadata is read, anonymously; nothing is pulled. Images that aren't in a public registry are marked *built here*.
 - **Scan to compare** scans a newer build or version straight from its registry and says how many findings it fixes, how many remain and how many it brings. Newer software sometimes has new findings of its own, so compare before you switch.
-- **Update** pulls the newer build and recreates the compose project through Rebuild. A new version is a one-line change to the `image:` line, which Captain shows for you to copy.
+- **Update** pulls the newer build and recreates the compose project through Rebuild. A new version is a one-line change to the `image:` line, which Captain shows for you to copy, followed by the **Rebuild** button; the Update tab also lists which bind mounts and volumes to back up first.
 - **Update all** does that for every compose project with a newer build, one project at a time, after showing you which ones. Projects whose compose files Captain can't reach, containers started without compose, and Captain itself are left out.
 - **Automatic updates** are off until you switch on individual projects (Security → Updates → Automatic updates → Settings). Then, every 6 or 12 hours, daily or weekly, Captain checks the registries and updates those projects to newer builds of the tags they already use. New versions are never applied automatically, and switching a project on doesn't update it right away. Recent runs and their logs are listed there. Settings are kept in `/data`; in read-only mode nothing is updated.
-- **Fix packages** lists each package with fixes and the version that fixes it, system packages and app libraries apart, with the base system (flagged when it's end of life). For images you build, it gives the upgrade line for your Dockerfile.
-- **Patch** upgrades an image's outdated system packages with copa, for when the image's maintainer hasn't published a newer build yet. See [Patching images](#patching-images).
-- After an update, the new image is scanned automatically if the old one had been, and **Changes** shows what was fixed and what is new since the previous scan.
+- **Fix packages** lists each package with fixes and the lowest version that fixes it, system packages and app libraries apart, with the base system (flagged when it's end of life), even on images with more than 500 findings. If a newer upstream build or version exists, a banner points you to the Update tab first; if the scan is old or still running, it says so (and old scans offer a rescan). For images you build, it gives the upgrade line for your Dockerfile; for app libraries it gives per-package commands and a one-line terminal command that builds a `<tag>-app-patched` copy.
+- **Patch** upgrades an image's outdated system packages with copa, for when the image's maintainer hasn't published a newer build yet, then offers to switch to it in one click. See [Patching images](#patching-images).
+- After an update, the new image is scanned automatically when it comes into use, and **Changes** shows what was fixed and what is new since the previous scan.
 
 ## Patching images
 
 On an image's **Fix packages** page, **Patch** runs [copa](https://github.com/project-copacetic/copacetic) (bundled in the image) to upgrade its system packages, then scans the result and shows what it fixed and what remains:
 
 - The result is a new tag next to the original, `nginx:1.27-alpine` → `nginx:1.27-alpine-patched`. The original image is left as it is.
-- To use it, change the service's `image:` line to the patched tag (Captain shows the line) and run **Rebuild**, or recreate a container started by hand from the new tag. The patched copy exists only on this host, so compose pulls skip it.
-- copa upgrades **every** outdated system package, not only the vulnerable ones, the way `apk upgrade` would. App libraries are left alone: they need a new release of the program.
+- To use it, add the `docker-compose.override.yml` snippet Captain shows (pinning the service to the patched tag with `pull_policy: never`) and run `docker compose up -d`, or click **Switch to patched copy (retag + recreate)**: Captain retags the copy onto the tags the containers already use and force-recreates those compose services, so no compose file changes. The previous image for each tag is recorded in `/data/applied-patches.json`; a failed recreate puts the old tags back automatically, and **Revert to original image** restores the original (a later `docker compose pull` also brings upstream back).
+- The patched copy exists only on this host, so compose pulls skip it. Patch results survive restarts (an interrupted patch shows as failed), and the patched copy is scanned automatically.
+- App libraries can't be patched by copa. **Fix packages** gives one command per library for its package manager (pip, Composer, npm/yarn/pnpm, gem) that upgrades it to the latest version, plus a single terminal line (any terminal with Docker) that builds a `<tag>-app-patched` copy with those commands as `RUN` steps. Switch to it the same way (the override snippet or the retag + recreate button, using the app-patched copy). `@latest` can jump a major version and break the app, so test the rebuilt copy; Go binaries are compiled in and need the program rebuilt, and a newer upstream image is always the preferred fix when one exists.
+- copa upgrades **every** outdated system package, not only the vulnerable ones, the way `apk upgrade` would.
 - When the original tag gets a newer build, update to it and patch again if needed. Patched images show as *built here* in the update check.
 - Supported base systems: Alpine, Debian, Ubuntu, RHEL, Rocky, Alma, CentOS, Amazon Linux, Oracle Linux, Azure Linux / CBL-Mariner, Photon and openSUSE / SLES. Distroless and `scratch` images can't be patched this way.
 - copa builds with BuildKit. It uses the one built into Docker, which needs Docker's [containerd image store](https://docs.docker.com/engine/storage/containerd/) (the default on new installs since Docker 29). On older setups, run a BuildKit container and set `COPA_BUILDKIT_ADDR` (for example `docker-container://buildkitd`). Captain says which applies when patching isn't available.
@@ -225,7 +227,7 @@ services:
 
 Captain reads each project's location from its compose labels and shows a **Rebuild** button only when the files are reachable. Notes:
 
-- It runs `docker compose -p <project> up -d --build` (plus `pull` if you tick the box; images that exist only on this host, like a patched copy, are skipped), with Captain's own secrets kept out of the process environment.
+- It runs `docker compose -p <project> up -d --build` (plus `pull` if you tick the box; images that exist only on this host, like a patched copy, are skipped), with Captain's own secrets kept out of the process environment. Switching to a patched copy and reverting only need the files readable: they retag the image and run compose `up -d --force-recreate` for the affected services, never writing your compose files.
 - Captain can't rebuild its own project (it would stop itself). Run `docker compose up -d --build` on the host for that.
 - Rebuild runs the build steps in your compose files, so only mount folders you trust. It's disabled in `READ_ONLY` mode.
 - The image includes the Docker CLI, Compose and Buildx for this feature, which makes it larger than a bare Node image.
@@ -253,7 +255,7 @@ Captain mounts the Docker socket. **Anyone who can sign in can control every con
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 
-Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, and copa to write a patched copy of an image when you press Patch. It contacts image registries only when you press **Check for updates** or **Scan to compare**, or on the schedule of automatic updates if you switch them on for a project; those then run `docker compose pull` and `up` for that project. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/applied-patches.json` (alongside `/data/patches.json` and scan results) so it can be restored. It contacts image registries only when you press **Check for updates** or **Scan to compare**, or on the schedule of automatic updates if you switch them on for a project; those then run `docker compose pull` and `up` for that project. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Development
 
@@ -262,8 +264,9 @@ Actions are only accepted from Captain's own page: other sites, and other apps o
 cd server && npm install && DEMO=true ADMIN_PASSWORD=demo npm start     # http://localhost:8787
 # frontend (hot reload, proxies /api to :8787)
 cd web && npm install && npm run dev
-# tests
-cd server && npm test
+# checks (same as CI)
+cd server && npm test && npm run lint
+cd web && npm test && npm run lint && npm run build
 ```
 
 Regenerate the screenshots and demo GIF with `scripts/screenshots.py` (see the file header).

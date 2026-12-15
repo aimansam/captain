@@ -4,21 +4,19 @@
 
 - Unknown `/api/...` paths now answer with a JSON 404 instead of the web page
 - `COPA_BUILDKIT_ADDR` is passed through by the install script and the example compose file
-- Dependencies: dockerode 5 (drops a vulnerable `uuid`), Vite 8; `npm audit` is clean for the server and the web app
+- Dependencies: dockerode 5 (drops a vulnerable `uuid`), Vite 8, Express 5, React 19; `npm audit` is clean for the server and the web app
 - The image build no longer copies local `node_modules` into the build, which could mix host binaries into the image
 - Release notes are taken from this changelog automatically; GitHub Actions moved to their Node 24 versions, and Dependabot watches the dependencies
-- `/healthz` now checks that Docker is reachable (503 when it isn't) and reports whether the scanner is available
-- Login attempts are kept in `/data`, so restarting Captain no longer clears the failed-login lockout
-- The security score is recorded in the background every few hours, so the trend line has no gaps even when the Overview page isn't opened
+- `/healthz` checks that Docker is reachable (503 when it isn't) and reports whether the scanner is available; login attempts are kept in `/data`, so restarting no longer clears the failed-login lockout
+- The dashboard polls a single `/api/overview` request per tick, `docker system df` is cached for a minute, and the security score is recorded in the background so the 60-day trend has no gaps
+- **Scan all** skips images already scanned (use **Rescan** on one image to force it), scans run two at a time once the database is ready, newly used images are scanned automatically, and scan/update progress polling reads memory instead of re-listing Docker
+- **Fix packages** lists every fixable package even on images with more than 500 findings and picks the fixed version from the installed series; it warns when a newer upstream image exists (with a one-click update check) or the scan is old or running, and the Update tab lists which bind mounts and volumes to back up before updating
+- Config fixes that replace or edit lines say which to remove, copy only the added lines, and warn when a key may already exist
+- App-library findings show a single terminal command that builds a `<tag>-app-patched` copy with each library at its latest version (pip, Composer, npm/yarn/pnpm, gem), or why it needs a rebuild (Go)
+- **Patch** keeps its result across restarts (an interrupted patch shows as failed), scans the patched copy automatically, and suggests a `docker-compose.override.yml` snippet (`pull_policy: never`)
+- Patched copies (system and app-patched) can be switched in one click: Captain retags the copy onto the tags the containers use and force-recreates those services, records the previous image per tag in `/data/applied-patches.json`, reverts automatically if recreating fails, and has a **Revert to original image** button
 - Modals and the log drawer trap keyboard focus and restore it on close; error banners are announced to screen readers
-- **Scan all** now skips images that are already scanned (use **Rescan** on one image to force it), and scans run two at a time once the vulnerability database is ready
-- Patch results now survive a restart; an interrupted patch shows as failed instead of stuck running
-- Patch suggests a `docker-compose.override.yml` snippet (`pull_policy: never`) for the patched copy, and config fixes that replace values now say to remove the old lines and label the copy as the added lines only
-- App-library findings now show a single terminal command that builds a `<tag>-app-patched` copy with each library upgraded to its latest version (pip, composer, npm/yarn/pnpm, gem), or say why it needs a rebuild (Go)
-- Fix packages now list every fixable package even on images with more than 500 findings, and choose the fixed version from the installed series
-- Fix packages now warns when a newer upstream image exists (with a one-click update check) or the scan is in progress or stale, auto-scans images that come into use, summarises the app-library build command, and offers a Rebuild button for newer-version updates; the Update tab lists which bind mounts and volumes to back up first
-- Patch results and app-patched builds can be applied in one click: Captain retags the copy onto the tags the containers use and force-recreates those compose services (a pull restores upstream)
-- Applied switches record the previous image per tag in `/data/applied-patches.json`; a failed recreate puts the old tags back automatically, and a **Revert to original image** button restores the original image
+- CI runs ESLint for the server and web app and the web unit tests (`node --test`)
 
 ## 0.4.0
 
