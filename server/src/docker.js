@@ -989,6 +989,7 @@ export async function securityImages() {
   ]);
   const byName = new Map(containers.map((c) => [c.name, c]));
   const ids = new Set(targets.map((t) => t.imageId));
+  forgetStalePatches(targets);
   scanner.forget(new Set([...ids, ...patcher.patchedIds(), ...appPatcher.patchedIds(), ...appliedBackupIds()]));
   updates.forget(ids);
   // Images that came into use without a scan (a patched copy, an updated tag) are scanned right
@@ -1332,16 +1333,11 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
     const tool = await copaStatus();
     if (!tool.available) throw httpError(409, tool.reason);
     const targets = await imageTargets();
+    forgetStalePatches(targets);
     const items = [];
     const appItems = [];
     for (const t of targets) {
       if (t.users.length && t.users.every((u) => u.self)) continue;
-      // A switch that was rolled back leaves a "done" patch with no applied record; forget it so
-      // this image is patched again instead of skipped.
-      const pe = patcher.get(t.imageId);
-      if (pe && (pe.status === 'failed' || (pe.status === 'done' && !appliedFor(t.imageId)))) patcher.forget(t.imageId);
-      const ae = appPatcher.get(t.imageId);
-      if (ae && (ae.status === 'failed' || (ae.status === 'done' && !appliedFor(t.imageId)))) appPatcher.forget(t.imageId);
       if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
       let plan = patchPlan({ ref: t.refs[0] || null, scan: scanner.summary(t.imageId) });
       if (plan.ok) {
@@ -1395,6 +1391,17 @@ const appliedFor = (imageId) => appliedEntryFor(imageId)?.entry || null;
 
 function appliedBackupIds() {
   return new Set(Object.values(applied).flatMap((e) => Object.values(e.tags || {}).filter(validImageId)));
+}
+
+// Drop stale patch records so they don't shadow the real state: failed patches are terminal, and a
+// "done" patch whose image isn't actually switched anymore must be re-patched.
+function forgetStalePatches(targets) {
+  for (const t of targets) {
+    const pe = patcher.get(t.imageId);
+    if (pe && (pe.status === 'failed' || (pe.status === 'done' && !appliedFor(t.imageId)))) patcher.forget(t.imageId);
+    const ae = appPatcher.get(t.imageId);
+    if (ae && (ae.status === 'failed' || (ae.status === 'done' && !appliedFor(t.imageId)))) appPatcher.forget(t.imageId);
+  }
 }
 
 // ---- app patches (build + apply) ----------------------------------------
