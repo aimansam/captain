@@ -1,7 +1,7 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /web
-COPY web/package.json ./
-RUN npm install
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
 COPY web/ ./
 RUN npm run build
 
@@ -32,8 +32,8 @@ COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 RUN mkdir -p /data
 WORKDIR /app
 ENV NODE_ENV=production WEB_DIR=/app/web-dist DATA_DIR=/data
-COPY server/package.json ./
-RUN npm install --omit=dev --omit=optional
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev --omit=optional
 COPY server/src ./src
 COPY --from=web /web/dist ./web-dist
 EXPOSE 8787

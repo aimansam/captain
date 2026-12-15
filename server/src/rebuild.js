@@ -9,6 +9,37 @@ const MAX_JOBS = 20;
 const TIMEOUT_MS = 30 * 60 * 1000;
 
 const jobs = new Map();
+let jobsFile = null;
+
+// Saved when a job starts and ends (not on every output line), so the result of a rebuild survives a
+// restart of Captain. Without a data directory (tests, dev) jobs stay in memory only.
+function persist() {
+  if (!jobsFile) return;
+  try {
+    fs.mkdirSync(path.dirname(jobsFile), { recursive: true });
+    fs.writeFileSync(`${jobsFile}.tmp`, JSON.stringify([...jobs.values()]));
+    fs.renameSync(`${jobsFile}.tmp`, jobsFile);
+  } catch { /* read-only or missing volume: jobs stay in memory */ }
+}
+
+export function configureJobs({ dataDir } = {}) {
+  jobsFile = dataDir ? path.join(dataDir, 'rebuild-jobs.json') : null;
+  if (!jobsFile) return;
+  try {
+    for (const j of JSON.parse(fs.readFileSync(jobsFile, 'utf8'))) {
+      if (!j?.id || jobs.has(j.id)) continue;
+      if (j.status === 'running') {
+        // Captain stopped mid-rebuild, which also killed the compose process.
+        Object.assign(j, {
+          status: 'interrupted', endedAt: j.endedAt ?? Date.now(),
+          output: `${j.output || ''}\n[interrupted: Captain restarted during the rebuild]\n`,
+        });
+      }
+      jobs.set(j.id, j);
+    }
+    while (jobs.size > MAX_JOBS) jobs.delete(jobs.keys().next().value);
+  } catch { /* no saved jobs yet */ }
+}
 
 const err = (status, message) => Object.assign(new Error(message), { status });
 
@@ -77,6 +108,7 @@ export function startJob(project, cmds, { bin = 'docker' } = {}) {
   };
   jobs.set(job.id, job);
   while (jobs.size > MAX_JOBS) jobs.delete(jobs.keys().next().value);
+  persist();
 
   const append = (s) => { job.output = (job.output + s).slice(-MAX_OUTPUT); };
   (async () => {
@@ -87,10 +119,12 @@ export function startJob(project, cmds, { bin = 'docker' } = {}) {
       if (code !== 0) {
         append(`\n[exited with code ${code}]\n`);
         Object.assign(job, { status: 'failed', exitCode: code, endedAt: Date.now() });
+        persist();
         return;
       }
     }
     Object.assign(job, { status: 'done', exitCode: 0, endedAt: Date.now() });
+    persist();
   })();
   return { jobId: job.id };
 }

@@ -16,12 +16,12 @@ jobs:
       - name: Server tests
         working-directory: server
         run: |
-          npm install
+          npm ci
           npm test
       - name: Build web
         working-directory: web
         run: |
-          npm install
+          npm ci
           npm run build
       - name: Build image
         run: docker build -t captain:ci .

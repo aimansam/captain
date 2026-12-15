@@ -1,15 +1,30 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import Docker from 'dockerode';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
 import { createScanner, validImageId } from './scanner.js';
-import { commandsFor, composeSpec, getJob as jobStatus, isRebuildable, startJob, validProjectName } from './rebuild.js';
+import {
+  commandsFor, composeSpec, configureJobs, getJob as jobStatus, isRebuildable, startJob, validProjectName,
+} from './rebuild.js';
 
 const docker = new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/docker.sock' });
 
 const PROJECT_LABEL = 'com.docker.compose.project';
-const selfId = os.hostname();
+// Captain's own container ID. Docker bind-mounts /etc/hostname etc. from /var/lib/docker/containers/<id>/,
+// which works even with `hostname:` or `network_mode: host`, where the hostname isn't the container ID.
+export function detectSelfId(mountinfo, hostname) {
+  const m = /\/containers\/([0-9a-f]{64})\/(?:hostname|hosts|resolv\.conf)\s/.exec(mountinfo || '');
+  if (m) return m[1];
+  return /^[0-9a-f]{12,64}$/.test(hostname || '') ? hostname : null;
+}
 
-const isSelf = (id) => id.startsWith(selfId) || selfId.startsWith(id.slice(0, 12));
+const readMountinfo = () => {
+  try { return fs.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { return ''; }
+};
+const selfId = detectSelfId(readMountinfo(), os.hostname());
+
+// `id` is a full or short container ID (never a name: resolve names with inspect first).
+const isSelf = (id) => Boolean(selfId) && (id.startsWith(selfId) || selfId.startsWith(id));
 
 // One docker inspect per container, cached briefly: feeds restart policy, security findings and risk.
 const inspectCache = new Map();
@@ -111,8 +126,13 @@ export async function allStats() {
 
 export async function containerAction(id, action) {
   if (!['start', 'stop', 'restart'].includes(action)) throw httpError(400, 'bad action');
-  if (action !== 'start' && isSelf(id)) throw httpError(403, 'refusing to stop the captain itself');
-  const c = docker.getContainer(id);
+  let c = docker.getContainer(id);
+  if (action !== 'start') {
+    // The caller may pass a name or short ID: compare the resolved full ID.
+    const { Id } = await c.inspect();
+    if (isSelf(Id)) throw httpError(403, 'refusing to stop the captain itself');
+    c = docker.getContainer(Id);
+  }
   try {
     await c[action]();
   } catch (e) {
@@ -192,7 +212,7 @@ export async function cleanupPreview() {
   ]);
 
   const stoppedItems = all.filter((c) => ['exited', 'dead', 'created'].includes(c.State) && !isSelf(c.Id));
-  const containers = await Promise.all(
+  const settled = await Promise.allSettled(
     stoppedItems.map(async (c) => {
       const info = await docker.getContainer(c.Id).inspect({ size: true });
       const finished = info.State?.FinishedAt;
@@ -210,6 +230,8 @@ export async function cleanupPreview() {
       };
     }),
   );
+  // A container removed between the list and its inspect just drops out of the preview.
+  const containers = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
 
   const usedNetworks = new Set(all.flatMap((c) => Object.keys(c.NetworkSettings?.Networks || {})));
   const unusedNetworks = networks
@@ -321,6 +343,8 @@ export async function startRebuild(project, { pull = false } = {}) {
 }
 
 export const getJob = async (id) => jobStatus(id);
+
+configureJobs({ dataDir: process.env.DATA_DIR || '/data' });
 
 // ---- security -------------------------------------------------------------
 

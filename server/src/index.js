@@ -2,6 +2,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { parseTrustProxy } from './auth.js';
 
 const demo = process.env.DEMO === 'true';
 const password = process.env.ADMIN_PASSWORD || (demo ? 'demo' : '');
@@ -22,6 +23,7 @@ const app = createApp({
   demo,
   readOnly: process.env.READ_ONLY === 'true',
   secureCookie: process.env.SECURE_COOKIE === 'true',
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
 });
 

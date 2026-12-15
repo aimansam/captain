@@ -4,6 +4,7 @@ const COOKIE = 'captain_session';
 const TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
+const MAX_TRACKED = 10_000;
 
 const attempts = new Map();
 
@@ -16,22 +17,37 @@ const safeEqual = (a, b) => {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 };
 
-const parseCookies = (header = '') =>
+const decode = (v) => {
+  try { return decodeURIComponent(v); } catch { return null; }
+};
+
+// Other apps on the same host share this cookie header; a value Captain can't decode is skipped.
+export const parseCookies = (header = '') =>
   Object.fromEntries(
     header.split(';').map((p) => p.trim().split('=')).filter(([k]) => k)
-      .map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]),
+      .map(([k, ...v]) => [k, decode(v.join('='))])
+      .filter(([, v]) => v !== null),
   );
 
+function prune(now) {
+  for (const [ip, rec] of attempts) if (now - rec.first >= WINDOW_MS) attempts.delete(ip);
+  // Still too many (a flood of distinct addresses): drop the oldest.
+  while (attempts.size > MAX_TRACKED) attempts.delete(attempts.keys().next().value);
+}
+
 export function createAuth({ password, secret, secureCookie }) {
+  // Tokens are signed with a key derived from the password too, so changing the password ends every session.
+  const key = sign(secret, `session:${password}`);
+
   const makeToken = () => {
     const exp = String(Date.now() + TTL_MS);
-    return `${exp}.${sign(secret, exp)}`;
+    return `${exp}.${sign(key, exp)}`;
   };
 
   const validToken = (token) => {
     if (!token) return false;
     const [exp, sig] = token.split('.');
-    if (!exp || !sig || !safeEqual(sig, sign(secret, exp))) return false;
+    if (!exp || !sig || !safeEqual(sig, sign(key, exp))) return false;
     return Number(exp) > Date.now();
   };
 
@@ -49,14 +65,14 @@ export function createAuth({ password, secret, secureCookie }) {
   const login = (req, res) => {
     const ip = req.ip;
     const now = Date.now();
+    prune(now);
     const rec = attempts.get(ip);
-    if (rec && now - rec.first < WINDOW_MS && rec.count >= MAX_ATTEMPTS) {
+    if (rec && rec.count >= MAX_ATTEMPTS) {
       return res.status(429).json({ error: 'too many attempts, try again later' });
     }
     const supplied = String(req.body?.password ?? '');
     if (!safeEqual(sign(secret, supplied), sign(secret, password))) {
-      const fresh = !rec || now - rec.first >= WINDOW_MS;
-      attempts.set(ip, fresh ? { first: now, count: 1 } : { first: rec.first, count: rec.count + 1 });
+      attempts.set(ip, rec ? { first: rec.first, count: rec.count + 1 } : { first: now, count: 1 });
       return res.status(401).json({ error: 'wrong password' });
     }
     attempts.delete(ip);
@@ -70,4 +86,13 @@ export function createAuth({ password, secret, secureCookie }) {
   };
 
   return { requireAuth, isAuthed, login, logout };
+}
+
+/** TRUST_PROXY env value -> Express "trust proxy" setting. */
+export function parseTrustProxy(v = '') {
+  const s = String(v).trim();
+  if (!s || s === 'false') return false;
+  if (s === 'true') return true;
+  if (/^\d+$/.test(s)) return Number(s);
+  return s; // loopback, a subnet list, etc.
 }

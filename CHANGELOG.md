@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Security: actions are refused when they come from another site or another app on the same host (checked with `Sec-Fetch-Site` and `Origin`), and pages can't be framed
+- Security: an undecodable cookie set by another app on the same host no longer makes every request fail
+- Security: changing `ADMIN_PASSWORD` signs out existing sessions
+- Security: new `TRUST_PROXY` setting, so behind a reverse proxy failed logins are counted per client instead of locking everyone out; old failed-login records are pruned
+- Security: container, network and volume names are validated before they reach the Docker API
+- Captain recognises its own container even with a custom `hostname:` or `network_mode: host`, and stopping it by name is refused too
+- Rebuild results are kept in `/data` across restarts; a rebuild cut short by a restart shows as interrupted
+- Cleanup preview no longer fails when a container disappears while it loads
+- Reproducible builds: the image and CI install from lockfiles with `npm ci`
 - Theme toggle (system, light, dark) in the top bar and on the login screen; the choice is remembered
 - Reframed as a container-security tool: new tagline, README and social preview now lead with security checks and the vulnerability scan
 - Security tab: configuration checks for every container and the Docker daemon, with fix hints and an ignore label for accepted risks

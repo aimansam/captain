@@ -150,6 +150,7 @@ Captain reads each project's location from its compose labels and shows a **Rebu
 | `SESSION_SECRET` | random | Keeps sessions valid across restarts. Generate with `openssl rand -hex 32`. |
 | `PORT` | `8787` | Port inside the container. |
 | `SECURE_COOKIE` | `false` | Set `true` when served over HTTPS. |
+| `TRUST_PROXY` | `false` | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
 | `READ_ONLY` | `false` | View-only mode: every action and cleanup is disabled. |
 | `SCAN_INTERVAL_HOURS` | `0` | Rescan images automatically every N hours (`0` = only when you press Scan). |
 | `TRIVY_DB_REPOSITORY` | Trivy default | Mirror for the vulnerability database, e.g. `public.ecr.aws/aquasecurity/trivy-db`. |
@@ -159,11 +160,11 @@ Captain reads each project's location from its compose labels and shows a **Rebu
 
 Captain mounts the Docker socket. **Anyone who can sign in can control every container on the host**, which is effectively root. Please:
 
-- Use a long, unique password. Failed logins are rate limited (5 per 15 minutes per address).
-- Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS.
+- Use a long, unique password. Failed logins are rate limited (5 per 15 minutes per address). Changing the password signs out every session.
+- Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 
-Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, and Trivy to read your images when you press Scan. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, and Trivy to read your images when you press Scan. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Development
 
