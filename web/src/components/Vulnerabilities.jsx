@@ -400,8 +400,14 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
     return t;
   }, { critical: 0, high: 0, medium: 0, low: 0 });
   const scanned = (images || []).filter((i) => i.status === 'done').length;
-  const canPatch = images?.some((i) => i.patch?.available && i.patch?.plan?.ok
-    && !['queued', 'running', 'done'].includes(i.patch?.result?.status));
+  const needsSwitch = (i) => {
+    const r = i.patch?.result;
+    return r?.status === 'done' && r.autoApply && !r.applyDone && r.applyError;
+  };
+  const canPatch = images?.some((i) => (
+    (i.patch?.available && i.patch?.plan?.ok && !['queued', 'running', 'done'].includes(i.patch?.result?.status))
+    || needsSwitch(i)
+  ));
   const patchReason = images?.find((i) => i.patch && !i.patch.available)?.patch.reason || '';
 
   return (
@@ -446,8 +452,12 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
           } onClick={async () => {
             const r = await patchAll(autoSwitch);
             if (r) {
-              const what = `${r.queued} ${r.queued === 1 ? 'image' : 'images'}`;
-              setNotice(r.queued ? `Queued ${what} to patch${autoSwitch ? ' and switch' : ''}.` : 'Every patchable image is already patched or being patched.');
+              const bits = [];
+              const n = r.queued || 0;
+              const m = r.reapplied || 0;
+              if (n) bits.push(`Queued ${n} ${n === 1 ? 'image' : 'images'} to patch${autoSwitch ? ' and switch' : ''}.`);
+              if (m) bits.push(`Retrying switch for ${m} ${m === 1 ? 'image' : 'images'}.`);
+              setNotice(bits.join(' ') || (autoSwitch ? 'Nothing left to patch or switch.' : 'Nothing left to patch.'));
             }
           }}>
             {patching ? 'Patching…' : 'Patch all'}

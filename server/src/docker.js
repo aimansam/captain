@@ -1334,6 +1334,7 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
     const targets = await imageTargets();
     const items = [];
     const appItems = [];
+    const retries = [];
     for (const t of targets) {
       if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
       let plan = patchPlan({ ref: t.refs[0] || null, scan: scanner.summary(t.imageId) });
@@ -1345,9 +1346,16 @@ export async function securityPatch({ imageId, all = false, apply = false } = {}
         if (app) appItems.push({ imageId: t.imageId, plan: app, apply: true });
       }
     }
+    for (const t of targets) {
+      const e = patcher.get(t.imageId);
+      if (e?.status === 'done' && e.apply && !e.applyDone) retries.push({ imageId: t.imageId, source: 'os', entry: e });
+      const a = appPatcher.get(t.imageId);
+      if (a?.status === 'done' && a.apply && !a.applyDone) retries.push({ imageId: t.imageId, source: 'app', entry: a });
+    }
     const queued = patcher.startAll(items);
     const appQueued = appPatcher.startAll(appItems);
-    return { queued: queued + appQueued, osQueued: queued, appQueued };
+    if (retries.length) reapplyFailedSwitches(retries).catch(() => {});
+    return { queued: queued + appQueued, osQueued: queued, appQueued, reapplied: retries.length };
   }
   if (!validImageId(imageId)) throw httpError(400, 'bad image id');
   const target = (await imageTargets()).find((t) => t.imageId === imageId);
@@ -1490,6 +1498,28 @@ const appPatcher = createPatcher({
   dataDir,
   file: 'app-patches.json',
 });
+
+// Re-apply switches whose patch finished but whose recreate was rejected (e.g. a project-lock
+// conflict), one at a time so two images in the same project don't clash again.
+async function reapplyFailedSwitches(items) {
+  for (const { imageId, source, entry } of items) {
+    entry.applyError = null;
+    try {
+      const r = await securityApplyPatch({ imageId, source });
+      entry.applyJobId = r.jobId || null;
+      entry.applyManual = r.manual || [];
+      entry.applyStandalone = r.standalone || [];
+      entry.applyBlocked = r.blocked || [];
+      if (r.jobId) {
+        try { await awaitJob(r.jobId); } catch { entry.applyError = 'recreate failed'; continue; }
+      }
+      entry.applyError = null;
+      entry.applyDone = true;
+    } catch (e) {
+      entry.applyError = e.message || 'switch failed';
+    }
+  }
+}
 
 // Counts of an original backup image, for the "Original backup: N findings (not counted)" note.
 // A tiny snapshot is kept on the applied record so it survives scan cleanup and restarts.
