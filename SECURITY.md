@@ -10,7 +10,7 @@ Please **do not open a public issue**. Use GitHub's private reporting: **Securit
 
 - Set a long, unique `ADMIN_PASSWORD`.
 - Don't publish the port to the internet. Use a VPN, or a reverse proxy or tunnel with its own authentication.
-- Set `SECURE_COOKIE=true` behind HTTPS.
+- Set `SECURE_COOKIE=true` behind HTTPS, and `TRUST_PROXY` behind a reverse proxy so failed logins are limited per client.
 - Use `READ_ONLY=true` when you only need to view.
 
 ## Supported versions

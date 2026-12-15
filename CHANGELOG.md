@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Unknown `/api/...` paths now answer with a JSON 404 instead of the web page
+- `COPA_BUILDKIT_ADDR` is passed through by the install script and the example compose file
+- Dependencies: dockerode 5 (drops a vulnerable `uuid`), Vite 8; `npm audit` is clean for the server and the web app
+- The image build no longer copies local `node_modules` into the build, which could mix host binaries into the image
+- Release notes are taken from this changelog automatically; GitHub Actions moved to their Node 24 versions, and Dependabot watches the dependencies
+
 ## 0.4.0
 
 - Security fixes for config findings: **Show fix** gives the exact compose change for that service (lines to remove and add, ready to copy) or the `docker run` flags, with notes on when the setting is really needed. Port ranges stay one line, memory limits are sized from current use, healthchecks fit well-known images, and the Docker socket gets a read-only proxy instead

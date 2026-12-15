@@ -4,21 +4,35 @@ Thanks for helping! Bug reports, ideas and pull requests are all welcome.
 
 ## Setup
 
+You need Node 22. Docker is optional: the demo backend serves fake data.
+
 ```bash
 cd server && npm install
-DEMO=true ADMIN_PASSWORD=demo npm start     # fake data, no Docker needed
-cd web && npm install && npm run dev        # separate terminal, hot reload
+DEMO=true ADMIN_PASSWORD=demo npm start     # http://localhost:8787, no Docker needed
+cd web && npm install && npm run dev        # separate terminal, hot reload on :5173
 ```
 
-Run the tests with `cd server && npm test`.
+Before opening a pull request, run what CI runs:
+
+```bash
+cd server && npm test
+cd web && npm run build
+docker build -t captain:dev .                # optional, CI does it too
+```
 
 ## Guidelines
 
 - Keep it small and dependency-light. Prefer a few lines over a new package.
-- Anything destructive (removing containers, volumes, images) must be explicit, previewed and refused when it would hit something in use.
-- Add a test for new API behaviour. The demo backend (`server/src/demo.js`) mirrors `docker.js`; keep them in sync.
+- Anything destructive (removing containers, volumes, images) must be explicit, previewed and refused when it would hit something in use. Anything that changes state must be blocked in `READ_ONLY` mode.
+- Add a test for new API behaviour. The demo backend (`server/src/demo.js`) mirrors `docker.js`; keep them in sync, and keep shared logic in its own module (`score.js`, `patch.js`, `remedy.js`...) so both use it.
+- Tools bundled in the image (Trivy, copa) are pinned by version and sha256 in the `Dockerfile`. Update both when bumping one.
 - Match the surrounding style. There's no formatter to run.
+- UI changes: regenerate the screenshots with `scripts/screenshots.py` (see its header) when they change what the README shows.
 
 ## Pull requests
 
-Describe what changed and why, and include a screenshot for UI changes. Small, focused PRs are reviewed fastest.
+Describe what changed and why, and include a screenshot for UI changes. Small, focused PRs are reviewed fastest. Add a line under `## Unreleased` in `CHANGELOG.md` for anything a user would notice.
+
+## Releases
+
+Maintainers: rename `## Unreleased` in `CHANGELOG.md` to the version, commit it to `main`, and push a `vX.Y.Z` tag. The release workflow builds and pushes the multi-arch image to `ghcr.io/aimansam/captain` and publishes the GitHub release with that CHANGELOG section as its notes.

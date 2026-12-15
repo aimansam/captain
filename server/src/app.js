@@ -56,6 +56,8 @@ export function createApp({
       : next();
 
   app.use('/api', auth.requireAuth, blockWrites, createRoutes(backend));
+  // An unknown API path is an error, not the web page.
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 
   if (webDir) {
     app.use(express.static(webDir));
