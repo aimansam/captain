@@ -422,6 +422,10 @@ export function Packages({ image, detail, readOnly, onPatch, onLog }) {
                   copy={appCmds.map((c) => `RUN ${c}`).join('\n')}
                 />
               )}
+              <p className="muted small">
+                Each command upgrades the library to the latest version (the table shows the lowest version that fixes
+                the finding); a major-version bump can break the app, so test the rebuilt copy.
+              </p>
               {appManagers.has('pip') && (
                 <p className="muted small">Use the image's <code>pip</code> or its virtualenv path (e.g. <code>/opt/venv/bin/pip</code>) if it isn't on <code>PATH</code>.</p>
               )}

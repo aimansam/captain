@@ -331,32 +331,33 @@ const appDir = (target, fileRe) => {
 };
 
 /**
- * The command that upgrades one app library to the version that fixes its findings, for the
- * package manager the finding came from. `command` is null when it can't be done in place
- * (compiled binaries), with `note` saying what to do instead.
+ * The command that upgrades one app library to its latest version (the minimum that fixes the
+ * finding is shown in the package table), for the package manager the finding came from.
+ * `command` is null when it can't be done in place (compiled binaries), with `note` saying what
+ * to do instead.
  */
-export function appUpgrade({ pkg, type = '', target = null, fixedIn } = {}) {
-  if (!pkg || !fixedIn) return null;
+export function appUpgrade({ pkg, type = '', target = null } = {}) {
+  if (!pkg) return null;
   const manager = appManager(type);
   if (manager === 'composer') {
     const dir = appDir(target, /\/?vendor\/composer\/installed\.json$/i);
-    return { manager, command: `composer update ${pkg}:${fixedIn} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
+    return { manager, command: `composer update ${pkg} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
   }
-  if (manager === 'pip') return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}==${fixedIn}` };
+  if (manager === 'pip') return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
   if (manager === 'npm') {
     const t = String(target || '');
     const dir = /\/?node_modules\//i.test(t)
       ? appDir(t, /\/?node_modules\//i)
       : appDir(t, /\/?(package-lock\.json|package\.json)$/i);
-    return { manager, command: `npm install ${pkg}@${fixedIn}${dir ? ` --prefix ${dir}` : ''}` };
+    return { manager, command: `npm install ${pkg}@latest${dir ? ` --prefix ${dir}` : ''}` };
   }
-  if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@${fixedIn}` };
-  if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@${fixedIn}` };
-  if (manager === 'gem') return { manager, command: `gem install ${pkg} -v ${fixedIn}` };
+  if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@latest` };
+  if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@latest` };
+  if (manager === 'gem') return { manager, command: `gem update ${pkg}` };
   if (manager === 'go') {
-    return { manager, command: null, note: `Go libraries are compiled into the binary: rebuild the app with go get ${pkg}@${fixedIn}.` };
+    return { manager, command: null, note: `Go libraries are compiled into the binary: rebuild the app with go get ${pkg}@latest.` };
   }
-  return { manager: null, command: null, note: `Update ${pkg} to ${fixedIn} with the app's package manager and rebuild.` };
+  return { manager: null, command: null, note: `Update ${pkg} to the latest version with the app's package manager and rebuild.` };
 }
 
 // Leading version series (major), ignoring an epoch like `1:1.37.0`.
