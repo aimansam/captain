@@ -1541,14 +1541,25 @@ const backupRef = (ref) => {
 };
 const isBackupRef = (ref) => Object.values(applied)
   .some((e) => Object.keys(e.tags || {}).some((k) => backupRef(k) === ref));
+// Tag `imageId` as `ref`, untagging any other image already on that tag first: Docker 29's
+// containerd image store rejects tagging over an existing tag ("AlreadyExists").
+async function retagImage(imageId, ref) {
+  const parts = tagParts(ref);
+  if (!parts || !validImageId(imageId)) return false;
+  const cur = await docker.getImage(ref).inspect().catch(() => null);
+  if (cur?.Id && cur.Id !== imageId) {
+    // Only untag if the current image keeps another tag, so we never delete a running image.
+    const others = (cur.RepoTags || []).filter((t) => t !== ref && t !== '<none>:<none>');
+    if (others.length) await docker.getImage(ref).remove({ force: true }).catch(() => {});
+  }
+  await docker.getImage(imageId).tag({ repo: parts.repo, tag: parts.tag });
+  return true;
+}
+
 const tagBackup = async (ref, prevId) => {
   const backup = backupRef(ref);
-  const parts = backup && tagParts(backup);
-  if (!parts || !validImageId(prevId)) return false;
-  const img = await docker.getImage(prevId).inspect().catch(() => null);
-  if (!img?.Id) return false;
-  await docker.getImage(prevId).tag({ repo: parts.repo, tag: parts.tag }).catch(() => {});
-  return true;
+  if (!backup || !validImageId(prevId)) return false;
+  return retagImage(prevId, backup);
 };
 const removeBackup = async (ref) => {
   const backup = backupRef(ref);
@@ -1562,12 +1573,8 @@ const removeBackups = async (tags) => {
 const restoreTags = async (tags) => {
   const restored = [];
   for (const [ref, prevId] of Object.entries(tags || {})) {
-    const parts = tagParts(ref);
-    if (!parts || !validImageId(prevId)) continue;
-    const img = await docker.getImage(prevId).inspect().catch(() => null);
-    if (!img?.Id) continue;
-    await docker.getImage(prevId).tag({ repo: parts.repo, tag: parts.tag }).catch(() => {});
-    restored.push(ref);
+    if (!validImageId(prevId)) continue;
+    if (await retagImage(prevId, ref)) restored.push(ref);
   }
   return restored;
 };
@@ -1664,7 +1671,7 @@ async function applyPatchNow({ imageId, source = 'os' } = {}) {
     const cur = await docker.getImage(ref).inspect().catch(() => null);
     if (cur?.Id && cur.Id !== patchedId && !tags[ref]) tags[ref] = cur.Id;
     if (tags[ref]) await tagBackup(ref, tags[ref]);
-    await docker.getImage(patchedId).tag({ repo: parts.repo, tag: parts.tag });
+    await retagImage(patchedId, ref);
     tagged.push(ref);
   }
   if (!tagged.length) throw httpError(409, 'The containers run by digest, so retagging will not change what compose uses.');
