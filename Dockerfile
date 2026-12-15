@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -39,7 +39,7 @@ RUN apk add --no-cache curl \
  && echo "$SUM  /tmp/$F" | sha256sum -c - \
  && tar -xzf "/tmp/$F" -C /usr/local/bin copa
 
-FROM node:22-alpine
+FROM node:26-alpine
 LABEL org.opencontainers.image.title="Captain" \
       org.opencontainers.image.description="Secure your Docker containers: audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard." \
       org.opencontainers.image.source="https://github.com/aimansam/captain" \
