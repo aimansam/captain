@@ -142,6 +142,19 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
 .cl-item { display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: pointer; }
 .cl-item input { padding: 0; accent-color: var(--accent); }
 .cl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal.wide { max-width: 920px; }
+.cl-actions { margin-left: auto; display: inline-flex; gap: 14px; }
+.cl-actions button.link { font-weight: 500; color: var(--accent); }
+.cl-danger { color: var(--bad); }
+.cl-group { border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; margin: 8px 0; }
+.cl-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; cursor: pointer; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.cl-group-head input { padding: 0; accent-color: var(--accent); }
+.cl-group .cl-item { padding-left: 22px; }
+.cl-meta { flex: none; min-width: 110px; text-align: right; }
+.cl-size { flex: none; min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+.cl-big { color: var(--warn); font-weight: 600; }
+.cl-item .chip { flex: none; }
+.cl-failed { margin: 6px 0 0; padding-left: 18px; color: var(--bad); }
 .ok-banner { background: var(--ok-bg); color: var(--ok); margin-top: 12px; }
 
 .opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }

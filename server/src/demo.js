@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
 import { summarizeInternal, summarizePorts } from './ports.js';
+import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -38,17 +39,33 @@ let state = [
   mk('nginx-proxy', 'nginx:1.27-alpine', null, { ports: ['80-81:80-81', '443:443'], expose: ['8080'], cpu: 0.6, mem: 22 * MB }),
   mk('pihole', 'pihole/pihole:2024.07', null, { ports: [], cpu: 0.5, mem: 95 * MB }),
   mk('old-experiment', 'node:18', null, { state: 'exited', restart: 'no', stoppedAt: days(34), size: 212 * MB }),
+  mk('wiki-app', 'requarks/wiki:2', 'wiki', { state: 'exited', restart: 'no', stoppedAt: days(19), size: 2 * MB, vols: 1 }),
+  mk('wiki-db', 'postgres:15', 'wiki', { state: 'exited', restart: 'no', stoppedAt: days(19), size: 0.4 * MB, vols: 1 }),
   mk('test-nginx', 'nginx:latest', null, { ports: ['8080:80'], state: 'exited', restart: 'no', stoppedAt: days(2), size: 1 * MB }),
   mk('captain', 'ghcr.io/aimansam/captain:latest', null, { ports: ['127.0.0.1:8787:8787'], cpu: 0.3, mem: 48 * MB, self: true }),
 ];
 
+const fakeId = (s) => `sha256:${crypto.createHash('sha256').update(s).digest('hex')}`;
+const iso = (t) => new Date(t).toISOString();
+
 let junk = {
   images: { count: 5, size: 1.4 * GB },
+  unusedImages: [
+    { id: fakeId('python:3.11'), tags: ['python:3.11'], size: 1.02 * GB, created: days(70), local: false },
+    { id: fakeId('mysql:8.0'), tags: ['mysql:8.0'], size: 590 * MB, created: days(95), local: false },
+    { id: fakeId('acme/shop-api:2.3.0'), tags: ['acme/shop-api:2.3.0', 'acme/shop-api:previous'], size: 480 * MB, created: days(40), local: true },
+    { id: fakeId('acme/shop-web:2.3.9'), tags: ['acme/shop-web:2.3.9'], size: 262 * MB, created: days(40), local: true },
+  ],
   buildCache: { count: 87, size: 6.2 * GB },
   networks: ['old-experiment_default', 'testnet'],
   volumes: [
-    { name: 'a3f1c9d2e7b84a6f5c0d9e1b2a3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e', size: 310 * MB, anonymous: true },
-    { name: 'old-experiment_data', size: 1.8 * GB, anonymous: false },
+    { name: 'old-experiment_data', size: 1.8 * GB, anonymous: false, project: 'old-experiment', createdAt: iso(days(120)) },
+    { name: 'a3f1c9d2e7b84a6f5c0d9e1b2a3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e', size: 310 * MB, anonymous: true, project: null, createdAt: iso(days(64)) },
+    { name: 'testdb_data', size: 220 * MB, anonymous: false, project: 'testdb', createdAt: iso(days(150)) },
+    { name: 'testdb_logs', size: 18 * MB, anonymous: false, project: 'testdb', createdAt: iso(days(150)) },
+    { name: 'monitoring_grafana-old', size: 45 * MB, anonymous: false, project: 'monitoring', createdAt: iso(days(200)) },
+    { name: '9c0e44b1d2a3f4e5d6c7b8a9f0e1d2c3b4a5968778695a4b3c2d1e0f9a8b7c6d', size: 5 * MB, anonymous: true, project: null, createdAt: iso(days(31)) },
+    { name: 'scratch', size: 12 * MB, anonymous: false, project: null, createdAt: iso(days(12)) },
   ],
 };
 
@@ -153,23 +170,29 @@ export async function logs(id, tail = 200) {
 export async function cleanupPreview() {
   const stopped = state.filter((c) => c.state !== 'running' && !c.self);
   return {
-    staleDays: 7,
+    staleDays: STALE_DAYS,
+    dataWarnBytes: DATA_WARN_BYTES,
     containers: stopped.map((c) => {
       const ageDays = (Date.now() - c.stoppedAt) / 86_400_000;
       return {
         id: c.id, name: c.name, image: c.image, project: c.project,
-        finishedAt: new Date(c.stoppedAt).toISOString(), ageDays, size: c.size, stale: ageDays >= 7,
+        finishedAt: new Date(c.stoppedAt).toISOString(), ageDays, size: c.size, volumes: c.vols || 0,
+        ...judgeContainer({ ageDays, project: c.project, size: c.size }),
       };
     }).sort((a, b) => b.ageDays - a.ageDays),
-    images: junk.images, networks: junk.networks, volumes: junk.volumes, buildCache: junk.buildCache,
+    images: junk.images,
+    unusedImages: [...junk.unusedImages].sort(bySizeDesc),
+    networks: junk.networks,
+    volumes: [...junk.volumes].sort(bySizeDesc),
+    buildCache: junk.buildCache,
   };
 }
 
 const list = (v) => (Array.isArray(v) ? v : []);
 
 export async function cleanupRun(body = {}) {
-  const removed = { containers: 0, images: 0, networks: 0, volumes: 0, buildCache: false };
-  let reclaimed = 0;
+  const removed = { containers: 0, images: 0, unusedImages: 0, networks: 0, volumes: 0, buildCache: false };
+  const freed = { containers: 0, images: 0, volumes: 0, buildCache: 0 };
   const failed = [];
 
   for (const id of list(body.containers)) {
@@ -178,24 +201,34 @@ export async function cleanupRun(body = {}) {
     if (c.state === 'running' || c.self) { failed.push(`container ${c.name}: container is running`); continue; }
     state = state.filter((x) => x.id !== id);
     removed.containers += 1;
+    freed.containers += c.size;
+  }
+  for (const id of list(body.unusedImages)) {
+    const im = junk.unusedImages.find((x) => x.id === id);
+    if (!im) continue;
+    junk.unusedImages = junk.unusedImages.filter((x) => x.id !== id);
+    removed.unusedImages += 1;
+    freed.images += im.size;
   }
   if (body.images === true && junk.images.count) {
     removed.images = junk.images.count;
-    reclaimed += junk.images.size;
+    freed.images += junk.images.size;
     junk.images = { count: 0, size: 0 };
   }
   if (body.buildCache === true && junk.buildCache.count) {
     removed.buildCache = true;
-    reclaimed += junk.buildCache.size;
+    freed.buildCache += junk.buildCache.size;
     junk.buildCache = { count: 0, size: 0 };
   }
   for (const n of list(body.networks)) {
     if (junk.networks.includes(n)) { junk.networks = junk.networks.filter((x) => x !== n); removed.networks += 1; }
   }
   for (const v of list(body.volumes)) {
-    if (junk.volumes.some((x) => x.name === v)) { junk.volumes = junk.volumes.filter((x) => x.name !== v); removed.volumes += 1; }
+    const vol = junk.volumes.find((x) => x.name === v);
+    if (vol) { junk.volumes = junk.volumes.filter((x) => x.name !== v); removed.volumes += 1; freed.volumes += vol.size; }
   }
-  return { removed, reclaimed, failed };
+  const reclaimed = freed.containers + freed.images + freed.volumes + freed.buildCache;
+  return { removed, freed, reclaimed, failed };
 }
 
 const demoJobs = new Map();
