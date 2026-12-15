@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - One-line install: `curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh` checks Docker and Compose, writes a compose file and `.env` with a generated password, starts Captain, waits until it answers and prints the address and password. Run it again to upgrade or to change `--port`, `--bind`, `--version`, `--read-only` or `--stacks`; the password and other settings are kept
 - Uninstall script: removes Captain's container, network, image and install folder, and asks before deleting its data volume (`--yes`, `--purge` for no questions). It never deletes a folder the install script didn't create and refuses a `captain` container that isn't Captain
