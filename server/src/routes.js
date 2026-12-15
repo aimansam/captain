@@ -26,6 +26,7 @@ export function createRoutes(d) {
   r.get('/containers', wrap(async (_q, res) => res.json(await d.listContainers())));
   r.get('/stats', wrap(async (_q, res) => res.json(await d.allStats())));
   r.get('/system', wrap(async (_q, res) => res.json(await d.system())));
+  r.get('/overview', wrap(async (_q, res) => res.json(await d.overview())));
 
   r.get('/security/checks', wrap(async (_q, res) => res.json(await d.securityChecks())));
   r.get('/security/status', wrap(async (_q, res) => res.json(await d.securityStatus())));

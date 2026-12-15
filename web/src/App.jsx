@@ -76,10 +76,10 @@ function Dashboard({ onLogout, readOnly, demo }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [c, s, sys] = await Promise.all([api.containers(), api.stats(), api.system()]);
-      setContainers(c);
-      setStats(s);
-      setSystem(sys);
+      const o = await api.overview();
+      setContainers(o.containers);
+      setStats(o.stats);
+      setSystem(o.system);
       setError('');
     } catch (e) {
       if (e instanceof UnauthorizedError) onLogout();

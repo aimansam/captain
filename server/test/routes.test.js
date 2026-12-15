@@ -24,6 +24,17 @@ test('stats cover running containers only', async () => {
   await t.close();
 });
 
+test('overview bundles containers, stats and system in one call', async () => {
+  const t = await start();
+  await t.login();
+  const o = await get(t, '/api/overview');
+  assert.ok(Array.isArray(o.containers) && o.containers.length > 10);
+  const running = o.containers.filter((c) => c.state === 'running');
+  assert.equal(Object.keys(o.stats).length, running.length);
+  assert.ok(o.system.running > 0);
+  await t.close();
+});
+
 test('stop, start and restart a container', async () => {
   const t = await start();
   await t.login();

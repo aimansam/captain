@@ -23,6 +23,7 @@ export const api = {
   containers: () => json('/containers'),
   stats: () => json('/stats'),
   system: () => json('/system'),
+  overview: () => json('/overview'),
   containerAction: (id, action) => json(`/containers/${id}/${action}`, { method: 'POST' }),
   setAutoStart: (id, enabled) =>
     json(`/containers/${id}/autostart`, { method: 'POST', body: JSON.stringify({ enabled }) }),

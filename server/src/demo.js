@@ -132,6 +132,11 @@ export async function system() {
   };
 }
 
+export async function overview() {
+  const [containers, stats, sys] = await Promise.all([listContainers(), allStats(), system()]);
+  return { containers, stats, system: sys };
+}
+
 export async function health() {
   return { ok: true, demo: true };
 }

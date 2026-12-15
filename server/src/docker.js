@@ -127,20 +127,34 @@ export function calcStats(s) {
   return { cpu, memUsed, memLimit: s.memory_stats.limit ?? 0, netRx: rx, netTx: tx };
 }
 
-export async function allStats() {
-  const running = await docker.listContainers({ filters: { status: ['running'] } });
+async function statsForRunning(running) {
   const out = {};
   await Promise.all(
     running.map(async (c) => {
       try {
-        const s = await docker.getContainer(c.Id).stats({ stream: false });
-        out[c.Id] = calcStats(s);
+        const s = await docker.getContainer(c.id).stats({ stream: false });
+        out[c.id] = calcStats(s);
       } catch {
         /* container vanished between list and stats */
       }
     }),
   );
   return out;
+}
+
+export async function allStats() {
+  const running = await docker.listContainers({ filters: { status: ['running'] } });
+  return statsForRunning(running.map((c) => ({ id: c.Id })));
+}
+
+/** Containers, per-container stats and system info in one call, from one container list. */
+export async function overview() {
+  const containers = await listContainers();
+  const [stats, sys] = await Promise.all([
+    statsForRunning(containers.filter((c) => c.state === 'running')),
+    system(),
+  ]);
+  return { containers, stats, system: sys };
 }
 
 export async function containerAction(id, action) {
