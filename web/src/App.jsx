@@ -5,6 +5,8 @@ import LogsDrawer from './components/LogsDrawer.jsx';
 import CleanupModal from './components/CleanupModal.jsx';
 import RebuildModal from './components/RebuildModal.jsx';
 import SecurityView from './components/SecurityView.jsx';
+import PortsView from './components/PortsView.jsx';
+import { portMatches } from './ports.js';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import { Anchor, Broom, Search } from './components/Icons.jsx';
 
@@ -104,7 +106,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
     const visible = containers.filter((c) =>
       (filter === 'all' || (filter === 'running') === (c.state === 'running')) &&
       (!q || c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q) ||
-        (c.project || '').toLowerCase().includes(q)));
+        (c.project || '').toLowerCase().includes(q) || portMatches(c.ports, q, c.internal || [])));
     for (const c of visible) {
       const key = c.project || 'standalone';
       if (!map.has(key)) map.set(key, []);
@@ -135,12 +137,20 @@ function Dashboard({ onLogout, readOnly, demo }) {
 
       <nav className="seg main-tabs">
         <button className={view === 'containers' ? 'active' : ''} onClick={() => setView('containers')}>Containers</button>
+        <button className={view === 'ports' ? 'active' : ''} onClick={() => setView('ports')}>Ports</button>
         <button className={view === 'security' ? 'active' : ''} onClick={() => { setFocus(''); setView('security'); }}>Security</button>
       </nav>
 
       {error && <p className="banner">{error}</p>}
 
       {view === 'security' && <SecurityView key={focus} demo={demo} initialFilter={focus} />}
+
+      {view === 'ports' && (
+        <PortsView
+          containers={containers}
+          onShow={(name) => { setQuery(name); setFilter('all'); setView('containers'); }}
+        />
+      )}
 
       {view === 'containers' && system && (
         <div className="cards">
@@ -173,7 +183,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
       <div className="toolbar">
         <label className="search">
           <Search />
-          <input placeholder="Search name, image or project" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder="Search name, image, project or port" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="seg">
           {['all', 'running', 'stopped'].map((f) => (

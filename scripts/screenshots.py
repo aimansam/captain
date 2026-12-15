@@ -58,12 +58,22 @@ def security_shots(page):
     page.wait_for_selector(".row")
 
 
+def ports_shot(page):
+    page.get_by_role("button", name="Ports", exact=True).click()
+    page.wait_for_selector(".ports-tbl")
+    page.wait_for_timeout(300)
+    page.screenshot(path=OUT / "ports.png")
+    page.get_by_role("button", name="Containers", exact=True).click()
+    page.wait_for_selector(".row")
+
+
 def static_shots(browser):
     for scheme in ("dark", "light"):
         ctx, page = new_page(browser, scheme)
         login(page)
         page.screenshot(path=OUT / f"dashboard-{scheme}.png")
         if scheme == "dark":
+            ports_shot(page)
             security_shots(page)
             page.get_by_role("button", name="Cleanup").click()
             page.wait_for_selector(".modal")
