@@ -15,18 +15,18 @@ cd web && npm install && npm run dev        # separate terminal, hot reload on :
 Before opening a pull request, run what CI runs:
 
 ```bash
-cd server && npm test
-cd web && npm run build
+cd server && npm test && npm run lint
+cd web && npm test && npm run lint && npm run build
 docker build -t captain:dev .                # optional, CI does it too
 ```
 
 ## Guidelines
 
 - Keep it small and dependency-light. Prefer a few lines over a new package.
-- Anything destructive (removing containers, volumes, images) must be explicit, previewed and refused when it would hit something in use. Anything that changes state must be blocked in `READ_ONLY` mode.
+- Anything destructive (removing containers, volumes, images) must be explicit, previewed and refused when it would hit something in use. Anything that changes state must be blocked in `READ_ONLY` mode, and anything that replaces an image (patch switch, retag) records what it replaced so it can be reverted.
 - Add a test for new API behaviour. The demo backend (`server/src/demo.js`) mirrors `docker.js`; keep them in sync, and keep shared logic in its own module (`score.js`, `patch.js`, `remedy.js`...) so both use it.
 - Tools bundled in the image (Trivy, copa) are pinned by version and sha256 in the `Dockerfile`. Update both when bumping one.
-- Match the surrounding style. There's no formatter to run.
+- Match the surrounding style. There's no formatter to run; `npm run lint` (ESLint) catches bugs.
 - UI changes: regenerate the screenshots with `scripts/screenshots.py` (see its header) when they change what the README shows.
 
 ## Pull requests

@@ -40,7 +40,9 @@ test('commands pass every value as a separate argument, even with spaces', () =>
   ]);
   const withPull = commandsFor('shop', spec, { pull: true });
   assert.equal(withPull.length, 2);
-  assert.ok(withPull[0].includes('pull') && withPull[0].includes('--ignore-buildable') && withPull[0].includes('--ignore-pull-failures'));
+  assert.ok(withPull[0].includes('pull') && withPull[0].includes('--ignore-pull-failures'));
+  assert.ok(!withPull[0].includes('--ignore-buildable'), 'registry images with a build section (like MISP) are pulled too');
+  assert.ok(withPull[1].includes('up') && !withPull[1].includes('--build'), 'updating uses the pulled image, not a source build');
 });
 
 test('a job captures output and finishes', async () => {
@@ -74,12 +76,19 @@ test('only one rebuild per project can run at a time', async () => {
   assert.ok(startJob('t-busy', [['-e', '1']], { bin: 'node' }).jobId);
 });
 
-test('child processes do not inherit Captain secrets', async () => {
+test('child processes do not inherit Captain secrets but keep DOCKER_CONFIG auth path', async () => {
   process.env.ADMIN_PASSWORD = 'super-secret-value';
-  const { jobId } = startJob('t-env', [['-e', 'console.log("pw=" + process.env.ADMIN_PASSWORD)']], { bin: 'node' });
+  process.env.DOCKER_CONFIG = '/auth';
+  const { jobId } = startJob('t-env', [['-e', 'console.log("pw=" + process.env.ADMIN_PASSWORD + " cfg=" + process.env.DOCKER_CONFIG)']], { bin: 'node' });
   const job = await until(() => { const j = getJob(jobId); return j.status !== 'running' && j; });
   assert.match(job.output, /pw=undefined/);
+  assert.match(job.output, /cfg=\/auth/);
+  process.env.DOCKER_CONFIG = '/bad\npath';
+  const { jobId: badId } = startJob('t-env2', [['-e', 'console.log("cfg=" + process.env.DOCKER_CONFIG)']], { bin: 'node' });
+  const bad = await until(() => { const j = getJob(badId); return j.status !== 'running' && j; });
+  assert.match(bad.output, /cfg=undefined/);
   delete process.env.ADMIN_PASSWORD;
+  delete process.env.DOCKER_CONFIG;
 });
 
 test('API: rebuild a project in demo mode', async () => {

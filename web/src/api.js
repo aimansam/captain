@@ -21,8 +21,10 @@ export const api = {
   login: (password) => json('/login', { method: 'POST', body: JSON.stringify({ password }) }),
   logout: () => json('/logout', { method: 'POST' }),
   containers: () => json('/containers'),
+  templates: () => json('/templates'),
   stats: () => json('/stats'),
   system: () => json('/system'),
+  overview: () => json('/overview'),
   containerAction: (id, action) => json(`/containers/${id}/${action}`, { method: 'POST' }),
   setAutoStart: (id, enabled) =>
     json(`/containers/${id}/autostart`, { method: 'POST', body: JSON.stringify({ enabled }) }),
@@ -30,9 +32,14 @@ export const api = {
   cleanup: (selection) => json('/cleanup', { method: 'POST', body: JSON.stringify(selection) }),
   rebuild: (name, pull) =>
     json(`/projects/${encodeURIComponent(name)}/rebuild`, { method: 'POST', body: JSON.stringify({ pull }) }),
+  rollbackProject: (name) =>
+    json(`/projects/${encodeURIComponent(name)}/rollback`, { method: 'POST', body: '{}' }),
+  promoteProject: (name, to) =>
+    json(`/projects/${encodeURIComponent(name)}/promote`, { method: 'POST', body: JSON.stringify({ to }) }),
   job: (id) => json(`/jobs/${id}`),
   securityChecks: () => json('/security/checks'),
   securityStatus: () => json('/security/status'),
+  securityProgress: () => json('/security/progress'),
   securityImages: () => json('/security/images'),
   securityImage: (id) => json(`/security/images/${encodeURIComponent(id)}`),
   securityScan: (body) => json('/security/scan', { method: 'POST', body: JSON.stringify(body) }),
@@ -42,9 +49,17 @@ export const api = {
   securityCompare: (imageId, tag) => json('/security/compare', { method: 'POST', body: JSON.stringify({ imageId, tag }) }),
   autoUpdate: () => json('/security/auto-update'),
   autoUpdateSet: (body) => json('/security/auto-update', { method: 'POST', body: JSON.stringify(body) }),
+  autoUpdateApprove: (id) => json('/security/auto-update/approve', { method: 'POST', body: JSON.stringify({ id }) }),
+  autoUpdateDismiss: (id) => json('/security/auto-update/dismiss', { method: 'POST', body: JSON.stringify({ id }) }),
   updateAll: () => json('/security/update-all', { method: 'POST' }),
   securityScore: () => json('/security/score'),
-  securityPatch: (imageId) => json('/security/patch', { method: 'POST', body: JSON.stringify({ imageId }) }),
+  securityPatch: (imageId, apply = false) => json('/security/patch', { method: 'POST', body: JSON.stringify({ imageId, apply }) }),
+  securityPatchAll: (apply = false) => json('/security/patch', { method: 'POST', body: JSON.stringify({ all: true, apply }) }),
+  securityApply: (imageId, source = 'os') =>
+    json('/security/apply', { method: 'POST', body: JSON.stringify({ imageId, source }) }),
+  securityRevert: (imageId) => json('/security/revert', { method: 'POST', body: JSON.stringify({ imageId }) }),
+  securityActions: () => json('/security/actions'),
+  securityCatalog: () => json('/security/catalog'),
   projectAction: (name, action) =>
     json(`/projects/${encodeURIComponent(name)}/${action}`, { method: 'POST' }),
   logs: async (id, tail = 200) => (await request(`/containers/${id}/logs?tail=${tail}`)).text(),

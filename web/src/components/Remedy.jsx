@@ -32,13 +32,13 @@ export function CopyButton({ text, label = 'Copy' }) {
 }
 
 /** A code block with removed (−) and added (+) lines and an optional Copy button. */
-export function Diff({ title, lines, copy }) {
+export function Diff({ title, lines, copy, copyLabel, wrap = false }) {
   return (
-    <div className="diff">
+    <div className={`diff${wrap ? ' wrap' : ''}`}>
       {(title || copy) && (
         <div className="diff-head">
           <span className="muted small">{title}</span>
-          {copy && <CopyButton text={copy} />}
+          {copy && <CopyButton text={copy} label={copyLabel} />}
         </div>
       )}
       <pre>
@@ -62,7 +62,12 @@ export function composeDiff(service, changes) {
       const item = (x) => `${IND}  ${c.list ? '- ' : ''}${x}`;
       for (const x of c.remove) lines.push({ t: 'rem', s: item(x) });
       for (const x of c.add) lines.push({ t: 'add', s: item(x) });
-      if (c.add.length) paste.push(`${IND}${c.key}:`, ...c.add.map(item));
+      if (c.add.length) {
+        // If the key is already there (we are changing entries in it), only the + items are new,
+        // so don't copy a second `<key>:` line into the existing block.
+        if (c.remove.length) paste.push(...c.add.map(item));
+        else paste.push(`${IND}${c.key}:`, ...c.add.map(item));
+      }
     } else {
       for (const x of c.remove) lines.push({ t: 'rem', s: `${IND}${x}` });
       for (const x of c.add) lines.push({ t: 'add', s: `${IND}${x}` });
@@ -100,12 +105,36 @@ export function FixBlock({ id, check }) {
     : <>Started with <code>docker run</code>: recreate it with these flags</>;
   const acceptDiff = c ? composeDiff(c.service, [fix.accept.change]) : { lines: [{ t: 'add', s: fix.accept.run }], paste: fix.accept.run };
   const hasChange = main && main.lines.some((l) => l.t !== 'ctx');
+  const hasRemovals = main && main.lines.some((l) => l.t === 'rem');
+  const hasAdditions = main && main.lines.some((l) => l.t === 'add');
+  const addOnlyKeys = c && hasChange
+    ? (fix.changes || []).filter((x) => x.key && x.add.length && !x.remove.length).map((x) => x.key)
+    : [];
+  const acceptRemoves = acceptDiff.lines.some((l) => l.t === 'rem');
 
   return (
     <div className="fix">
       {fix.note && <p className="small"><Text>{fix.note}</Text></p>}
-      {hasChange && <Diff title={where} lines={main.lines} copy={main.paste || undefined} />}
-      {hasChange && !main.paste && <p className="muted small">Delete the lines marked −.</p>}
+      {hasChange && (
+        <Diff
+          title={where}
+          lines={main.lines}
+          copy={main.paste || undefined}
+          copyLabel={hasRemovals ? 'Copy added lines' : undefined}
+        />
+      )}
+      {hasChange && hasRemovals && (
+        <p className="muted small">
+          {hasAdditions ? 'Remove the lines marked −, then add the lines marked +.' : 'Delete the lines marked −.'}
+        </p>
+      )}
+      {addOnlyKeys.length > 0 && (
+        <p className="muted small">
+          If your service already has {addOnlyKeys.map((k, i) => (
+            <span key={k}>{i > 0 && ', '}<code>{k}:</code></span>
+          ))}, add the + line under it instead of adding a second entry.
+        </p>
+      )}
       {fix.extra && (
         <Diff
           title={fix.extra.title}
@@ -124,7 +153,12 @@ export function FixBlock({ id, check }) {
       {accept && (
         <>
           <p className="muted small">Captain then counts it as accepted instead of open. This needs the container recreated too.</p>
-          <Diff lines={acceptDiff.lines} copy={acceptDiff.paste} />
+          <Diff
+            lines={acceptDiff.lines}
+            copy={acceptDiff.paste}
+            copyLabel={acceptRemoves ? 'Copy added lines' : undefined}
+          />
+          {acceptRemoves && <p className="muted small">Remove the lines marked −, then add the lines marked +.</p>}
         </>
       )}
     </div>

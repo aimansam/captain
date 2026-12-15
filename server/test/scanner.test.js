@@ -54,6 +54,17 @@ test('parseTrivy caps the stored list but not the counts', () => {
   assert.equal(r.vulns.length, 500);
 });
 
+test('package fixes cover findings past the stored-vuln cap', () => {
+  const many = Array.from({ length: 520 }, (_, i) => ({
+    VulnerabilityID: `CVE-${i}`, PkgName: `pkg-${i}`, InstalledVersion: '1', FixedVersion: '2', Severity: 'CRITICAL',
+  }));
+  many.push({ VulnerabilityID: 'CVE-Z', PkgName: 'zlib', InstalledVersion: '1', FixedVersion: '2.0', Severity: 'LOW' });
+  const r = parseTrivy({ Results: [{ Vulnerabilities: many }] });
+  assert.equal(r.vulns.length, 500);
+  assert.ok(!r.vulns.some((v) => v.pkg === 'zlib'), 'zlib is past the stored cap');
+  assert.ok(r.packages.some((p) => p.pkg === 'zlib' && p.fixedIn === '2.0'), 'but still listed as a package fix');
+});
+
 test('a scan runs, stores the parsed report and persists it', async () => {
   const dir = tmp();
   const s = fake(json(trivyReport), dir);
@@ -80,7 +91,7 @@ test('the same image is not queued twice while pending', async () => {
   await s.idle();
 });
 
-test('scans run one at a time, in order', async () => {
+test('the first scan runs alone until the database is ready', async () => {
   const dir = tmp();
   const log = path.join(dir, 'order.log');
   const s = createScanner({
@@ -89,10 +100,30 @@ test('scans run one at a time, in order', async () => {
   });
   s.scan(ID);
   s.scan(ID2);
-  assert.equal(s.summary(ID2).status, 'queued', 'the second waits its turn');
+  assert.equal(s.summary(ID2).status, 'queued', 'the second waits until the first scan has downloaded the database');
   assert.deepEqual(s.busy(), { queued: 1, scanning: true });
   await s.idle();
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['start a', 'end a', 'start b', 'end b']);
+});
+
+test('after the first scan, scans run two at a time', async () => {
+  const dir = tmp();
+  const log = path.join(dir, 'order.log');
+  const script = (id) => `const f=require('fs');f.appendFileSync(${JSON.stringify(log)},'start ${id.slice(7, 8)}\\n');setTimeout(()=>{f.appendFileSync(${JSON.stringify(log)},'end ${id.slice(7, 8)}\\n');console.log('{}')},120)`;
+  const s = createScanner({
+    bin: process.execPath, dataDir: dir, timeoutMs: 5000,
+    buildArgs: (id) => ['-e', script(id)],
+  });
+  s.scan(ID); // first scan runs alone (downloads the database)
+  await s.idle();
+  fs.writeFileSync(log, '');
+  s.scan(ID);
+  s.scan(ID2);
+  assert.equal(s.summary(ID).status, 'scanning');
+  assert.equal(s.summary(ID2).status, 'scanning', 'both run at once once the database is ready');
+  await s.idle();
+  const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
+  assert.ok(lines.findLastIndex((l) => l.startsWith('start')) < lines.findIndex((l) => l.startsWith('end')), `scans overlapped: ${lines.join(', ')}`);
 });
 
 test('failures become an error with the scanner message', async () => {
@@ -210,6 +241,24 @@ test('a later scan of the same containers says what was fixed and what is new, a
   again.scan(ID, {});
   await again.idle();
   assert.equal(again.summary(ID).changes, null);
+});
+
+test('a pending scan picks up container lineage when an image is switched in', async () => {
+  const dir = tmp();
+  const file = path.join(dir, 'report.json');
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-1', 'CRITICAL'], ['CVE-2', 'HIGH']])));
+  const script = `setTimeout(()=>process.stdout.write(require('fs').readFileSync(${JSON.stringify(file)})), 100)`;
+  const s = createScanner({ bin: process.execPath, buildArgs: () => ['-e', script], dataDir: dir, timeoutMs: 5000 });
+  s.scan(ID, { lineage: ['web'] });
+  await s.idle();
+
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-2', 'HIGH'], ['CVE-3', 'LOW']])));
+  assert.equal(s.scan(ID2), true, 'the patched copy is scanned before it is in use');
+  assert.equal(s.scan(ID2, { lineage: ['web'] }), false, 'switching it in adds the container lineage');
+  await s.idle();
+  const ch = s.summary(ID2).changes;
+  assert.equal(ch.previousImageId, ID);
+  assert.deepEqual([ch.fixed.total, ch.added.total], [1, 1]);
 });
 
 test('update candidates are scanned from their registry, not from Docker', async () => {

@@ -1,0 +1,68 @@
+# Troubleshooting Captain
+
+Open the affected image's **Debug details** on the Vulnerabilities page first — it includes the image/tag IDs, applied patch state, containers still on old layers, compose directory/files, and why a project is blocked. Server logs also include `[patch]` diagnostics with the same reasons.
+
+## "Not enough disk space" or copa "no space left on device"
+
+Captain refuses update/patch/rebuild below `MIN_FREE_DISK_MB` (default 2048 MB; set `0` to disable). Free space from **Cleanup** (unused images and build cache), then retry. Check host storage with `df -h /var/lib/containerd /var/lib/docker`.
+
+## Compose files are not reachable / "recreate manually"
+
+Captain needs the compose directory mounted read-only at the same path inside the container. Add the project folder to Captain's bind mounts, for example:
+
+```yaml
+volumes:
+  - /home/king/flaghuntx:/home/king/flaghuntx:ro
+```
+
+Restart Captain, then open the image and click **Retry recreate**. Containers started with plain `docker run` have no compose project; recreate them manually with the same options or replace them with a compose project.
+
+## Update all / Update is skipped or disabled
+
+- Newer **versions** need a compose tag change; **Update all** only pulls rebuilds of the same tag.
+- **Captain itself** cannot rebuild its own container; use the install script or `docker compose up -d --build` on the host.
+- **App-patched** projects must be reverted before updating (app patches need a rebuild). OS-patched projects are updated and re-patched automatically when eligible.
+- If no project is eligible, the button shows **Update all (0)** with a tooltip explaining why.
+
+## Update pulled over a patch / vulnerability counts changed
+
+Updating through `docker compose pull` replaces a patched tag with the upstream image. Captain now skips app-patched projects and automatically re-patches OS-patched projects after pulling/recreating. If a tag is changed outside Captain, stale applied state is cleared automatically and counts follow the image that is actually running.
+
+## Patch failed
+
+Check the patch result's **log** link (when the job is still in history) or server logs:
+
+- `image reference ...` / `object required`: untagged local images are normalized to `<name>:latest`; ensure the image tag is valid.
+- `copa can't patch ...` / distroless: only Alpine, Debian/Ubuntu, RHEL-family, Amazon/Oracle/Azure Linux, Photon and SUSE families are supported.
+- Custom `TMPDIR` missing at build time (e.g. Plex `/run/plex-temp`): Captain creates a temporary prepared base automatically; the temporary tag is removed after the patch.
+- `composer install`/package post-install failures: those are image-maintainer build issues, not copa; use a newer upstream image or fix the image build.
+
+## App patch did not switch
+
+The generated terminal command builds the single `<tag>-patched` image and adds the origin/base label Captain watches for. Captain retags and recreates automatically within ~10 seconds; if nothing happens:
+
+- Run the command from the image page for the currently running image (not an `-original` backup tag).
+- Check the command succeeded and `docker image inspect <tag>-patched` exists with label `captain.app-patch-base=<image ID>`.
+- Open the image page and check **Debug details**; compose paths may still need mounting, or the container may be standalone.
+- Images built by an older Captain command (without the label) need one click on **Switch to patched copy**.
+
+## "no such job" or log link missing
+
+Captain keeps the newest 20 rebuild/update job logs. After that, old log links are hidden; the action still appears in **Recent actions** on the Updates page with its status/error summary.
+
+## Container restarting after update
+
+Check its logs (`docker logs <name>`). Common causes are changed file ownership or user IDs in a newer upstream image (for example Grafana UID 472), missing runtime directories, or a configuration migration. Fix ownership/config, then restart.
+
+## Patch backup / untagged images
+
+Replaced images are kept under `<tag>-original` backup tags and hidden from Cleanup while the switch is active. Use **Rollback/Revert** to restore them; once reverted, the backup tag is removed. Stop or remove containers still running old layers (marked **recreate pending**) so the patch takes effect and old images can be cleaned up.
+
+## Debugging checklist
+
+1. Note the image tag and ID, action kind/time, and error summary.
+2. Expand **Debug details** and copy it.
+3. Check `docker ps -a` for container state and `docker logs <container>`.
+4. Check `df -h` and `docker system df` for storage.
+5. Check Captain logs for `[patch]` lines and job output.
+6. If a second same-tag build exists, verify whether it was built from the current deploy tag or a backup tag.

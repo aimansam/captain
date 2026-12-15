@@ -23,11 +23,12 @@ export function judgeContainer({ ageDays = null, project = null, size = 0 }) {
  * separately and left out here. `local` marks images built on this host (no registry digest): those
  * can't be pulled again, only rebuilt from source. With the containerd image store every image has a
  * digest, local builds included, so there `local` is never set: it can miss, but it never mislabels.
+ * `protectedIds` are patch backups kept for Revert, so cleanup doesn't offer them.
  */
-export function unusedImages(images = [], containers = [], danglingIds = new Set()) {
+export function unusedImages(images = [], containers = [], danglingIds = new Set(), protectedIds = new Set()) {
   const used = new Set(containers.map((c) => c.ImageID));
   return images
-    .filter((im) => !used.has(im.Id) && !danglingIds.has(im.Id))
+    .filter((im) => !used.has(im.Id) && !danglingIds.has(im.Id) && !protectedIds.has(im.Id))
     .map((im) => ({
       id: im.Id,
       tags: (im.RepoTags || []).filter((t) => t !== '<none>:<none>'),

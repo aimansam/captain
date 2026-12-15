@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { useFocusTrap } from '../useFocusTrap.js';
 
 // With `existingJob`, shows the log of a rebuild that already started (e.g. from Update all).
 export default function RebuildModal({ project, onClose, initialPull = false, existingJob = null, title = null }) {
@@ -8,6 +9,8 @@ export default function RebuildModal({ project, onClose, initialPull = false, ex
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const term = useRef(null);
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef);
 
   const start = async () => {
     setError('');
@@ -49,14 +52,14 @@ export default function RebuildModal({ project, onClose, initialPull = false, ex
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title || 'Rebuild project'}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title || 'Rebuild project'} ref={dialogRef}>
         <div className="modal-head">
           <h2>{title || `Rebuild “${project}”`}</h2>
           <button className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <div className="modal-body">
-          {error && <p className="banner">{error}</p>}
+          {error && <p className="banner" role="alert">{error}</p>}
 
           {!jobId && (
             <>
@@ -83,6 +86,9 @@ export default function RebuildModal({ project, onClose, initialPull = false, ex
                 {job && job.steps > 1 && <span className="muted small">step {job.step} of {job.steps}</span>}
                 {running && <span className="muted small">You can close this; it keeps running.</span>}
               </div>
+              {job?.status === 'failed' && job.errorSummary && (
+                <p className="banner" role="alert">{job.errorSummary}</p>
+              )}
               <pre className="term" ref={term}>{job?.output || 'Starting…'}</pre>
             </>
           )}
@@ -91,7 +97,7 @@ export default function RebuildModal({ project, onClose, initialPull = false, ex
         <div className="modal-foot">
           <span className="muted small">
             {job?.status === 'done' && 'Containers are refreshed when you close this.'}
-            {job?.status === 'failed' && `Exit code ${job.exitCode}. See the output above.`}
+            {job?.status === 'failed' && (job.errorSummary || `Exit code ${job.exitCode}. See the output above.`)}
             {job?.status === 'interrupted' && 'Captain restarted during the rebuild. Check the project and run it again if needed.'}
           </span>
           {!jobId && <button onClick={start}>Start rebuild</button>}

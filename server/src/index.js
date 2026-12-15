@@ -9,17 +9,36 @@ import { parseTrustProxy } from './auth.js';
 // and a registry far away can take longer than that per connection, so every attempt gave up.
 net.setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
+const fail = (message) => { console.error(message); process.exit(1); };
+
 const demo = process.env.DEMO === 'true';
 const password = process.env.ADMIN_PASSWORD || (demo ? 'demo' : '');
 
 if (!demo && (password.length < 8 || password === 'change-me')) {
-  console.error('ADMIN_PASSWORD must be set to at least 8 characters (and not "change-me")');
-  process.exit(1);
+  fail('ADMIN_PASSWORD must be set to at least 8 characters (and not "change-me")');
+}
+
+const portRaw = process.env.PORT;
+const port = portRaw === undefined || portRaw === '' ? 8787 : Number(portRaw);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  fail('PORT must be an integer between 1 and 65535');
+}
+
+if (process.env.SCAN_INTERVAL_HOURS !== undefined && process.env.SCAN_INTERVAL_HOURS !== '') {
+  const hours = Number(process.env.SCAN_INTERVAL_HOURS);
+  if (!Number.isFinite(hours) || hours < 0) fail('SCAN_INTERVAL_HOURS must be a non-negative number');
+}
+
+const trustProxyRaw = String(process.env.TRUST_PROXY || '').trim();
+if (trustProxyRaw && trustProxyRaw !== 'true' && trustProxyRaw !== 'false' && !/^\d+$/.test(trustProxyRaw)) {
+  const parts = trustProxyRaw.split(',').map((s) => s.trim());
+  const ok = parts.every((p) =>
+    ['loopback', 'linklocal', 'uniquelocal'].includes(p) || /^[0-9a-fA-F:.]+(\/\d+)?$/.test(p));
+  if (!ok) fail('TRUST_PROXY must be true, false, a hop count, or a comma list of addresses, subnets or loopback');
 }
 
 const backend = demo ? await import('./demo.js') : await import('./docker.js');
 const here = path.dirname(fileURLToPath(import.meta.url));
-const port = Number(process.env.PORT) || 8787;
 
 const app = createApp({
   password,
@@ -29,6 +48,7 @@ const app = createApp({
   readOnly: process.env.READ_ONLY === 'true',
   secureCookie: process.env.SECURE_COOKIE === 'true',
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  dataDir: process.env.DATA_DIR || '/data',
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
 });
 

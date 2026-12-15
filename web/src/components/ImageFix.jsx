@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ago, api } from '../api.js';
-import { CopyButton } from './Remedy.jsx';
+import { CopyButton, Diff } from './Remedy.jsx';
 
 const SEV_SHORT = ['critical', 'high', 'medium', 'low'];
 const LEVEL = { patch: 'patch release', minor: 'minor version', major: 'major version' };
@@ -130,9 +130,21 @@ export function UpdateSection({ image, detail, available, readOnly, onCheck, onC
     );
   }
   const compares = u.compares || [];
+  const backups = detail.apply?.backups || [];
   const levelOf = (tag) => Object.entries(u.candidates || {}).find(([, t]) => t === tag)?.[0];
   return (
     <>
+      {backups.length > 0 && (compares.length > 0 || u.pulledNotRunning) && (
+        <p className="muted small">
+          Before updating, back up its data:{' '}
+          {backups.slice(0, 5).map((b, i) => (
+            <span key={`${b.type}:${b.label}`}>
+              {i > 0 && ', '}<code>{b.label}</code>{b.type === 'volume' ? ' (volume)' : ''}
+            </span>
+          ))}
+          {backups.length > 5 && ` +${backups.length - 5} more`}.
+        </p>
+      )}
       {u.pulledNotRunning && (
         <div className="upd-row">
           <div className="upd-what"><b>Newer build already pulled</b><span className="muted small">the containers still run this one</span></div>
@@ -167,6 +179,7 @@ export function UpdateSection({ image, detail, available, readOnly, onCheck, onC
                   <span className="muted small">
                     Change the image line in your compose file, then Rebuild.{level === 'major' && ' Major version: read its release notes first (databases usually need a data migration).'}
                   </span>
+                  {!readOnly && <ApplyBuild apply={detail.apply} refName={`${u.name}:${c.tag}`} onRebuild={onRebuild} />}
                 </>
               ) : (
                 <>
@@ -221,23 +234,121 @@ function PackageTable({ list }) {
 
 const count = (list) => list.reduce((n, p) => n + p.count, 0);
 
-// How to put a patched copy to use: the compose line, or recreating a plain container.
+// How to put a patched copy to use: a compose override, or recreating a plain container.
 function UsePatched({ output, apply }) {
-  const line = `image: ${output}`;
+  const override = (services) => [
+    'services:',
+    ...services.flatMap((s) => [`  ${s}:`, `    image: ${output}`, '    pull_policy: never']),
+  ].join('\n');
+  const isOverride = (f) => /override\.ya?ml$/i.test(f);
+  const isDefaultName = (f) => /^(docker-)?compose\.ya?ml$/i.test(f);
+  const overrideName = (base) => (base || 'docker-compose.yml').replace(/(\.ya?ml)$/i, '.override$1');
+  const projects = apply.projects.map((p) => {
+    const services = p.services?.length ? p.services : null;
+    if (!services || !p.dir) return { project: p.project, snippet: null };
+    const existing = p.files.find(isOverride);
+    const base = (p.files.find((f) => !isOverride(f)) || p.files[0] || 'docker-compose.yml').split('/').pop();
+    return {
+      project: p.project,
+      dir: p.dir,
+      base,
+      custom: !existing && !isDefaultName(base),
+      file: existing ? existing.split('/').pop() : overrideName(base),
+      existing: Boolean(existing),
+      snippet: override(services),
+    };
+  });
   return (
     <div className="small use-patched">
-      {apply.projects.length > 0 && (
-        <p>
-          <span className="muted">In {apply.projects.map((p) => p.project).join(', ')}: change the service's image line, then Rebuild: </span>
-          <code>{line}</code> <CopyButton text={line} />
+      {projects.map((p) => (p.snippet ? (
+        <div key={p.project}>
+          <p className="muted">
+            In {p.project}: add this to <code>{p.file}</code> in <code>{p.dir}</code>
+            {p.existing
+              ? ', then Rebuild.'
+              : p.custom
+                ? <>, then run <code>docker compose -f {p.base} -f {p.file} up -d</code> there.</>
+                : <>, then run <code>docker compose up -d</code> there.</>}
+          </p>
+          <Diff lines={p.snippet.split('\n').map((s) => ({ t: 'add', s }))} copy={p.snippet} />
+        </div>
+      ) : (
+        <p key={p.project}>
+          <span className="muted">In {p.project}: change the service's image line, then Rebuild: </span>
+          <code>image: {output}</code> <CopyButton text={`image: ${output}`} />
         </p>
-      )}
+      )))}
       {apply.standalone.length > 0 && (
         <p className="muted">Recreate {apply.standalone.join(', ')} from <code>{output}</code> with the same options.</p>
       )}
       <p className="muted">
-        The copy exists only on this host, so pulls skip it. When the original tag gets a newer build, update and patch again.
+        The copy exists only on this host, so <code>pull_policy: never</code> keeps compose from trying to pull it.
+        When the original tag gets a newer build, update, patch again, and remove the override to go back.
       </p>
+    </div>
+  );
+}
+
+// Point the tags the containers use at the patched copy, then recreate those compose services.
+function ApplyPatchedButton({ imageId, source, onLog, label }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    setMsg('');
+    try {
+      const r = await api.securityApply(imageId, source);
+      const extra = [...(r.manual || []), ...(r.standalone || [])];
+      if (r.jobId) {
+        setMsg(`Retagged ${r.tagged.join(', ')}; recreating ${r.projects.join(', ')}.`);
+        onLog?.(r.jobId, label);
+      } else {
+        setMsg(`Retagged ${r.tagged.join(', ')}.${extra.length ? ` Recreate ${extra.join(', ')} to use it.` : ''}`);
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="apply">
+      <button className="small-btn" disabled={busy} onClick={go}>{busy ? 'Switching…' : label}</button>
+      {msg && <span className="muted small"> {msg}</span>}
+      {error && <p className="banner">{error}</p>}
+    </div>
+  );
+}
+
+// Undo a patched-copy switch: put the original image back on the tags and recreate the services.
+export function RevertButton({ imageId, onLog }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    setMsg('');
+    try {
+      const r = await api.securityRevert(imageId);
+      const extra = [...(r.manual || []), ...(r.standalone || [])];
+      if (r.jobId) {
+        setMsg(`Restored ${r.reverted.join(', ')}; recreating ${r.projects.join(', ')}.`);
+        onLog?.(r.jobId, 'Revert to original image');
+      } else {
+        setMsg(`Restored ${r.reverted.join(', ')}.${extra.length ? ` Recreate ${extra.join(', ')} to use it.` : ''}`);
+      }
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="apply">
+      <button className="small-btn" disabled={busy} onClick={go}>{busy ? 'Reverting…' : 'Revert to original image'}</button>
+      {msg && <span className="muted small"> {msg}</span>}
+      {error && <p className="banner">{error}</p>}
     </div>
   );
 }
@@ -246,19 +357,24 @@ function UsePatched({ output, apply }) {
 function PatchBox({ detail, readOnly, onPatch, onLog }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [autoApply, setAutoApply] = useState(true);
   const p = detail.patch;
   if (!p) return null;
   const r = p.result;
   const start = async () => {
     setBusy(true);
-    try { await onPatch(); setError(''); } catch (e) { setError(e.message); }
+    try { await onPatch(autoApply); setError(''); } catch (e) { setError(e.message); }
     setBusy(false);
   };
-  const log = r?.jobId && <button className="link small" onClick={() => onLog(r.jobId, `Patch ${r.output}`)}>log</button>;
+  const log = r?.jobId && r.jobAvailable !== false && <button className="link small" onClick={() => onLog(r.jobId, `Patch ${r.output}`)}>log</button>;
+  const applyLog = r?.applyJobId && r.applyJobAvailable !== false && <button className="link small" onClick={() => onLog(r.applyJobId, `Switch to ${r.output}`)}>switch log</button>;
   const scanning = r?.status === 'done' && (!r.scan || r.scan.status === 'queued' || r.scan.status === 'scanning');
+  const applying = r?.status === 'done' && r.autoApply && !r.applyDone && !r.applyError;
 
   let body;
-  if (r?.status === 'running') {
+  if (r?.status === 'queued') {
+    body = <p className="status-line small"><span className="spinner" />Queued to patch into <code>{r.output}</code>…</p>;
+  } else if (r?.status === 'running') {
     body = <p className="status-line small"><span className="spinner" />Patching into <code>{r.output}</code>… {log}</p>;
   } else if (r?.status === 'failed') {
     body = <p className="small"><span className="err-text wrap">{r.error}</span> {log}</p>;
@@ -274,7 +390,27 @@ function PatchBox({ detail, readOnly, onPatch, onLog }) {
           <span className="muted"> · {r.remaining} remain</span>
           {r.added.total > 0 && <span className="bad-text"> · {r.added.total} new</span>} · {log}
         </p>
-        <UsePatched output={r.output} apply={detail.apply} />
+        {applying
+          ? <p className="status-line small"><span className="spinner" />Switching to <code>{r.output}</code>… {applyLog}</p>
+          : r.applyDone
+            ? (
+              <p className="small ok-text">
+                Switched to <code>{r.output}</code>
+                {(r.applyManual?.length || r.applyStandalone?.length)
+                  ? `, but recreate ${[
+                    ...(r.applyManual || []).map((p) => {
+                      const b = (r.applyBlocked || []).find((x) => x.project === p);
+                      return b ? `${p} (${b.reason})` : p;
+                    }),
+                    ...(r.applyStandalone || []).map((c) => `${c} (standalone container)`),
+                  ].join('; ')} manually to use it.`
+                  : '.'} {applyLog}
+              </p>
+            )
+            : <UsePatched output={r.output} apply={detail.apply} />}
+        {r.applyError && (
+          <p className="banner">Couldn't switch automatically: {r.applyError}. Use the button below to switch manually.</p>
+        )}
       </>
     );
   } else if (r?.status === 'done') {
@@ -295,11 +431,27 @@ function PatchBox({ detail, readOnly, onPatch, onLog }) {
                 </p>
                 {readOnly
                   ? <p className="muted small">Read-only mode: patching is off.</p>
-                  : <button className="small-btn" disabled={busy} onClick={start}>Patch {p.plan.fixable} fixable {p.plan.fixable === 1 ? 'finding' : 'findings'}</button>}
+                  : (
+                    <>
+                      <button className="small-btn" disabled={busy} onClick={start}>Patch {p.plan.fixable} fixable {p.plan.fixable === 1 ? 'finding' : 'findings'}</button>
+                      <label className="opt inline small patch-switch">
+                        <input type="checkbox" checked={autoApply} onChange={() => setAutoApply(!autoApply)} />
+                        Switch to the patched copy automatically
+                      </label>
+                    </>
+                  )}
               </>
             )
       )}
-      {r && r.status !== 'running' && !scanning && p.available && p.plan.ok && !readOnly && (
+      {r?.status === 'done' && !readOnly && detail.imageId && !r.applyDone && !applying && (
+        <ApplyPatchedButton
+          imageId={detail.imageId}
+          source="os"
+          onLog={onLog}
+          label="Switch to patched copy (retag + recreate)"
+        />
+      )}
+      {r && !['queued', 'running'].includes(r.status) && !scanning && p.available && p.plan.ok && !readOnly && (
         <button className="link small" disabled={busy} onClick={start}>Patch again</button>
       )}
       {error && <p className="banner">{error}</p>}
@@ -307,15 +459,77 @@ function PatchBox({ detail, readOnly, onPatch, onLog }) {
   );
 }
 
-export function Packages({ detail, readOnly, onPatch, onLog }) {
+import { appPatchedRef } from '../patchedRef.js';
+
+const majorOf = (v = '') => {
+  const m = String(v).replace(/^\d+:/, '').match(/^[^\d]*(\d+)/);
+  return m ? m[1] : '';
+};
+const isMajorBump = (p) => majorOf(p.installed) && majorOf(p.fixedIn) && majorOf(p.installed) !== majorOf(p.fixedIn);
+
+export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCheck, onView }) {
   const pk = detail.packages || [];
   const sys = pk.filter((p) => (p.kind || 'os') === 'os');
   const app = pk.filter((p) => p.kind === 'app');
   const os = detail.os;
+  const u = detail.update;
+  const newerTags = u?.candidates ? Object.values(u.candidates).filter(Boolean) : [];
+  const hasNewer = u?.status === 'done' && u.inRegistry !== false && (u.newerBuild || newerTags.length > 0);
+  const scanning = image && (image.status === 'scanning' || image.status === 'queued');
   const local = detail.update?.inRegistry === false;
   const cmd = os && UPGRADE_CMD[os.family];
+  const appCmds = app.map((p) => p.upgrade?.command).filter(Boolean);
+  const appNotes = [...new Set(app.map((p) => p.upgrade?.note).filter(Boolean))];
+  const appManagers = new Set(app.map((p) => p.upgrade?.manager).filter(Boolean));
+  const appMajor = app.filter((p) => p.upgrade?.command && isMajorBump(p)).map((p) => p.pkg);
+  const appNoCmd = app.filter((p) => p.upgrade?.note && !p.upgrade?.command).length;
+  const ref = detail.applied?.tags?.[0] || image?.ref || image?.tags?.[0] || null;
+  const digestRef = Boolean(ref?.includes('@'));
+  const canBuild = ref && !digestRef && appCmds.length > 0 && appCmds.every((c) => !c.includes("'"));
+  const appRef = canBuild ? appPatchedRef(ref) : null;
+  const appLabel = detail.imageId ? `--label captain.app-patch-base=${detail.imageId} ` : '';
+  const appBuild = appRef
+    ? `printf '%s\\n' 'FROM ${ref}' ${appCmds.map((c) => `'RUN ${c}'`).join(' ')} | docker build ${appLabel}-t ${appRef} -`
+    : null;
+  const appCi = appRef
+    ? [
+      '# Preferred: publish an immutable patched image from CI instead of a local tag.',
+      '# Dockerfile.patch:',
+      `FROM ${ref}`,
+      ...appCmds.map((c) => `RUN ${c}`),
+      '',
+      '# .github/workflows: copy docs/ci-template.yml from Captain, point build-push-action at',
+      '#   file: Dockerfile.patch, and publish an immutable tag/digest to your registry.',
+      `# Example output: ${appRef}`,
+      '# After CI publishes it, pin the compose image to the new tag/digest and recreate.',
+    ].join('\n') : null;
   return (
     <>
+      {scanning && (
+        <p className="banner">Scanning this image — the lists below are from the previous scan and will refresh when it finishes.</p>
+      )}
+      {detail.packagesStale && (
+        <p className="banner">
+          This scan was saved before full package lists;{' '}
+          {onScan ? <button className="link small" disabled={scanning} onClick={onScan}>rescan</button> : 'rescan'} to see every fixable package.
+        </p>
+      )}
+      {hasNewer && onView && (
+        <p className="banner">
+          {u.newerBuild ? `A newer build of ${u.tag} is available` : `Upstream has ${u.name}:${newerTags.join(', ')}`}
+          {' — updating usually fixes most of these findings. '}
+          <button className="link small" onClick={onView}>Go to Update</button>
+        </p>
+      )}
+      {u?.status === 'never' && (onCheck || onView) && (
+        <p className="banner">
+          A newer image may fix most of these findings.{' '}
+          <button className="link small" onClick={onCheck || onView}>Check for updates</button>
+        </p>
+      )}
+      {u?.status === 'checking' && (
+        <p className="muted small"><span className="spinner" /> Checking the registry for a newer image…</p>
+      )}
       <div className="fixp-sec">
         <h3>
           System packages
@@ -350,10 +564,64 @@ export function Packages({ detail, readOnly, onPatch, onLog }) {
             <span className="muted small"> {app.length} {app.length === 1 ? 'library fixes' : 'libraries fix'} {count(app)} {count(app) === 1 ? 'finding' : 'findings'}</span>
           </h3>
           <PackageTable list={app} />
+          {appCmds.length > 0 && (
+            <>
+              <p className="muted small">
+                {digestRef
+                  ? 'This image runs by digest, so a patched tag cannot be retagged onto it; switch compose to a tag first.'
+                  : local
+                    ? 'Upgrade them in your image build, or build a patched copy from any terminal with:'
+                    : "App libraries can't be patched in place. A newer image is the supported fix; or build a patched copy from any terminal with:"}
+              </p>
+              {appBuild ? (
+                <>
+                  <Diff wrap lines={[{ t: 'add', s: appBuild }]} copy={appBuild} />
+                  <p className="muted small">
+                    {appCmds.length} upgrade {appCmds.length === 1 ? 'command' : 'commands'} for {app.length}{' '}
+                    {app.length === 1 ? 'library' : 'libraries'}
+                    {appMajor.length > 0 && ` · major bump at minimum for ${appMajor.slice(0, 4).join(', ')}${appMajor.length > 4 ? ` +${appMajor.length - 4}` : ''}`}
+                    {appNoCmd > 0 && ` · ${appNoCmd} not patchable (rebuilt binaries)`}.
+                  </p>
+                  {appCi && (
+                    <details className="debug-box">
+                      <summary className="small">CI patch workflow (recommended)</summary>
+                      <pre className="small">{appCi}</pre>
+                      <CopyButton text={appCi} label="Copy CI patch files" />
+                    </details>
+                  )}
+                  {detail.apply && <UsePatched output={appRef} apply={detail.apply} />}
+                  {!readOnly && image?.imageId && (
+                    <ApplyPatchedButton
+                      imageId={image.imageId}
+                      source="app"
+                      onLog={onLog}
+                      label="Switch to patched copy (retag + recreate)"
+                    />
+                  )}
+                </>
+              ) : (
+                <Diff
+                  lines={appCmds.map((c) => ({ t: 'add', s: `RUN ${c}` }))}
+                  copy={appCmds.map((c) => `RUN ${c}`).join('\n')}
+                />
+              )}
+              <p className="muted small">
+                Each command upgrades the library to the latest version (the table shows the lowest version that fixes
+                the finding); a major-version bump can break the app, so test the rebuilt copy.
+              </p>
+              {appManagers.has('pip') && (
+                <p className="muted small">Use the image's <code>pip</code> or its virtualenv path (e.g. <code>/opt/venv/bin/pip</code>) if it isn't on <code>PATH</code>.</p>
+              )}
+              {appManagers.has('composer') && (
+                <p className="muted small"><code>composer</code> must be in the build stage; the update can conflict with the app's pinned versions, so test the rebuilt image.</p>
+              )}
+            </>
+          )}
+          {appNotes.map((n, i) => <p key={i} className="muted small">{n}</p>)}
           <p className="muted small">
             {local
-              ? 'These come with your app: update them in its dependency file (package.json, go.mod, requirements.txt) and rebuild.'
-              : "These are built into the app, so only the image's maintainers can update them: a newer version of the image is the way to get the fix. Patching can't change them."}
+              ? 'Also update its dependency file (package.json, composer.json, go.mod, requirements.txt) so future rebuilds stay fixed.'
+              : "These are built into the app, so only the image's maintainers can update them: patching can't change them."}
           </p>
         </div>
       )}
@@ -375,19 +643,33 @@ export function useImageDetail(imageId, refreshKey) {
     }
   }, [imageId]);
 
-  useEffect(() => { load(); }, [load, refreshKey]);
+  useEffect(() => {
+    load();
+    const refresh = () => { if (!document.hidden) load(); };
+    const t = setInterval(refresh, 5000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load, refreshKey]);
 
   const comparing = detail?.update?.compares?.some((c) => c.status === 'queued' || c.status === 'scanning');
   const pr = detail?.patch?.result;
-  const patching = pr && (pr.status === 'running' || (pr.status === 'done' && (!pr.scan || ['queued', 'scanning'].includes(pr.scan.status))));
+  const patching = pr && (['queued', 'running'].includes(pr.status)
+    || (pr.status === 'done' && (!pr.scan || ['queued', 'scanning'].includes(pr.scan.status)))
+    || (pr.status === 'done' && pr.autoApply && !pr.applyDone && !pr.applyError));
+  const backupScanning = ['queued', 'scanning'].includes(detail?.applied?.original?.status);
   useEffect(() => {
-    if (!comparing && !patching) return undefined;
+    if (!comparing && !patching && !backupScanning) return undefined;
     const t = setInterval(load, 1500);
     return () => clearInterval(t);
-  }, [comparing, patching, load]);
+  }, [comparing, patching, backupScanning, load]);
 
-  const patch = async () => {
-    await api.securityPatch(imageId);
+  const patch = async (apply = false) => {
+    await api.securityPatch(imageId, apply);
     await load();
   };
 
@@ -400,7 +682,7 @@ export function useImageDetail(imageId, refreshKey) {
     }
   };
 
-  return { detail, error, compare, patch };
+  return { detail, error, compare, patch, reload: load };
 }
 
 /** A short label for what the registry has: "newer build", "1.29-alpine available". */

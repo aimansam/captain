@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { diffScans, vulnKey } from './remedy.js';
+import { diffScans, packageFixes, vulnKey } from './remedy.js';
 
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 const SEVERITY_RANK = { CRITICAL: 5, HIGH: 4, MEDIUM: 3, LOW: 2, UNKNOWN: 1 };
@@ -67,6 +67,8 @@ export function parseTrivy(report) {
     keys: vulns.map(vulnKey),
     os: osInfo?.Family ? { family: osInfo.Family, name: osInfo.Name || '', eosl: Boolean(osInfo.EOSL) } : null,
     vulns: vulns.slice(0, MAX_VULNS),
+    // Package fixes come from all findings, not the capped list, so big images don't lose fixes.
+    packages: packageFixes(vulns),
   };
 }
 
@@ -106,7 +108,12 @@ export function createScanner({
   const results = new Map(); // imageId -> result of the image Docker has
   const refs = new Map(); // image reference -> result of a registry scan (update candidates)
   const queue = []; // { kind: 'image', id, lineage } | { kind: 'ref', ref }
-  let running = false;
+  const activeJobs = new Map(); // imageId -> the job currently scanning it
+  // Run a couple of scans at once, but only one until the vulnerability database is there (after
+  // the first scan), so parallel scans don't all try to download it together.
+  const CONCURRENCY = 2;
+  let active = 0;
+  let dbReady = false;
   let infoCache = null;
   // Which image each container ran at its last scan, and that scan's findings, so a later scan
   // (a rescan, or the new image after an update) can say what was fixed and what is new.
@@ -120,6 +127,7 @@ export function createScanner({
     const h = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
     if (h && typeof h.containers === 'object' && typeof h.snapshots === 'object') history = h;
   } catch { /* no history yet */ }
+  dbReady = [...results.values()].some((r) => r.status === 'done');
 
   const write = (file, data) => {
     try {
@@ -179,26 +187,37 @@ export function createScanner({
     });
   });
 
-  const pump = async () => {
-    if (running) return;
-    running = true;
-    while (queue.length) {
+  const finish = (job, entry, { report, error }) => {
+    entry.phase = null;
+    entry.scannedAt = Date.now();
+    if (error) {
+      Object.assign(entry, { status: 'error', error });
+    } else {
+      dbReady = true;
+      Object.assign(entry, report, { status: 'done', error: null });
+      if (job.kind === 'image') entry.changes = track(job.id, job.lineage, report.keys, entry.scannedAt);
+    }
+    if (job.kind === 'image') persist();
+  };
+
+  const pump = () => {
+    const limit = dbReady ? CONCURRENCY : 1;
+    while (active < limit && queue.length) {
       const job = queue.shift();
       const entry = job.kind === 'ref' ? refs.get(job.ref) : results.get(job.id);
       entry.status = 'scanning';
       entry.phase = 'scanning';
-      const { report, error } = await run(job, entry);
-      entry.phase = null;
-      entry.scannedAt = Date.now();
-      if (error) {
-        Object.assign(entry, { status: 'error', error });
-      } else {
-        Object.assign(entry, report, { status: 'done', error: null });
-        if (job.kind === 'image') entry.changes = track(job.id, job.lineage, report.keys, entry.scannedAt);
-      }
-      if (job.kind === 'image') persist();
+      if (job.kind === 'image') activeJobs.set(job.id, job);
+      active += 1;
+      run(job, entry)
+        .then((result) => finish(job, entry, result))
+        .catch(() => {})
+        .finally(() => {
+          if (job.kind === 'image') activeJobs.delete(job.id);
+          active -= 1;
+          pump();
+        });
     }
-    running = false;
   };
 
   const pending = (e) => e && (e.status === 'queued' || e.status === 'scanning');
@@ -211,7 +230,15 @@ export function createScanner({
     scan(imageId, { lineage = [] } = {}) {
       if (!validImageId(imageId)) throw Object.assign(new Error('bad image id'), { status: 400 });
       const current = results.get(imageId);
-      if (pending(current)) return false;
+      if (pending(current)) {
+        // An image scanned before it came into use (a patched copy) gets its containers' names
+        // when it is switched in, so Changes can compare it with what they ran before.
+        if (lineage?.length) {
+          const job = queue.find((j) => j.kind === 'image' && j.id === imageId) || activeJobs.get(imageId);
+          if (job) job.lineage = [...lineage].sort();
+        }
+        return false;
+      }
       results.set(imageId, {
         ...(current || {}), imageId, status: 'queued', phase: null, error: null,
       });
@@ -234,14 +261,23 @@ export function createScanner({
       const { vulns, keys, ...rest } = results.get(imageId) || { status: 'never' };
       return rest;
     },
+    /** Per-image scan state for polling progress without listing Docker again. */
+    progress() {
+      const out = {};
+      for (const [id, r] of results) {
+        const { vulns, keys, ...rest } = r;
+        out[id] = rest;
+      }
+      return out;
+    },
     detail: (imageId) => results.get(imageId) || null,
     refResult: (ref) => refs.get(ref) || null,
     forget(validIds) {
       const queued = new Set(queue.map((j) => j.id));
       for (const id of results.keys()) if (!validIds.has(id) && !queued.has(id)) results.delete(id);
     },
-    busy: () => ({ queued: queue.length, scanning: running }),
-    idle: async () => { while (running || queue.length) await new Promise((r) => setTimeout(r, 20)); },
+    busy: () => ({ queued: queue.length, scanning: active > 0 }),
+    idle: async () => { while (active > 0 || queue.length) await new Promise((r) => setTimeout(r, 20)); },
 
     /** Trivy version and vulnerability DB date, or { available: false }. */
     async info() {

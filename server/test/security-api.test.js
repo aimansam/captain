@@ -86,3 +86,48 @@ test('read-only mode allows viewing and scanning but still blocks actions', asyn
   assert.equal((await t.call('/api/cleanup', { method: 'POST', body: {} })).status, 403);
   await t.close();
 });
+
+test('apply retags the patched copy and is blocked in read-only mode', async () => {
+  const t = await start();
+  await t.login();
+  const images = (await t.call('/api/security/images')).json;
+  const img = images.find((i) => i.status === 'done') || images[0];
+  const before = await t.call(`/api/security/images/${encodeURIComponent(img.imageId)}`);
+  const r = await t.call('/api/security/apply', { method: 'POST', body: { imageId: img.imageId } });
+  assert.equal(r.status, 202);
+  assert.ok(r.json.tagged.includes(img.ref));
+  const after = await t.call(`/api/security/images/${encodeURIComponent(img.imageId)}`);
+  assert.deepEqual(after.json.applied.tags, [img.ref]);
+  assert.equal(after.json.applied.original.total, before.json.total, 'original backup count is kept for the revert note');
+  const ro = await start({ readOnly: true });
+  await ro.login();
+  assert.equal((await ro.call('/api/security/apply', { method: 'POST', body: { imageId: img.imageId } })).status, 403);
+  await ro.close();
+  await t.close();
+});
+
+test('revert is accepted and blocked in read-only mode', async () => {
+  const t = await start();
+  await t.login();
+  const img = (await t.call('/api/security/images')).json[0];
+  const r = await t.call('/api/security/revert', { method: 'POST', body: { imageId: img.imageId } });
+  assert.equal(r.status, 202);
+  assert.ok(r.json.reverted.includes(img.ref));
+  const ro = await start({ readOnly: true });
+  await ro.login();
+  assert.equal((await ro.call('/api/security/revert', { method: 'POST', body: { imageId: img.imageId } })).status, 403);
+  await ro.close();
+  await t.close();
+});
+
+test('progress reports per-image scan state without re-listing', async () => {
+  const t = await start();
+  await t.login();
+  const image = (await t.call('/api/security/images')).json[0];
+  await t.call('/api/security/scan', { method: 'POST', body: { imageId: image.imageId } });
+  const p = (await t.call('/api/security/progress')).json;
+  assert.ok(['queued', 'scanning'].includes(p.images[image.imageId].status));
+  const done = await until(async () => (await t.call('/api/security/progress')).json.images[image.imageId].status === 'done');
+  assert.ok(done);
+  await t.close();
+});

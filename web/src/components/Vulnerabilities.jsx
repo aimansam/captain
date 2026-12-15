@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
 import { Chevron } from './Icons.jsx';
-import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
+import { Packages, RevertButton, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
 import RebuildModal from './RebuildModal.jsx';
-import { ScanChangeChips } from './Remedy.jsx';
+import { CopyButton, ScanChangeChips } from './Remedy.jsx';
 
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 const SHORT = { critical: 'C', high: 'H', medium: 'M', low: 'L' };
 const busy = (i) => i.status === 'scanning' || i.status === 'queued';
+const patchBusy = (i) => {
+  const r = i.patch?.result;
+  return ['queued', 'running'].includes(r?.status)
+    || (r?.status === 'done' && r.autoApply && !r.applyDone && !r.applyError);
+};
 
 export function Counts({ counts }) {
   if (!counts) return <span className="muted">–</span>;
@@ -112,10 +117,63 @@ export const imageName = (i) => i.tags[0] || `${i.imageId.slice(7, 19)} (untagge
 // One image on its own page: findings, packages to upgrade and updates, one at a time.
 function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild, onLog }) {
   const [view, setView] = useState('findings');
-  const { detail, error, compare, patch } = useImageDetail(
+  const [switching, setSwitching] = useState(false);
+  const [switchMsg, setSwitchMsg] = useState('');
+  const { detail, error, compare, patch, reload } = useImageDetail(
     image.imageId, `${image.status}|${image.scannedAt}|${image.update?.status}|${image.update?.checkedAt}`,
   );
+  const autoApplied = useRef('');
+  const applyPatch = async (source, auto = false) => {
+    setSwitching(true);
+    setSwitchMsg(auto ? 'Patched copy detected — switching automatically…' : '');
+    try {
+      const r = await api.securityApply(image.imageId, source);
+      const reasons = new Map((r.blocked || []).map((b) => [b.project, b.reason]));
+      const manual = [
+        ...(r.manual || []).map((p) => (reasons.has(p) ? `${p}: ${reasons.get(p)}` : p)),
+        ...(r.standalone || []).map((c) => `${c} (standalone container)`),
+      ];
+      setSwitchMsg(manual.length ? `${auto ? 'Patched copy applied; ' : 'Retagged; '}recreate manually: ${manual.join('; ')}` : `${auto ? 'Patched copy applied; ' : 'Retagged; '}recreating containers…`);
+      await reload();
+      if (!auto && r.jobId) onLog(r.jobId, `Switch to ${imageName(image)}`);
+    } catch (e) {
+      setSwitchMsg(e.message);
+    }
+    setSwitching(false);
+  };
+  const retryRecreate = () => applyPatch(detail.applied?.source || 'os');
+  useEffect(() => {
+    const a = detail?.applied;
+    const ready = detail?.patchedReady;
+    if (readOnly || !ready || ready.kind !== 'app' || a?.isBackup) return;
+    if (a && ready.imageId === a.patchedId) return;
+    const key = `${image.imageId}|${ready.imageId}`;
+    if (autoApplied.current === key) return;
+    autoApplied.current = key;
+    applyPatch('app', true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail, image.imageId, readOnly]);
   const scanned = image.status === 'done';
+  const debugIssues = detail && (detail.applied || detail.patch?.result?.applyError) && (
+    detail.applied?.unrecreated?.length
+    || detail.patch?.result?.applyError
+    || detail.apply?.standalone?.length
+    || detail.apply?.projects?.some((p) => p.self || !p.rebuildable)
+  );
+  const debugText = debugIssues ? [
+    `image: ${image.imageId} (${imageName(image)})`,
+    `tags: ${(image.tags || []).join(', ') || '(none)'}`,
+    ...(detail.applied ? [
+      `applied: source=${detail.applied.source} patched=${detail.applied.patchedId} tags=${detail.applied.tags.join(', ')}`,
+      `unrecreated: ${(detail.applied.unrecreated || []).join(', ') || 'none'}`,
+    ] : []),
+    ...(detail.patch?.result ? [
+      `patch: status=${detail.patch.result.status} output=${detail.patch.result.output} applyError=${detail.patch.result.applyError || 'none'}`,
+    ] : []),
+    ...(detail.apply?.projects || []).map((p) => `project ${p.project}: rebuildable=${p.rebuildable} containers=${(p.containers || []).join(', ')} dir=${p.dir || '-'} reason=${p.reason || '-'}`),
+    ...(detail.apply?.standalone || []).map((c) => `standalone: ${c}`),
+    'fix: mount missing compose directories read-only at the same path inside Captain, then Retry recreate; recreate standalone containers with the same options.',
+  ].join('\n') : '';
   const pk = detail?.packages?.length || 0;
   const views = [
     ['findings', 'Findings', scanned ? image.total : null],
@@ -140,6 +198,48 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
           {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
           {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
         </p>
+        {detail?.applied && (() => {
+          const a = detail.applied;
+          const orig = a.original;
+          const still = a.unrecreated || [];
+          const n = orig?.total != null ? `${orig.total} ${orig.total === 1 ? 'finding' : 'findings'}` : null;
+          let note;
+          if (a.isBackup) {
+            note = `this is the original image kept for revert${still.length ? `; it is still used by ${still.join(', ')} (recreate to use the patched copy).` : '.'}`;
+          } else if (still.length) {
+            note = `the original backup${n ? ` has ${n}` : ''} (not counted); the old layers are still running in ${still.join(', ')} — recreate them to finish switching.`;
+          } else if (n) {
+            note = `the original backup has ${n} (not counted) and is kept so it can be reverted.`;
+          } else if (['queued', 'scanning'].includes(orig?.status)) {
+            note = 'counting findings on the original backup (not counted) for the revert note.';
+          } else {
+            note = 'the original backup is kept for revert and not counted.';
+          }
+          const policyNote = !a.isBackup && a.upstreamNewer
+            ? ' A newer upstream image is available: update/re-patch or revert.'
+            : !a.isBackup && a.expired
+              ? ` This patch is older than ${a.maxAgeDays} days: re-patch or revert.`
+              : '';
+          return (
+            <div className="muted small">
+              {a.isBackup ? '' : `This image is a patched copy applied to ${a.tags.join(', ')}; `}{note}{policyNote}
+              {!readOnly && !a.isBackup && still.length > 0 && (
+                <button className="link small" disabled={switching} onClick={retryRecreate}>
+                  {switching ? 'Recreating…' : 'Retry recreate'}
+                </button>
+              )}
+              {switchMsg && <span className="banner inline-banner" role="status">{switchMsg}</span>}
+              {!readOnly && !a.isBackup && <RevertButton imageId={image.imageId} onLog={onLog} />}
+            </div>
+          );
+        })()}
+        {debugText && (
+          <details className="debug-box">
+            <summary className="small">Debug details</summary>
+            <pre className="small">{debugText}</pre>
+            <CopyButton text={debugText} label="Copy debug info" />
+          </details>
+        )}
         {scanned && (
           <div className="img-result">
             <Counts counts={image.counts} />
@@ -169,7 +269,18 @@ function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebu
             <CveTable detail={detail} />
           </>
         )}
-        {detail && scanned && view === 'packages' && <Packages detail={detail} readOnly={readOnly} onPatch={patch} onLog={onLog} />}
+        {detail && scanned && view === 'packages' && (
+          <Packages
+            image={image}
+            detail={detail}
+            readOnly={readOnly}
+            onPatch={patch}
+            onLog={onLog}
+            onScan={onScan}
+            onCheck={onCheck}
+            onView={() => setView('update')}
+          />
+        )}
         {detail && view === 'update' && (
           <UpdateSection image={image} detail={detail} available={available} readOnly={readOnly}
             onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
@@ -183,8 +294,10 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const [images, setImages] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [rebuild, setRebuild] = useState(null); // { project, pull }
   const [sort, setSort] = useState('priority');
+  const [autoSwitch, setAutoSwitch] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -197,26 +310,62 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const refresh = () => { if (!document.hidden) load(); };
+    const t = setInterval(refresh, 5000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load]);
+
+  // While scanning or checking updates, merge the light progress poll instead of re-listing Docker.
+  const mergeProgress = useCallback(async () => {
+    try {
+      const p = await api.securityProgress();
+      setImages((prev) => prev && prev.map((i) => {
+        const x = p.images[i.imageId];
+        if (!x) return i;
+        const merged = { ...i, ...x, update: x.update ?? i.update };
+        if (x.patch) merged.patch = { ...(i.patch || {}), result: { ...(i.patch?.result || {}), ...x.patch } };
+        return merged;
+      }));
+    } catch { /* keep the last view */ }
+  }, []);
 
   const scanning = images?.some(busy);
   const checking = images?.some((i) => i.update?.status === 'checking');
+  const patching = images?.some(patchBusy);
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (!scanning && !checking) return undefined;
-    const t = setInterval(load, 1500);
+    if (!scanning && !checking && !patching) {
+      // Load the full data once a scan, update check or patch finishes (priority, counts, sort).
+      if (wasBusy.current) { wasBusy.current = false; setNotice(''); load(); }
+      return undefined;
+    }
+    wasBusy.current = true;
+    const t = setInterval(mergeProgress, 1500);
     return () => clearInterval(t);
-  }, [scanning, checking, load]);
+  }, [scanning, checking, patching, mergeProgress, load]);
 
   const act = (call) => async (body) => {
+    setNotice('');
     try {
-      await call(body);
+      const r = await call(body);
       await load();
+      return r;
     } catch (e) {
       setError(e.message);
+      return null;
     }
   };
   const scan = act(api.securityScan);
   const checkUpdates = act(api.securityUpdates);
+  const patchAll = act(api.securityPatchAll);
 
   if (!images && !error) return <p className="muted">Loading…</p>;
 
@@ -251,6 +400,9 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
     return t;
   }, { critical: 0, high: 0, medium: 0, low: 0 });
   const scanned = (images || []).filter((i) => i.status === 'done').length;
+  const canPatch = images?.some((i) => i.patch?.available && i.patch?.plan?.ok
+    && !['queued', 'running', 'done'].includes(i.patch?.result?.status));
+  const patchReason = images?.find((i) => i.patch && !i.patch.available)?.patch.reason || '';
 
   return (
     <>
@@ -283,13 +435,34 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
               {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
-          <button disabled={!available || scanning} onClick={() => scan({ all: true })}>
+          <label className="opt inline small" title="Retag each patched copy onto the image's tag and recreate its containers">
+            <input type="checkbox" checked={autoSwitch} disabled={readOnly} onChange={() => setAutoSwitch(!autoSwitch)} />
+            Switch automatically
+          </label>
+          <button disabled={readOnly || patching || !canPatch} title={
+            readOnly ? 'Read-only mode'
+              : !canPatch && patchReason ? patchReason
+                : !canPatch && !patching ? 'No scanned image has unpatched system packages with fixes.' : undefined
+          } onClick={async () => {
+            const r = await patchAll(autoSwitch);
+            if (r) {
+              const what = `${r.queued} ${r.queued === 1 ? 'image' : 'images'}`;
+              setNotice(r.queued ? `Queued ${what} to patch${autoSwitch ? ' and switch' : ''}.` : 'Every patchable image is already patched or being patched.');
+            }
+          }}>
+            {patching ? 'Patching…' : 'Patch all'}
+          </button>
+          <button disabled={!available || scanning} onClick={async () => {
+            const r = await scan({ all: true });
+            if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use is already scanned.');
+          }}>
             {scanning ? 'Scanning…' : 'Scan all'}
           </button>
         </div>
         {sort === 'priority' && (
           <p className="muted small sort-note">Fixable critical and high findings first, weighted by how reachable each image's containers are.</p>
         )}
+        {notice && <p className="muted small" role="status">{notice}</p>}
 
         {[...(images || [])].sort(SORTS[sort][1]).map((i) => (
           <div key={i.imageId} className="img">
@@ -300,6 +473,21 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
               <div className="img-name">
                 <button className="link img-link" title={i.imageId} onClick={() => onOpen(i.imageId)}>{imageName(i)}</button>
                 {i.tags.length > 1 && <span className="tag">+{i.tags.length - 1}</span>}
+                {i.backup && (
+                  <span className="tag" title="Original image kept for Revert; these running containers still use it until recreated">
+                    original backup · still running
+                  </span>
+                )}
+                {i.pendingRecreate?.length > 0 && (
+                  <span className="tag" title={`Old image layers still running in: ${i.pendingRecreate.join(', ')}`}>
+                    recreate pending
+                  </span>
+                )}
+                {i.patchState && (i.patchState.upstreamNewer || i.patchState.expired) && (
+                  <span className="tag" title="Applied patch is stale; update/re-patch or revert">
+                    {i.patchState.expired ? `patch older than ${i.patchState.maxAgeDays}d` : 'patch stale'}
+                  </span>
+                )}
                 <div className="sub">
                   used by {i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`} · {fmtBytes(i.size)}
                 </div>
@@ -320,6 +508,25 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
                   </span>
                 )}
                 {i.status === 'error' && <span className="err-text" title={i.error}>Scan failed: {i.error}</span>}
+                {i.patch?.result?.status === 'queued' && <span className="muted small">patch queued</span>}
+                {i.patch?.result?.status === 'running' && (
+                  <span className="status-line small"><span className="spinner" />Patching…</span>
+                )}
+                {i.patch?.result?.status === 'done' && patchBusy(i) && (
+                  <span className="status-line small"><span className="spinner" />Switching…</span>
+                )}
+                {i.patch?.result?.status === 'done' && !patchBusy(i) && i.patch.result.applyError && (
+                  <span className="err-text small" title={i.patch.result.applyError}>Switch failed</span>
+                )}
+                {i.patch?.result?.status === 'done' && !patchBusy(i) && !i.patch.result.applyError && (
+                  <span className="muted small" title={i.patch.result.output}>
+                    {i.patch.result.applyDone
+                      ? ((i.patch.result.applyManual?.length || i.patch.result.applyStandalone?.length)
+                        ? 'patched · recreate manually'
+                        : 'patched and switched')
+                      : 'patched'}
+                  </span>
+                )}
               </div>
               <button className="ghost" disabled={!available || busy(i)} onClick={() => scan({ imageId: i.imageId })}>
                 {i.status === 'done' ? 'Rescan' : 'Scan'}

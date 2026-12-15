@@ -170,6 +170,12 @@ export function createUpdateChecker({ remoteDigest, tagLister = listTags, ttlMs 
       return true;
     },
     get: (imageId) => results.get(imageId) || null,
+    /** Per-image update-check state for polling progress without listing Docker again. */
+    progress() {
+      const out = {};
+      for (const [id, u] of results) out[id] = u;
+      return out;
+    },
     busy: () => active > 0 || queue.length > 0,
     idle: async () => { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
     forget(validIds) {

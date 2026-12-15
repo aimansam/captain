@@ -76,10 +76,10 @@ function Dashboard({ onLogout, readOnly, demo }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [c, s, sys] = await Promise.all([api.containers(), api.stats(), api.system()]);
-      setContainers(c);
-      setStats(s);
-      setSystem(sys);
+      const o = await api.overview();
+      setContainers(o.containers);
+      setStats(o.stats);
+      setSystem(o.system);
       setError('');
     } catch (e) {
       if (e instanceof UnauthorizedError) onLogout();
@@ -144,9 +144,10 @@ function Dashboard({ onLogout, readOnly, demo }) {
 
   return (
     <div className={`shell ${navOpen ? 'nav-open' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <Sidebar page={page} system={system} readOnly={readOnly} demo={demo} onLogout={logout} />
       {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
       <header className="mobile-bar">
         <button className="ghost icon" aria-label="Menu" onClick={() => setNavOpen(true)}><Menu /></button>
         <span className="brand"><Anchor /><b>Captain</b></span>
@@ -156,7 +157,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
         {TITLES[page.page || view]}
       </h1>
 
-      {error && <p className="banner">{error}</p>}
+      {error && <p className="banner" role="alert">{error}</p>}
 
       {view === 'security' && (
         <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId} initialFilter={focus} />

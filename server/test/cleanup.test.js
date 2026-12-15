@@ -35,6 +35,8 @@ test('unused images skip used and dangling ones and sort biggest first', () => {
   assert.equal(out[0].local, true, 'no registry digest means it was built here');
   assert.equal(out[1].local, false);
   assert.equal(out[1].created, 100_000);
+  const withBackup = unusedImages(images, [{ ImageID: 'sha256:c' }], new Set(['sha256:d']), new Set(['sha256:b']));
+  assert.deepEqual(withBackup.map((i) => i.id), ['sha256:a'], 'patch backups kept for revert are not offered');
 });
 
 test('volumes are grouped by compose label, then by name prefix; anonymous ones stand alone', () => {

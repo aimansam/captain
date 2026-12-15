@@ -308,16 +308,80 @@ export function compareVersions(a = '', b = '') {
   return 0;
 }
 
+const appManager = (type = '') => {
+  const t = String(type).toLowerCase();
+  if (t.includes('composer')) return 'composer';
+  if (t.includes('python') || t === 'pip' || t === 'pipenv' || t === 'poetry') return 'pip';
+  if (t.includes('yarn')) return 'yarn';
+  if (t.includes('pnpm')) return 'pnpm';
+  if (t.includes('npm') || t.includes('node')) return 'npm';
+  if (t.includes('bundler') || t.includes('gem') || t.includes('ruby')) return 'gem';
+  if (t === 'go' || t === 'golang' || t === 'gobinary' || t === 'gomod') return 'go';
+  return null;
+};
+
+// The directory holding the dependency manifest, from a Trivy target path.
+const appDir = (target, fileRe) => {
+  if (!target) return null;
+  const m = String(target).match(fileRe);
+  if (!m) return null;
+  const dir = String(target).slice(0, m.index).replace(/\/+$/, '');
+  if (!dir) return '/';
+  return dir.startsWith('/') ? dir : `/${dir}`;
+};
+
 /**
- * Packages to upgrade, from the stored findings: for each package with fixes, the lowest version
- * that fixes all of them, how many it fixes and the worst severity among them. Most important first.
+ * The command that upgrades one app library to its latest version (the minimum that fixes the
+ * finding is shown in the package table), for the package manager the finding came from.
+ * `command` is null when it can't be done in place (compiled binaries), with `note` saying what
+ * to do instead.
+ */
+export function appUpgrade({ pkg, type = '', target = null } = {}) {
+  if (!pkg) return null;
+  const manager = appManager(type);
+  if (manager === 'composer') {
+    const dir = appDir(target, /\/?vendor\/composer\/installed\.json$/i);
+    return { manager, command: `composer update ${pkg} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
+  }
+  if (manager === 'pip') return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
+  if (manager === 'npm') {
+    const t = String(target || '');
+    const dir = /\/?node_modules\//i.test(t)
+      ? appDir(t, /\/?node_modules\//i)
+      : appDir(t, /\/?(package-lock\.json|package\.json)$/i);
+    return { manager, command: `npm install ${pkg}@latest${dir ? ` --prefix ${dir}` : ''}` };
+  }
+  if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@latest` };
+  if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@latest` };
+  if (manager === 'gem') return { manager, command: `gem update ${pkg}` };
+  if (manager === 'go') {
+    return { manager, command: null, note: `Go libraries are compiled into the binary: rebuild the app with go get ${pkg}@latest.` };
+  }
+  return { manager: null, command: null, note: `Update ${pkg} to the latest version with the app's package manager and rebuild.` };
+}
+
+// Leading version series (major), ignoring an epoch like `1:1.37.0`.
+const series = (v = '') => (String(v).replace(/^\d+:/, '').match(/^[^\d]*(\d+)/) || [])[1] || '';
+
+// FixedVersion can list one fixed version per branch ("1.1.1w, 3.0.12"). Prefer a fix in the
+// installed series; otherwise take the smallest step above the installed version.
+const fixedFor = (fixed, installed) => {
+  const branches = String(fixed).split(/,\s*/).filter(Boolean).sort(compareVersions);
+  const newer = branches.filter((b) => compareVersions(b, installed) > 0);
+  if (!newer.length) return branches[branches.length - 1] || '';
+  return newer.find((b) => series(b) === series(installed)) || newer[0];
+};
+
+/**
+ * Packages to upgrade, from the findings: for each package with fixes, the fixed version it needs
+ * (highest across its findings), how many it fixes and the worst severity. Most important first.
  */
 export function packageFixes(vulns = []) {
   const byPkg = new Map();
   for (const v of vulns) {
     if (!v.fixed) continue;
-    // FixedVersion can list several branches ("1.1.1w, 3.0.12"); the newest covers this finding.
-    const fixed = v.fixed.split(/,\s*/).sort(compareVersions).pop();
+    const fixed = fixedFor(v.fixed, v.installed);
+    if (!fixed) continue;
     const kind = v.kind || 'os';
     const key = `${kind}|${v.pkg}|${v.target || ''}`;
     const p = byPkg.get(key) || {
@@ -330,7 +394,9 @@ export function packageFixes(vulns = []) {
     if (p.ids.length < 5) p.ids.push(v.id);
     byPkg.set(key, p);
   }
-  return [...byPkg.values()].sort((a, b) => SEV_RANK[b.worst] - SEV_RANK[a.worst] || b.count - a.count);
+  const list = [...byPkg.values()];
+  for (const p of list) if (p.kind === 'app') p.upgrade = appUpgrade(p);
+  return list.sort((a, b) => SEV_RANK[b.worst] - SEV_RANK[a.worst] || b.count - a.count);
 }
 
 const tally = (keys) => {
