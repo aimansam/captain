@@ -632,8 +632,10 @@ export async function securityImage(id) {
 
 export async function securityScan({ imageId: id, all = false } = {}) {
   const targets = demoTargets();
-  const chosen = all ? targets : targets.filter((t) => t.imageId === id);
-  if (!chosen.length) throw err(404, 'image is not used by any container');
+  const chosen = all
+    ? targets.filter((t) => scanState(t.image).status !== 'done')
+    : targets.filter((t) => t.imageId === id);
+  if (!all && !chosen.length) throw err(404, 'image is not used by any container');
   for (const t of chosen) {
     FAKE_COUNTS[t.image] ||= [0, 1, 3, 5];
     scans.set(t.imageId, { startedAt: Date.now() });

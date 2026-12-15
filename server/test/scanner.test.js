@@ -80,7 +80,7 @@ test('the same image is not queued twice while pending', async () => {
   await s.idle();
 });
 
-test('scans run one at a time, in order', async () => {
+test('the first scan runs alone until the database is ready', async () => {
   const dir = tmp();
   const log = path.join(dir, 'order.log');
   const s = createScanner({
@@ -89,10 +89,30 @@ test('scans run one at a time, in order', async () => {
   });
   s.scan(ID);
   s.scan(ID2);
-  assert.equal(s.summary(ID2).status, 'queued', 'the second waits its turn');
+  assert.equal(s.summary(ID2).status, 'queued', 'the second waits until the first scan has downloaded the database');
   assert.deepEqual(s.busy(), { queued: 1, scanning: true });
   await s.idle();
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['start a', 'end a', 'start b', 'end b']);
+});
+
+test('after the first scan, scans run two at a time', async () => {
+  const dir = tmp();
+  const log = path.join(dir, 'order.log');
+  const script = (id) => `const f=require('fs');f.appendFileSync(${JSON.stringify(log)},'start ${id.slice(7, 8)}\\n');setTimeout(()=>{f.appendFileSync(${JSON.stringify(log)},'end ${id.slice(7, 8)}\\n');console.log('{}')},120)`;
+  const s = createScanner({
+    bin: process.execPath, dataDir: dir, timeoutMs: 5000,
+    buildArgs: (id) => ['-e', script(id)],
+  });
+  s.scan(ID); // first scan runs alone (downloads the database)
+  await s.idle();
+  fs.writeFileSync(log, '');
+  s.scan(ID);
+  s.scan(ID2);
+  assert.equal(s.summary(ID).status, 'scanning');
+  assert.equal(s.summary(ID2).status, 'scanning', 'both run at once once the database is ready');
+  await s.idle();
+  const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
+  assert.ok(lines.findLastIndex((l) => l.startsWith('start')) < lines.findIndex((l) => l.startsWith('end')), `scans overlapped: ${lines.join(', ')}`);
 });
 
 test('failures become an error with the scanner message', async () => {

@@ -11,6 +11,7 @@
 - Login attempts are kept in `/data`, so restarting Captain no longer clears the failed-login lockout
 - The security score is recorded in the background every few hours, so the trend line has no gaps even when the Overview page isn't opened
 - Modals and the log drawer trap keyboard focus and restore it on close; error banners are announced to screen readers
+- **Scan all** now skips images that are already scanned (use **Rescan** on one image to force it), and scans run two at a time once the vulnerability database is ready
 
 ## 0.4.0
 

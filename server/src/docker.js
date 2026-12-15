@@ -642,7 +642,8 @@ export async function securityScan({ imageId, all = false } = {}) {
   const targets = await imageTargets();
   let chosen;
   if (all) {
-    chosen = targets;
+    // Skip images already scanned; Rescan on one image forces a fresh scan.
+    chosen = targets.filter((t) => scanner.summary(t.imageId).status !== 'done');
   } else {
     if (!validImageId(imageId)) throw httpError(400, 'bad image id');
     chosen = targets.filter((t) => t.imageId === imageId);
