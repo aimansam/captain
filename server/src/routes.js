@@ -33,6 +33,19 @@ export function createRoutes(d) {
   r.post('/security/scan', wrap(async (req, res) => {
     res.status(202).json(await d.securityScan({ imageId: req.body?.imageId, all: req.body?.all === true }));
   }));
+  r.get('/security/fix/:id/:check', wrap(async (req, res) => {
+    if (!/^[a-z-]{1,40}$/.test(req.params.check)) throw badRequest('unknown check');
+    res.json(await d.securityFix(containerId(req), req.params.check));
+  }));
+  r.post('/security/review', wrap(async (_q, res) => res.json(await d.securityReview())));
+  r.post('/security/updates', wrap(async (req, res) => {
+    res.status(202).json(await d.securityUpdates({ imageId: req.body?.imageId, all: req.body?.all === true }));
+  }));
+  r.post('/security/compare', wrap(async (req, res) => {
+    const tag = req.body?.tag;
+    if (typeof tag !== 'string' || !/^[\w][\w.-]{0,127}$/.test(tag)) throw badRequest('bad tag');
+    res.status(202).json(await d.securityCompare({ imageId: req.body?.imageId, tag }));
+  }));
 
   r.post('/containers/:id/autostart', wrap(async (req, res) => {
     await d.setAutoStart(containerId(req), req.body?.enabled === true);

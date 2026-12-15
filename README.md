@@ -92,6 +92,7 @@ volumes:
 
 - **Security checks**: reviews every container's configuration (privileged, Docker socket mounted, host network, database ports open to the network, root user, no limits...) and the Docker daemon, with a fix hint for each finding. Containers with a high or medium finding get a badge right on the dashboard. See [Security checks](#security-checks).
 - **Vulnerability scan**: scans the images your containers actually use for known CVEs with [Trivy](https://github.com/aquasecurity/trivy), filter by severity or "fixable only", and link out to each CVE.
+- **Fix guidance**: each config finding comes with the exact compose change for that service (or the `docker run` flags), ready to copy. Each image shows whether a newer build or version exists, what it would fix before you pull it, a one-click update for compose projects, and which packages to upgrade. Captain also tracks what was fixed and what is new since your last review or scan.
 - **Live overview**: running count, CPU, memory and disk usage, plus per-container CPU, RAM and network, refreshed every 3 seconds.
 - **One-click control**: start, stop and restart any container. Stopping Captain itself is blocked.
 - **Compose projects**: containers are grouped by project, with a single **Up** and **Down** button per project. Down only stops containers; nothing is removed.
@@ -150,6 +151,8 @@ services:
 
 Captain's own Docker socket mount is accepted automatically. Containers with a high or medium finding get a small badge on the main dashboard.
 
+Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Captain doesn't edit your files: copy the change, then apply it with `docker compose up -d` or **Rebuild**. **Since your last review** lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
+
 **Vulnerabilities** scans the images in use with Trivy. Press **Scan all** or scan one image, then expand it to see each CVE, its package, the fixed version and a link to details. Things to know:
 
 - Mount a volume at `/data` (as in the examples above) so the vulnerability database and results survive restarts. Without it everything still works, but the database is downloaded again after each restart.
@@ -157,6 +160,14 @@ Captain's own Docker socket mount is accepted automatically. Containers with a h
 - Trivy adds about 50 MB to the image download (about 170 MB on disk).
 - Scans only read your images; they never change anything, so they still work in `READ_ONLY` mode.
 - Behind a firewall or offline, point `TRIVY_DB_REPOSITORY` at a mirror. Set `SCAN_INTERVAL_HOURS` to rescan automatically.
+
+Expanding a scanned image shows how to fix it:
+
+- **Check for updates** asks each image's registry whether its tag has a newer build, and lists newer patch, minor and major versions of the same tag line (`1.27-alpine` → `1.29-alpine`). Only public registry metadata is read, anonymously; nothing is pulled. Images that aren't in a public registry are marked *built here*.
+- **Scan to compare** scans a newer build or version straight from its registry and says how many findings it fixes, how many remain and how many it brings. Newer software sometimes has new findings of its own, so compare before you switch.
+- **Update** pulls the newer build and recreates the compose project through Rebuild. A new version is a one-line change to the `image:` line, which Captain shows for you to copy.
+- **Packages to upgrade** lists each package with fixes, the version that fixes it, and the base system (flagged when it's end of life). For images you build, it gives the upgrade line for your Dockerfile.
+- After an update, the new image is scanned automatically if the old one had been, and the list shows what was fixed and what is new since the previous scan.
 
 ## Enabling Rebuild
 
@@ -200,7 +211,7 @@ Captain mounts the Docker socket. **Anyone who can sign in can control every con
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 
-Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, and Trivy to read your images when you press Scan. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, and Trivy to read your images when you press Scan. It contacts image registries only when you press **Check for updates** or **Scan to compare**. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Development
 

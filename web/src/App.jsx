@@ -143,7 +143,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
 
       {error && <p className="banner">{error}</p>}
 
-      {view === 'security' && <SecurityView key={focus} demo={demo} initialFilter={focus} />}
+      {view === 'security' && <SecurityView key={focus} demo={demo} readOnly={readOnly} initialFilter={focus} />}
 
       {view === 'ports' && (
         <PortsView

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Security fixes for config findings: **Show fix** gives the exact compose change for that service (lines to remove and add, ready to copy) or the `docker run` flags, with notes on when the setting is really needed. Port ranges stay one line, memory limits are sized from current use, healthchecks fit well-known images, and the Docker socket gets a read-only proxy instead
+- **Since your last review**: config findings that appeared or were fixed since you last pressed **Mark as reviewed**
+- **Check for updates**: for each image in use, whether its tag has a newer build and which newer patch, minor and major versions exist, read anonymously from Docker Hub, GHCR, lscr.io, Quay and other public registries; local builds are marked *built here*
+- **Scan to compare**: scans a newer build or version from its registry, without pulling it, and shows what it fixes, what remains and what it brings
+- **Update** a compose project to the newer build through Rebuild; afterwards its new images are scanned (if the old ones were) and the list shows what was fixed and what is new since the previous scan
+- **Packages to upgrade** per image, with the version that fixes each package, the base system and an end-of-life warning, plus the Dockerfile upgrade line for images you build
+- Fix: outgoing connections to far-away registries no longer time out where the container has no IPv6 route
+
 ## 0.3.0
 
 - One-line install: `curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh` checks Docker and Compose, writes a compose file and `.env` with a generated password, starts Captain, waits until it answers and prints the address and password. Run it again to upgrade or to change `--port`, `--bind`, `--version`, `--read-only` or `--stacks`; the password and other settings are kept

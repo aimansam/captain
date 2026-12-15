@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanError, createScanner, parseTrivy, validImageId } from '../src/scanner.js';
+import { cleanError, createScanner, parseTrivy, validImageId, validRef } from '../src/scanner.js';
 
 const ID = `sha256:${'a'.repeat(64)}`;
 const ID2 = `sha256:${'b'.repeat(64)}`;
@@ -161,4 +161,78 @@ test('cleanError keeps the fatal message and drops log noise', () => {
   assert.equal(cleanError(stderr), 'init error: failed to download vulnerability DB');
   assert.equal(cleanError('plain failure'), 'plain failure');
   assert.equal(cleanError(''), '');
+});
+
+// A fake scanner whose report is read from a file at each run, so a test can change it between scans.
+const fromFile = (file, dataDir = tmp(), calls = []) => createScanner({
+  bin: process.execPath,
+  buildArgs: (target, opts = {}) => {
+    calls.push([target, opts]);
+    return ['-e', `process.stdout.write(require('fs').readFileSync(${JSON.stringify(file)}))`];
+  },
+  dataDir, timeoutMs: 5000,
+});
+const report = (ids, extra = {}) => ({
+  ...extra,
+  Results: [{ Vulnerabilities: ids.map(([id, sev]) => ({ VulnerabilityID: id, PkgName: 'openssl', InstalledVersion: '1', FixedVersion: '2', Severity: sev })) }],
+});
+
+test('results keep every finding as a key and the base OS', () => {
+  const r = parseTrivy(report([['CVE-1', 'HIGH']], { Metadata: { OS: { Family: 'alpine', Name: '3.18.4', EOSL: true } } }));
+  assert.deepEqual(r.keys, ['CVE-1|openssl|H']);
+  assert.deepEqual(r.os, { family: 'alpine', name: '3.18.4', eosl: true });
+  assert.equal(parseTrivy({}).os, null);
+});
+
+test('a later scan of the same containers says what was fixed and what is new, across restarts', async () => {
+  const dir = tmp();
+  const file = path.join(dir, 'report.json');
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-1', 'CRITICAL'], ['CVE-2', 'HIGH']])));
+  const s = fromFile(file, dir);
+  s.scan(ID, { lineage: ['web'] });
+  await s.idle();
+  assert.equal(s.summary(ID).changes, null, 'nothing to compare the first scan with');
+  assert.equal(s.summary(ID).keys, undefined, 'summary omits the keys');
+
+  // The container is updated to a new image: one finding fixed, one new.
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-2', 'HIGH'], ['CVE-3', 'LOW']])));
+  const again = fromFile(file, dir);
+  again.scan(ID2, { lineage: ['web'] });
+  await again.idle();
+  const ch = again.summary(ID2).changes;
+  assert.equal(ch.previousImageId, ID);
+  assert.equal(ch.sameImage, false);
+  assert.deepEqual([ch.fixed.total, ch.fixed.critical, ch.added.total, ch.added.low, ch.remaining], [1, 1, 1, 1, 1]);
+  const history = JSON.parse(fs.readFileSync(path.join(dir, 'scan-history.json'), 'utf8'));
+  assert.deepEqual(Object.keys(history.snapshots), [ID2], 'snapshots no container uses are pruned');
+
+  // Images scanned without containers are not tracked.
+  again.scan(ID, {});
+  await again.idle();
+  assert.equal(again.summary(ID).changes, null);
+});
+
+test('update candidates are scanned from their registry, not from Docker', async () => {
+  const dir = tmp();
+  const file = path.join(dir, 'report.json');
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-1', 'HIGH']])));
+  const calls = [];
+  const s = fromFile(file, dir, calls);
+  assert.equal(s.scanRef('nginx:1.27.3'), true);
+  assert.equal(s.scanRef('nginx:1.27.3'), false, 'not queued twice');
+  await s.idle();
+  assert.deepEqual(calls, [['nginx:1.27.3', { remote: true }]]);
+  assert.equal(s.refResult('nginx:1.27.3').status, 'done');
+  assert.deepEqual(s.refResult('nginx:1.27.3').keys, ['CVE-1|openssl|H']);
+  assert.equal(fs.existsSync(path.join(dir, 'scan-results.json')), false, 'candidate results are not stored as image results');
+  assert.throws(() => s.scanRef('--server=http://evil'), /bad image reference/);
+});
+
+test('image references for registry scans can never be an option', () => {
+  for (const ok of ['nginx', 'nginx:1.27-alpine', 'ghcr.io/aimansam/captain:0.3.0', `redis@sha256:${'a'.repeat(64)}`, 'localhost:5000/app:dev']) {
+    assert.ok(validRef(ok), ok);
+  }
+  for (const bad of ['', '-x', '--help', 'Nginx', 'a b', 'a;b', '../x', 'x/../y', 'a'.repeat(300), null]) {
+    assert.ok(!validRef(bad), String(bad));
+  }
 });

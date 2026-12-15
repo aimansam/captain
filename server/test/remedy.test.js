@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compareVersions, configFix, diffScans, memLimitFor, packageFixes, vulnKey } from '../src/remedy.js';
+
+const MB = 1024 ** 2;
+const compose = (service, extra = {}) => ({
+  'com.docker.compose.project': 'shop',
+  'com.docker.compose.service': service,
+  'com.docker.compose.project.config_files': '/srv/shop/docker-compose.yml',
+  ...extra,
+});
+const container = ({ labels = {}, ...o } = {}) => ({
+  Name: '/shop-db',
+  Config: { Image: 'postgres:16', Labels: labels, Env: [], ExposedPorts: {}, ...o.Config },
+  HostConfig: { PortBindings: {}, ...o.HostConfig },
+  Mounts: o.Mounts || [],
+});
+
+test('database ports move to localhost, IPv4 and IPv6 bindings counted once, udp kept', () => {
+  const c = container({
+    labels: compose('db'),
+    HostConfig: { PortBindings: {
+      '5432/tcp': [{ HostIp: '0.0.0.0', HostPort: '5432' }, { HostIp: '::', HostPort: '5432' }],
+      '6379/udp': [{ HostIp: '', HostPort: '16379' }],
+      '8080/tcp': [{ HostIp: '127.0.0.1', HostPort: '8080' }],
+    } },
+  });
+  const f = configFix('db-port-exposed', c);
+  assert.deepEqual(f.compose, { project: 'shop', service: 'db', files: ['/srv/shop/docker-compose.yml'] });
+  assert.deepEqual(f.changes, [{
+    key: 'ports', list: true,
+    remove: ['"5432:5432"', '"16379:6379/udp"'],
+    add: ['"127.0.0.1:5432:5432"', '"127.0.0.1:16379:6379/udp"'],
+  }]);
+  assert.deepEqual(f.run.add, ['-p 127.0.0.1:5432:5432', '-p 127.0.0.1:16379:6379/udp']);
+  // Non-database ports are the other check's business.
+  assert.deepEqual(configFix('port-all-interfaces', c).changes, []);
+});
+
+test('containers started with docker run get flags and no compose block', () => {
+  const f = configFix('privileged', container());
+  assert.equal(f.compose, null);
+  assert.deepEqual(f.changes, [{ remove: ['privileged: true'], add: [] }]);
+  assert.deepEqual(f.run, { remove: ['--privileged'], add: [] });
+});
+
+test('accepting a risk keeps labels already there', () => {
+  const f = configFix('host-pid', container({ labels: { 'captain.security.ignore': 'root-user' } }));
+  assert.deepEqual(f.accept.change.remove, ['captain.security.ignore=root-user']);
+  assert.deepEqual(f.accept.change.add, ['captain.security.ignore=root-user,host-pid']);
+  assert.equal(configFix('host-pid', container()).accept.run, '--label captain.security.ignore=host-pid');
+});
+
+test('sensitive mounts become read-only; the docker socket gets a proxy, not :ro', () => {
+  const c = container({ Mounts: [
+    { Type: 'bind', Source: '/etc', Destination: '/host/etc', RW: true },
+    { Type: 'bind', Source: '/srv/data', Destination: '/data', RW: true },
+    { Type: 'bind', Source: '/var/run/docker.sock', Destination: '/var/run/docker.sock', RW: true },
+  ] });
+  assert.deepEqual(configFix('sensitive-mount', c).changes[0], {
+    key: 'volumes', list: true, remove: ['/etc:/host/etc'], add: ['/etc:/host/etc:ro'],
+  });
+  const sock = configFix('docker-sock', c);
+  assert.deepEqual(sock.changes[0].remove, ['/var/run/docker.sock:/var/run/docker.sock']);
+  assert.deepEqual(sock.changes[1].add, ['DOCKER_HOST=tcp://docker-proxy:2375']);
+  assert.match(sock.extra.lines.join('\n'), /docker-socket-proxy/);
+});
+
+test('host network is replaced by the ports the image declares', () => {
+  const c = container({ Config: { Image: 'pihole/pihole', ExposedPorts: { '80/tcp': {}, '53/udp': {}, '53/tcp': {} } }, HostConfig: { NetworkMode: 'host' } });
+  const f = configFix('host-network', c);
+  assert.deepEqual(f.changes, [
+    { remove: ['network_mode: host'], add: [] },
+    { key: 'ports', list: true, remove: [], add: ['"53:53"', '"80:80"'] },
+  ]);
+});
+
+test('root user: a user line, or the ignore label for PUID/PGID images', () => {
+  assert.deepEqual(configFix('root-user', container()).changes, [{ remove: [], add: ['user: "1000:1000"'] }]);
+  const lsio = configFix('root-user', container({ Config: { Env: ['PUID=1000', 'PGID=1000'] } }));
+  assert.deepEqual(lsio.changes[0].add, ['captain.security.ignore=root-user']);
+  assert.match(lsio.note, /PUID/);
+});
+
+test('memory limits leave room for twice the current use, in tidy steps', () => {
+  assert.equal(memLimitFor(20 * MB), '128m');
+  assert.equal(memLimitFor(150 * MB), '384m');
+  assert.equal(memLimitFor(400 * MB), '1g');
+  assert.equal(memLimitFor(700 * MB), '1536m');
+  assert.equal(memLimitFor(20 * 1024 * MB), '40g');
+  assert.deepEqual(configFix('no-memory-limit', container(), { memUsage: 300 * MB }).changes[0].add, ['mem_limit: 768m']);
+  assert.deepEqual(configFix('no-memory-limit', container()).changes[0].add, ['mem_limit: 512m']);
+});
+
+test('healthchecks: known images get their own command, web apps a port probe, others a hint', () => {
+  const pg = configFix('no-healthcheck', container());
+  assert.deepEqual(pg.changes[0].add[0], 'test: ["CMD","pg_isready"]');
+  const web = configFix('no-healthcheck', container({ Config: { Image: 'ghcr.io/x/app:1', ExposedPorts: { '3000/tcp': {} } } }));
+  assert.match(web.changes[0].add[0], /127\.0\.0\.1:3000/);
+  const none = configFix('no-healthcheck', container({ Config: { Image: 'busybox' } }));
+  assert.deepEqual(none.changes, []);
+  assert.match(none.note, /health URL/);
+});
+
+test('unpinned images are pinned to their version, or to the digest they run', () => {
+  const c = container({ Config: { Image: 'nginx:latest' } });
+  assert.deepEqual(configFix('latest-tag', c, { imageVersion: '1.29.4' }).changes[0].add, ['image: nginx:1.29.4']);
+  const digest = `nginx@sha256:${'a'.repeat(64)}`;
+  assert.deepEqual(configFix('latest-tag', c, { imageDigest: digest }).changes[0].add, [`image: ${digest}`]);
+  assert.deepEqual(configFix('latest-tag', c, { imageVersion: 'not a version' }).changes, []);
+});
+
+test('unknown checks have no fix', () => {
+  assert.equal(configFix('made-up', container()), null);
+});
+
+test('versions compare numerically, part by part', () => {
+  assert.ok(compareVersions('1.10.0', '1.9.9') > 0);
+  assert.ok(compareVersions('3.0.13-r0', '3.0.9-r1') > 0);
+  assert.ok(compareVersions('1.2', '1.2.1') < 0);
+  assert.equal(compareVersions('2.4', '2.4'), 0);
+});
+
+test('package fixes: newest fixed version per package, worst first', () => {
+  const p = packageFixes([
+    { id: 'A', pkg: 'openssl', installed: '3.0.1', fixed: '3.0.9', severity: 'MEDIUM' },
+    { id: 'B', pkg: 'openssl', installed: '3.0.1', fixed: '1.1.1w, 3.0.12', severity: 'CRITICAL' },
+    { id: 'C', pkg: 'zlib', installed: '1.2', fixed: '1.3', severity: 'HIGH' },
+    { id: 'D', pkg: 'curl', installed: '7', fixed: '', severity: 'CRITICAL' },
+  ]);
+  assert.deepEqual(p.map((x) => [x.pkg, x.fixedIn, x.count, x.worst]), [
+    ['openssl', '3.0.12', 2, 'CRITICAL'],
+    ['zlib', '1.3', 1, 'HIGH'],
+  ]);
+});
+
+test('scan diff: fixed and new by severity, a severity change is not a new finding', () => {
+  const k = (id, pkg, severity) => vulnKey({ id, pkg, severity });
+  const before = [k('CVE-1', 'openssl', 'CRITICAL'), k('CVE-2', 'zlib', 'HIGH'), k('CVE-3', 'curl', 'LOW')];
+  const after = [k('CVE-2', 'zlib', 'MEDIUM'), k('CVE-9', 'expat', 'HIGH')];
+  const d = diffScans(before, after);
+  assert.equal(d.fixed.total, 2);
+  assert.equal(d.fixed.critical, 1);
+  assert.equal(d.fixed.low, 1);
+  assert.deepEqual(d.fixed.sample.map((x) => x.id), ['CVE-1', 'CVE-3']);
+  assert.equal(d.added.total, 1);
+  assert.equal(d.added.high, 1);
+  assert.equal(d.remaining, 1);
+});
+
+test('port ranges stay one line, as compose writes them', () => {
+  const bindings = {};
+  for (let p = 25500; p <= 25600; p++) bindings[`${p}/tcp`] = [{ HostIp: '0.0.0.0', HostPort: String(p) }];
+  bindings['8443/tcp'] = [{ HostIp: '', HostPort: '8443' }];
+  bindings['19132/udp'] = [{ HostIp: '', HostPort: '19132' }];
+  const f = configFix('port-all-interfaces', container({ HostConfig: { PortBindings: bindings } }));
+  assert.deepEqual(f.changes[0].remove, ['"8443:8443"', '"25500-25600:25500-25600"', '"19132:19132/udp"']);
+  assert.deepEqual(f.changes[0].add, ['"127.0.0.1:8443:8443"', '"127.0.0.1:25500-25600:25500-25600"', '"127.0.0.1:19132:19132/udp"']);
+});
+
+test('the healthcheck probes the web port people use, over HTTPS when that is all there is', () => {
+  const exposed = { '5520/tcp': {}, '8000/tcp': {}, '8123/tcp': {}, '8443/tcp': {} };
+  const published = { '8123/tcp': [{ HostPort: '8123' }], '8443/tcp': [{ HostPort: '8443' }] };
+  const f = configFix('no-healthcheck', container({ Config: { Image: 'crafty-4', ExposedPorts: exposed }, HostConfig: { PortBindings: published } }));
+  assert.match(f.changes[0].add[0], /--no-check-certificate https:\/\/127\.0\.0\.1:8443\//);
+  assert.match(f.note, /port 8443 answers over HTTPS/);
+  const plain = configFix('no-healthcheck', container({ Config: { Image: 'app', ExposedPorts: { '9100/tcp': {}, '8080/tcp': {} } } }));
+  assert.match(plain.changes[0].add[0], /http:\/\/127\.0\.0\.1:8080\//);
+});

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
 import { Chevron } from './Icons.jsx';
+import ImageFix from './ImageFix.jsx';
+import RebuildModal from './RebuildModal.jsx';
+import { ScanChangeChips } from './Remedy.jsx';
 
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 const SHORT = { critical: 'C', high: 'H', medium: 'M', low: 'L' };
@@ -19,27 +22,18 @@ function Counts({ counts }) {
   );
 }
 
-function CveTable({ imageId }) {
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState('');
+function CveTable({ detail }) {
   const [fixable, setFixable] = useState(false);
   const [min, setMin] = useState('LOW');
 
-  useEffect(() => {
-    api.securityImage(imageId).then(setDetail).catch((e) => setError(e.message));
-  }, [imageId]);
-
   const rows = useMemo(() => {
-    if (!detail) return [];
     const limit = SEV.indexOf(min);
     return detail.vulns.filter((v) => SEV.indexOf(v.severity) <= limit && (!fixable || v.fixed));
   }, [detail, fixable, min]);
 
-  if (error) return <p className="banner">{error}</p>;
-  if (!detail) return <p className="muted">Loading…</p>;
-
   return (
-    <div className="cve">
+    <>
+      <h3 className="cve-title">Findings</h3>
       <div className="cve-filters">
         <label className="opt inline">
           <input type="checkbox" checked={fixable} onChange={() => setFixable(!fixable)} /> Fixable only
@@ -72,15 +66,69 @@ function CveTable({ imageId }) {
         </table>
       </div>
       {rows.length > 200 && <p className="muted small">Showing the first 200 rows. Narrow the filters to see others.</p>}
+    </>
+  );
+}
+
+// The open image: its fix panel and its findings, refreshed while a comparison scan runs.
+function ImageDetail({ image, available, readOnly, onCheck, onRebuild }) {
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setDetail(await api.securityImage(image.imageId));
+      setError('');
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [image.imageId]);
+
+  useEffect(() => { load(); }, [load, image.scannedAt, image.update?.status, image.update?.checkedAt]);
+
+  const comparing = detail?.update?.compares?.some((c) => c.status === 'queued' || c.status === 'scanning');
+  useEffect(() => {
+    if (!comparing) return undefined;
+    const t = setInterval(load, 1500);
+    return () => clearInterval(t);
+  }, [comparing, load]);
+
+  const compare = async (tag) => {
+    try {
+      await api.securityCompare(image.imageId, tag);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  if (!detail) return <div className="cve">{error ? <p className="banner">{error}</p> : <p className="muted">Loading…</p>}</div>;
+  return (
+    <div className="cve">
+      {error && <p className="banner">{error}</p>}
+      <ImageFix image={image} detail={detail} available={available} readOnly={readOnly} onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
+      <CveTable detail={detail} />
     </div>
   );
 }
 
-export default function Vulnerabilities({ demo }) {
+function UpdateBadge({ u }) {
+  if (!u || u.status !== 'done') return u?.status === 'checking' ? <span className="upd-badge muted">checking…</span> : null;
+  if (u.inRegistry === false) return <span className="upd-badge muted" title="Not found in a public registry">built here</span>;
+  if (u.newerBuild) return <span className="upd-badge on" title={`A newer build of ${u.tag} is in the registry`}>newer build</span>;
+  const c = u.candidates || {};
+  const next = c.patch || c.minor;
+  if (next) return <span className="upd-badge on" title={`Newer version: ${next}`}>{next} available</span>;
+  if (c.major) return <span className="upd-badge" title={`Newer major version: ${c.major}`}>{c.major} available</span>;
+  return null;
+}
+
+export default function Vulnerabilities({ demo, readOnly }) {
   const [images, setImages] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
+  const [rebuild, setRebuild] = useState(null); // { project, pull }
 
   const load = useCallback(async () => {
     try {
@@ -96,11 +144,21 @@ export default function Vulnerabilities({ demo }) {
   useEffect(() => { load(); }, [load]);
 
   const scanning = images?.some(busy);
+  const checking = images?.some((i) => i.update?.status === 'checking');
   useEffect(() => {
-    if (!scanning) return undefined;
+    if (!scanning && !checking) return undefined;
     const t = setInterval(load, 1500);
     return () => clearInterval(t);
-  }, [scanning, load]);
+  }, [scanning, checking, load]);
+
+  const checkUpdates = async (body) => {
+    try {
+      await api.securityUpdates(body);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
 
   const scan = async (body) => {
     try {
@@ -119,6 +177,14 @@ export default function Vulnerabilities({ demo }) {
     return t;
   }, { critical: 0, high: 0, medium: 0, low: 0 });
   const scanned = (images || []).filter((i) => i.status === 'done').length;
+  const checked = (images || []).filter((i) => i.update?.status === 'done');
+  const newerBuilds = checked.filter((i) => i.update.newerBuild).length;
+  const newerVersions = checked.filter((i) => !i.update.newerBuild && (i.update.candidates?.patch || i.update.candidates?.minor)).length;
+  const lastChecked = Math.max(0, ...checked.map((i) => i.update.checkedAt || 0));
+  const delta = (images || []).reduce((t, i) => {
+    if (i.changes) { t.fixed += i.changes.fixed.total; t.added += i.changes.added.total; }
+    return t;
+  }, { fixed: 0, added: 0 });
 
   return (
     <>
@@ -138,6 +204,26 @@ export default function Vulnerabilities({ demo }) {
         ))}
       </div>
 
+      {(checked.length > 0 || delta.fixed > 0 || delta.added > 0) && (
+        <p className="fix-strip">
+          {checked.length > 0 && (
+            <>
+              {newerBuilds + newerVersions === 0
+                ? <span className="ok-text">Every image is on its newest build.</span>
+                : <><b>{newerBuilds}</b> {newerBuilds === 1 ? 'image has' : 'images have'} a newer build
+                  {newerVersions > 0 && <>, <b>{newerVersions}</b> a newer version</>}.</>}
+              <span className="muted"> Checked {ago(lastChecked)}.</span>
+            </>
+          )}
+          {(delta.fixed > 0 || delta.added > 0) && (
+            <span>
+              {checked.length > 0 && ' '}Since the previous scans: <b className="ok-text">{delta.fixed} fixed</b>, <b className="bad-text">{delta.added} new</b>.
+            </span>
+          )}
+          <span className="muted"> Open an image for how to fix it.</span>
+        </p>
+      )}
+
       <section className="panel">
         <div className="panel-head">
           <h2>Images in use</h2>
@@ -145,6 +231,10 @@ export default function Vulnerabilities({ demo }) {
             {status?.version && `Trivy ${status.version}`}
             {status?.dbUpdatedAt && ` · database ${ago(Date.parse(status.dbUpdatedAt))}`}
           </span>
+          <button className="ghost" disabled={checking} onClick={() => checkUpdates({ all: true })}
+            title="Ask each image's registry for a newer build or version">
+            {checking ? 'Checking…' : 'Check for updates'}
+          </button>
           <button disabled={!available || scanning} onClick={() => scan({ all: true })}>
             {scanning ? 'Scanning…' : 'Scan all'}
           </button>
@@ -162,11 +252,13 @@ export default function Vulnerabilities({ demo }) {
                 <div className="sub">
                   used by {i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`} · {fmtBytes(i.size)}
                 </div>
+                <UpdateBadge u={i.update} />
               </div>
               <div className="img-result">
                 {i.status === 'done' && (
                   <>
                     <Counts counts={i.counts} />
+                    <ScanChangeChips changes={i.changes} />
                     <span className="muted small">{i.fixable} fixable · {ago(i.scannedAt)}</span>
                   </>
                 )}
@@ -183,10 +275,26 @@ export default function Vulnerabilities({ demo }) {
                 {i.status === 'done' ? 'Rescan' : 'Scan'}
               </button>
             </div>
-            {open === i.imageId && <CveTable imageId={i.imageId} />}
+            {open === i.imageId && (
+              <ImageDetail
+                image={i}
+                available={available}
+                readOnly={readOnly}
+                onCheck={() => checkUpdates({ imageId: i.imageId })}
+                onRebuild={(project, pull) => setRebuild({ project, pull })}
+              />
+            )}
           </div>
         ))}
       </section>
+
+      {rebuild && (
+        <RebuildModal
+          project={rebuild.project}
+          initialPull={rebuild.pull}
+          onClose={() => { setRebuild(null); load(); }}
+        />
+      )}
     </>
   );
 }

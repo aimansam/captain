@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-export default function RebuildModal({ project, onClose }) {
-  const [pull, setPull] = useState(false);
+export default function RebuildModal({ project, onClose, initialPull = false }) {
+  const [pull, setPull] = useState(initialPull);
   const [jobId, setJobId] = useState(null);
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');

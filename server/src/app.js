@@ -47,9 +47,11 @@ export function createApp({
   app.post('/api/logout', auth.logout);
   app.get('/api/me', (req, res) => res.json({ authed: auth.isAuthed(req), demo, readOnly }));
 
-  // Scans only read images, so they stay available in read-only mode.
+  // Scans, update checks and the review mark only read images and registries or change Captain's
+  // own notes, never Docker, so they stay available in read-only mode.
+  const READ_ONLY_OK = new Set(['/security/scan', '/security/updates', '/security/compare', '/security/review']);
   const blockWrites = (req, res, next) =>
-    readOnly && req.method !== 'GET' && req.path !== '/security/scan'
+    readOnly && req.method !== 'GET' && !READ_ONLY_OK.has(req.path)
       ? res.status(403).json({ error: 'read-only mode' })
       : next();
 

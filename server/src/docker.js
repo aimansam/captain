@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import Docker from 'dockerode';
-import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
-import { createScanner, validImageId } from './scanner.js';
+import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security.js';
+import { createScanner, validImageId, validRef } from './scanner.js';
+import { configFix, diffScans, packageFixes } from './remedy.js';
+import { createReviewStore, openFindings } from './review.js';
+import { createUpdateChecker, parseRef } from './updates.js';
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, describeVolume, judgeContainer, unusedImages } from './cleanup.js';
 import {
@@ -390,7 +393,10 @@ export async function startRebuild(project, { pull = false } = {}) {
   if (!isRebuildable(spec)) {
     throw httpError(409, `Compose files are not reachable from Captain. Mount ${spec?.dir ?? 'the project folder'} at the same path (read-only is fine).`);
   }
-  return startJob(project, commandsFor(project, spec, { pull }));
+  const scannedBefore = items.some((c) => scanner.summary(c.ImageID).status === 'done');
+  const job = startJob(project, commandsFor(project, spec, { pull }));
+  rescanAfter(job.jobId, project, scannedBefore).catch(() => {});
+  return job;
 }
 
 export const getJob = async (id) => jobStatus(id);
@@ -399,7 +405,13 @@ configureJobs({ dataDir: process.env.DATA_DIR || '/data' });
 
 // ---- security -------------------------------------------------------------
 
+const dataDir = process.env.DATA_DIR || '/data';
 const scanner = createScanner();
+const reviews = createReviewStore({ dataDir });
+const updates = createUpdateChecker({
+  // Asks the registry through Docker for the tag's current digest; nothing is pulled.
+  remoteDigest: async (ref) => (await docker.getImage(ref).distribution()).Descriptor.digest,
+});
 
 export async function securityChecks() {
   const [items, info] = await Promise.all([listContainers(), docker.info()]);
@@ -407,8 +419,37 @@ export async function securityChecks() {
     id: c.id, name: c.name, project: c.project,
     findings: inspectCache.get(c.id)?.findings || [],
   }));
-  return { ...buildReport(containers), daemon: daemonReport(info) };
+  const report = buildReport(containers);
+  return { ...report, daemon: daemonReport(info), changes: reviews.changes(openFindings(report)) };
 }
+
+export async function securityReview() {
+  const report = buildReport((await listContainers()).map((c) => ({
+    id: c.id, name: c.name, project: c.project, findings: inspectCache.get(c.id)?.findings || [],
+  })));
+  return reviews.review(openFindings(report));
+}
+
+/** The exact change that fixes one finding on one container. */
+export async function securityFix(id, check) {
+  if (!CHECKS[check]) throw httpError(400, 'unknown check');
+  const c = docker.getContainer(id);
+  const info = await c.inspect();
+  const ctx = {};
+  if (check === 'no-memory-limit' && info.State?.Running) {
+    const st = await c.stats({ stream: false }).catch(() => null);
+    const m = st?.memory_stats;
+    if (m?.usage) ctx.memUsage = m.usage - (m.stats?.inactive_file ?? m.stats?.cache ?? 0);
+  }
+  if (check === 'latest-tag') {
+    const img = await docker.getImage(info.Image).inspect().catch(() => null);
+    ctx.imageVersion = img?.Config?.Labels?.['org.opencontainers.image.version'] || null;
+    ctx.imageDigest = img?.RepoDigests?.[0] || null;
+  }
+  return configFix(check, info, ctx);
+}
+
+const isRef = (s) => typeof s === 'string' && s && !s.startsWith('sha256:') && !/^[0-9a-f]{12,64}$/.test(s);
 
 async function imageTargets() {
   const [containers, images] = await Promise.all([
@@ -418,45 +459,164 @@ async function imageTargets() {
   const byId = new Map(images.map((im) => [im.Id, {
     imageId: im.Id,
     tags: (im.RepoTags || []).filter((t) => t !== '<none>:<none>'),
+    digests: (im.RepoDigests || []).map((d) => d.split('@')[1]).filter(Boolean),
     size: im.Size,
     containers: [],
+    users: [],
+    refs: [],
   }]));
-  for (const c of containers) byId.get(c.ImageID)?.containers.push((c.Names?.[0] || c.Id).replace(/^\//, ''));
+  for (const c of containers) {
+    const t = byId.get(c.ImageID);
+    if (!t) continue;
+    const name = (c.Names?.[0] || c.Id).replace(/^\//, '');
+    t.containers.push(name);
+    t.users.push({
+      name,
+      project: c.Labels?.[PROJECT_LABEL] || null,
+      service: c.Labels?.['com.docker.compose.service'] || null,
+      spec: composeSpec(c.Labels),
+      self: isSelf(c.Id),
+    });
+    // What the container was started from: the tag to check for updates, even if it moved since.
+    if (isRef(c.Image) && !t.refs.includes(c.Image)) t.refs.push(c.Image);
+  }
+  for (const t of byId.values()) for (const tag of t.tags) if (!t.refs.includes(tag)) t.refs.push(tag);
   return [...byId.values()].filter((t) => t.containers.length);
 }
 
+const updateSummary = (u) => u && {
+  status: u.status, error: u.error || null, checkedAt: u.checkedAt || null, tag: u.tag,
+  inRegistry: u.inRegistry ?? null, newerBuild: u.newerBuild ?? false, candidates: u.candidates || {},
+  tagsError: u.tagsError || null,
+};
+
 export async function securityStatus() {
-  return { ...(await scanner.info()), ...scanner.busy() };
+  return { ...(await scanner.info()), ...scanner.busy(), checkingUpdates: updates.busy() };
 }
 
 export async function securityImages() {
   const targets = await imageTargets();
-  scanner.forget(new Set(targets.map((t) => t.imageId)));
+  const ids = new Set(targets.map((t) => t.imageId));
+  scanner.forget(ids);
+  updates.forget(ids);
   return targets
-    .map((t) => ({ ...t, ...scanner.summary(t.imageId) }))
+    .map(({ users, digests, refs, ...t }) => ({
+      ...t, ref: refs[0] || null, ...scanner.summary(t.imageId), update: updateSummary(updates.get(t.imageId)),
+    }))
     .sort((a, b) => b.containers.length - a.containers.length || (a.tags[0] || '').localeCompare(b.tags[0] || ''));
+}
+
+// How an update can be applied: compose projects Captain can recreate, and everything else.
+function applyPlan(target) {
+  const projects = new Map();
+  const standalone = [];
+  for (const u of target.users) {
+    if (!u.project) { standalone.push(u.name); continue; }
+    const p = projects.get(u.project) || {
+      project: u.project, services: [], containers: [], self: false,
+      rebuildable: isRebuildable(u.spec), dir: u.spec?.dir || null, files: u.spec?.files || [],
+    };
+    if (u.service && !p.services.includes(u.service)) p.services.push(u.service);
+    p.containers.push(u.name);
+    p.self ||= u.self;
+    projects.set(u.project, p);
+  }
+  return { projects: [...projects.values()], standalone };
 }
 
 export async function securityImage(imageId) {
   if (!validImageId(imageId)) throw httpError(400, 'bad image id');
   const detail = scanner.detail(imageId);
   if (!detail) throw httpError(404, 'image has not been scanned');
-  return detail;
+  const { keys = [], ...rest } = detail;
+  const target = (await imageTargets()).find((t) => t.imageId === imageId);
+  const u = updates.get(imageId);
+  let update = updateSummary(u);
+  if (u?.status === 'done' && u.inRegistry) {
+    const { name } = parseRef(u.ref);
+    const tags = [...new Set([...(u.newerBuild ? [u.tag] : []), ...Object.values(u.candidates || {})])];
+    const compares = tags.map((tag) => {
+      const r = scanner.refResult(`${name}:${tag}`);
+      if (!r) return { tag, status: 'never' };
+      if (r.status !== 'done') return { tag, status: r.status, phase: r.phase, error: r.error };
+      return { tag, status: 'done', scannedAt: r.scannedAt, counts: r.counts, total: r.total, ...diffScans(keys, r.keys || []) };
+    });
+    // A newer build may already be pulled while the containers still run the old one.
+    const local = await docker.getImage(u.ref).inspect().catch(() => null);
+    update = { ...update, ref: u.ref, name, compares, pulledNotRunning: Boolean(local && local.Id !== imageId) };
+  }
+  return {
+    ...rest,
+    packages: packageFixes(rest.vulns),
+    update,
+    apply: target ? applyPlan(target) : { projects: [], standalone: [] },
+  };
 }
 
 export async function securityScan({ imageId, all = false } = {}) {
   if (!(await scanner.info()).available) throw httpError(503, 'The vulnerability scanner (trivy) is not available in this image.');
   const targets = await imageTargets();
-  let ids;
+  let chosen;
   if (all) {
-    ids = targets.map((t) => t.imageId);
+    chosen = targets;
   } else {
     if (!validImageId(imageId)) throw httpError(400, 'bad image id');
-    if (!targets.some((t) => t.imageId === imageId)) throw httpError(404, 'image is not used by any container');
-    ids = [imageId];
+    chosen = targets.filter((t) => t.imageId === imageId);
+    if (!chosen.length) throw httpError(404, 'image is not used by any container');
   }
-  const queued = ids.filter((id) => scanner.scan(id)).length;
+  const queued = chosen.filter((t) => scanner.scan(t.imageId, { lineage: t.containers })).length;
   return { queued };
+}
+
+/** Look for a newer build of each image's tag and for newer version tags. */
+export async function securityUpdates({ imageId, all = false } = {}) {
+  const targets = await imageTargets();
+  let chosen;
+  if (all) {
+    chosen = targets;
+  } else {
+    if (!validImageId(imageId)) throw httpError(400, 'bad image id');
+    chosen = targets.filter((t) => t.imageId === imageId);
+    if (!chosen.length) throw httpError(404, 'image is not used by any container');
+  }
+  let queued = 0;
+  for (const t of chosen) {
+    const ref = t.refs[0];
+    if (!ref || !validRef(ref)) continue; // untagged: nothing to look up
+    if (updates.check(t.imageId, { ref, localDigests: t.digests }, { force: !all })) queued += 1;
+  }
+  return { queued };
+}
+
+/** Scan a newer build or version straight from its registry, to see what updating would fix. */
+export async function securityCompare({ imageId, tag } = {}) {
+  if (!validImageId(imageId)) throw httpError(400, 'bad image id');
+  if (!(await scanner.info()).available) throw httpError(503, 'The vulnerability scanner (trivy) is not available in this image.');
+  const u = updates.get(imageId);
+  if (u?.status !== 'done') throw httpError(409, 'check this image for updates first');
+  const allowed = [...(u.newerBuild ? [u.tag] : []), ...Object.values(u.candidates || {})];
+  if (!allowed.includes(tag)) throw httpError(400, 'not an update for this image');
+  const ref = `${parseRef(u.ref).name}:${tag}`;
+  return { queued: scanner.scanRef(ref) ? 1 : 0, ref };
+}
+
+// After a rebuild, scan the project's new images when the old ones had been scanned, so the
+// Vulnerabilities tab shows what the update fixed. Unscanned projects are left alone.
+async function rescanAfter(jobId, project, scannedBefore) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000).unref());
+    let job;
+    try { job = jobStatus(jobId); } catch { return; }
+    if (job.status === 'running') continue;
+    if (job.status !== 'done') return;
+    const targets = (await imageTargets()).filter((t) => t.users.some((u) => u.project === project));
+    for (const t of targets) {
+      if (scannedBefore && scanner.summary(t.imageId).status === 'never') scanner.scan(t.imageId, { lineage: t.containers });
+      const ref = t.refs[0];
+      if (ref && validRef(ref)) updates.check(t.imageId, { ref, localDigests: t.digests });
+    }
+    return;
+  }
 }
 
 const intervalHours = Number(process.env.SCAN_INTERVAL_HOURS) || 0;
