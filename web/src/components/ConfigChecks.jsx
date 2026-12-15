@@ -1,11 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Chevron } from './Icons.jsx';
+import { FixBlock, Text } from './Remedy.jsx';
 
-const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
+export const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
 
-// Render `inline code` in the catalog text.
-const Text = ({ children }) => String(children).split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+function FixRow({ c, check }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="fix-row">
+      <div className="fix-row-head">
+        <span className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
+          {c.name}{c.detail && <span className="muted"> · {c.detail}</span>}{c.ignored && ' · accepted'}
+        </span>
+        <button className="link small" onClick={() => setOpen(!open)}>{open ? 'Hide fix' : 'Show fix'}</button>
+      </div>
+      {open && <FixBlock id={c.id} check={check} />}
+    </div>
+  );
+}
 
 function CheckRow({ check, filter }) {
   const [open, setOpen] = useState(false);
@@ -29,12 +42,8 @@ function CheckRow({ check, filter }) {
         <div className="check-body">
           <p><span className="muted">Why it matters:</span> <Text>{check.why}</Text></p>
           <p><span className="muted">How to fix:</span> <Text>{check.fix}</Text></p>
-          <div className="check-containers">
-            {items.map((c) => (
-              <span key={c.id} className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
-                {c.name}{c.detail && <span className="muted"> · {c.detail}</span>}{c.ignored && ' · accepted'}
-              </span>
-            ))}
+          <div className="fix-list">
+            {items.map((c) => <FixRow key={c.id} c={c} check={check.check} />)}
           </div>
         </div>
       )}

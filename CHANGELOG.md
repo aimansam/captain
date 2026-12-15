@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Security fixes for config findings: **Show fix** gives the exact compose change for that service (lines to remove and add, ready to copy) or the `docker run` flags, with notes on when the setting is really needed. Port ranges stay one line, memory limits are sized from current use, healthchecks fit well-known images, and the Docker socket gets a read-only proxy instead
+- **Since your last review**: config findings that appeared or were fixed since you last pressed **Mark as reviewed**
+- **Check for updates**: for each image in use, whether its tag has a newer build and which newer patch, minor and major versions exist, read anonymously from Docker Hub, GHCR, lscr.io, Quay and other public registries; local builds are marked *built here*
+- **Scan to compare**: scans a newer build or version from its registry, without pulling it, and shows what it fixes, what remains and what it brings
+- **Update** a compose project to the newer build through Rebuild; afterwards its new images are scanned (if the old ones were) and the list shows what was fixed and what is new since the previous scan
+- **Packages to upgrade** per image, with the version that fixes each package, the base system and an end-of-life warning, plus the Dockerfile upgrade line for images you build
+- New sidebar navigation: Containers, Ports and the Security pages (Config checks, Vulnerabilities, Updates, Changes) with counts for open findings, updates and changes. It folds into a menu on phones
+- Every page has its own address (`#/security/updates`, an image's page, …), so the browser's back button, bookmarks and shared links work
+- Each image opens on its own page with Findings, Packages to upgrade and Update
+- **Update all**: pulls newer builds and recreates every compose project that has one, one at a time, with progress and a log per project
+- **Automatic updates**, opt-in per project: on a schedule (every 6 or 12 hours, daily or weekly) Captain checks the registries and updates the projects you switched on to newer builds of the same tag. New versions are never applied automatically; nothing runs in read-only mode
+- Fix: outgoing connections to far-away registries no longer time out where the container has no IPv6 route
+
 ## 0.3.0
 
 - One-line install: `curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh` checks Docker and Compose, writes a compose file and `.env` with a generated password, starts Captain, waits until it answers and prints the address and password. Run it again to upgrade or to change `--port`, `--bind`, `--version`, `--read-only` or `--stacks`; the password and other settings are kept

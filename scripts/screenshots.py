@@ -36,34 +36,36 @@ def new_page(browser, scheme, scale=2):
 
 
 def security_shots(page):
-    page.get_by_role("button", name="Security", exact=True).click()
+    page.click(".nav a:has-text('Security')")
     page.wait_for_selector(".check")
-    for head in page.locator(".check-head").all()[:2]:
-        head.click()
+    page.locator(".check-head", has_text="Database port").click()
+    page.locator(".fix-row", has_text="shop-postgres").get_by_role("button", name="Show fix").click()
+    page.wait_for_selector(".fix .diff")
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "security.png")
 
-    page.get_by_role("button", name="Vulnerabilities").click()
+    page.click(".nav a:has-text('Vulnerabilities')")
     page.wait_for_selector(".img")
-    row = page.locator('.img:has(b:text-is("acme/shop-web:2.4.1"))')
-    row.get_by_role("button", name="Scan", exact=True).click()
-    page.wait_for_selector(".spinner")
-    page.wait_for_function("() => !document.querySelector('.spinner')", timeout=15000)
-    page.locator('.img:has(b:text-is("acme/shop-api:2.4.1")) button[aria-label="Show findings"]').click()
-    page.wait_for_selector(".tbl")
-    page.locator(".tbl").scroll_into_view_if_needed()
+    page.locator(".img-link", has_text="nginx:1.27-alpine").first.click()
+    page.wait_for_selector(".img-tabs")
+    page.locator(".img-tabs button", has_text="Update").click()
+    page.wait_for_selector(".upd-row")
+    while page.get_by_role("button", name="Scan to compare").count():
+        page.get_by_role("button", name="Scan to compare").first.click()
+        page.wait_for_timeout(300)
+    page.wait_for_function("() => !document.querySelector('.upd-row .spinner')", timeout=15000)
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "vulnerabilities.png")
-    page.get_by_role("button", name="Containers", exact=True).click()
+    page.click(".nav a:has-text('Containers')")
     page.wait_for_selector(".row")
 
 
 def ports_shot(page):
-    page.get_by_role("button", name="Ports", exact=True).click()
+    page.click(".nav a:has-text('Ports')")
     page.wait_for_selector(".ports-tbl")
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "ports.png")
-    page.get_by_role("button", name="Containers", exact=True).click()
+    page.click(".nav a:has-text('Containers')")
     page.wait_for_selector(".row")
 
 
@@ -107,7 +109,7 @@ def demo_gif(browser):
         frames.append((img, ms))
 
     # 1. config checks
-    page.get_by_role("button", name="Security", exact=True).click()
+    page.click(".nav a:has-text('Security')")
     page.wait_for_selector(".check")
     for head in page.locator(".check-head").all()[:2]:
         head.click()
@@ -115,24 +117,25 @@ def demo_gif(browser):
     snap(2400)
 
     # 2. vulnerability scan: mid-scan, then the CVE list
-    page.get_by_role("button", name="Vulnerabilities").click()
+    page.click(".nav a:has-text('Vulnerabilities')")
     page.wait_for_selector(".img")
-    web = page.locator('.img:has(b:text-is("acme/shop-web:2.4.1"))')
+    web = page.locator('.img:has(.img-link:text-is("acme/shop-web:2.4.1"))')
     web.locator(".img-row > button").last.click()
     page.wait_for_selector(".spinner")
     page.wait_for_timeout(300)
     snap(1500)
     page.wait_for_function("() => !document.querySelector('.spinner')", timeout=15000)
-    page.locator('.img:has(b:text-is("acme/shop-api:2.4.1")) button[aria-label="Show findings"]').click()
+    page.locator('.img-link:text-is("acme/shop-api:2.4.1")').click()
     page.wait_for_selector(".tbl")
     page.wait_for_timeout(300)
     snap(2600)
 
     # 3. back on the dashboard: risk badges, then act
-    page.get_by_role("button", name="Containers", exact=True).click()
+    page.click(".nav a:has-text('Containers')")
     page.wait_for_selector(".row")
     page.wait_for_timeout(1200)
     snap(2200)
+    page.locator(".toolbar .seg button:text-is('all')").click()  # keep stopped containers in view
     page.locator('.group:has(h2:text-is("shop"))').get_by_role("button", name="Down").click()
     page.wait_for_timeout(1200)
     snap(1700)

@@ -76,10 +76,10 @@ export const CHECKS = {
   },
 };
 
-const DB_PORTS = new Set([5432, 3306, 6379, 27017, 9200, 11211, 1433, 5984]);
-const SENSITIVE_PATHS = new Set(['/', '/etc', '/root', '/proc', '/sys', '/boot', '/dev', '/var/lib/docker']);
-const DANGEROUS_CAPS = new Set(['SYS_ADMIN', 'ALL', 'SYS_PTRACE', 'NET_ADMIN', 'SYS_MODULE', 'DAC_READ_SEARCH']);
-const ALL_INTERFACES = new Set(['', '0.0.0.0', '::']);
+export const DB_PORTS = new Set([5432, 3306, 6379, 27017, 9200, 11211, 1433, 5984]);
+export const SENSITIVE_PATHS = new Set(['/', '/etc', '/root', '/proc', '/sys', '/boot', '/dev', '/var/lib/docker']);
+export const DANGEROUS_CAPS = new Set(['SYS_ADMIN', 'ALL', 'SYS_PTRACE', 'NET_ADMIN', 'SYS_MODULE', 'DAC_READ_SEARCH']);
+export const ALL_INTERFACES = new Set(['', '0.0.0.0', '::']);
 
 export const IGNORE_LABEL = 'captain.security.ignore';
 

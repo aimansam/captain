@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
 import { Chevron } from './Icons.jsx';
+import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
+import RebuildModal from './RebuildModal.jsx';
+import { ScanChangeChips } from './Remedy.jsx';
 
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 const SHORT = { critical: 'C', high: 'H', medium: 'M', low: 'L' };
 const busy = (i) => i.status === 'scanning' || i.status === 'queued';
 
-function Counts({ counts }) {
+export function Counts({ counts }) {
   if (!counts) return <span className="muted">–</span>;
   return (
     <span className="counts">
@@ -19,27 +22,17 @@ function Counts({ counts }) {
   );
 }
 
-function CveTable({ imageId }) {
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState('');
+function CveTable({ detail }) {
   const [fixable, setFixable] = useState(false);
   const [min, setMin] = useState('LOW');
 
-  useEffect(() => {
-    api.securityImage(imageId).then(setDetail).catch((e) => setError(e.message));
-  }, [imageId]);
-
   const rows = useMemo(() => {
-    if (!detail) return [];
     const limit = SEV.indexOf(min);
     return detail.vulns.filter((v) => SEV.indexOf(v.severity) <= limit && (!fixable || v.fixed));
   }, [detail, fixable, min]);
 
-  if (error) return <p className="banner">{error}</p>;
-  if (!detail) return <p className="muted">Loading…</p>;
-
   return (
-    <div className="cve">
+    <>
       <div className="cve-filters">
         <label className="opt inline">
           <input type="checkbox" checked={fixable} onChange={() => setFixable(!fixable)} /> Fixable only
@@ -72,15 +65,86 @@ function CveTable({ imageId }) {
         </table>
       </div>
       {rows.length > 200 && <p className="muted small">Showing the first 200 rows. Narrow the filters to see others.</p>}
-    </div>
+    </>
   );
 }
 
-export default function Vulnerabilities({ demo }) {
+export const imageName = (i) => i.tags[0] || `${i.imageId.slice(7, 19)} (untagged)`;
+
+// One image on its own page: findings, packages to upgrade and updates, one at a time.
+function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild }) {
+  const [view, setView] = useState('findings');
+  const { detail, error, compare } = useImageDetail(
+    image.imageId, `${image.status}|${image.scannedAt}|${image.update?.status}|${image.update?.checkedAt}`,
+  );
+  const scanned = image.status === 'done';
+  const pk = detail?.packages?.length || 0;
+  const views = [
+    ['findings', 'Findings', scanned ? image.total : null],
+    ['packages', 'Packages to upgrade', scanned ? pk : null],
+    ['update', 'Update', null],
+  ];
+
+  return (
+    <>
+      <button className="link back" onClick={onBack}>← All images</button>
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="img-title" title={image.imageId}>{imageName(image)}</h2>
+          {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
+          <UpdateBadge u={image.update} />
+          <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>
+        </div>
+        <p className="muted small img-meta">
+          Used by {image.containers.join(', ')} · {fmtBytes(image.size)}
+          {scanned && ` · scanned ${ago(image.scannedAt)}`}
+          {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
+          {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
+        </p>
+        {scanned && (
+          <div className="img-result">
+            <Counts counts={image.counts} />
+            <span className="muted small">{image.fixable} fixable</span>
+            <ScanChangeChips changes={image.changes} />
+          </div>
+        )}
+
+        <div className="seg plain sub-tabs img-tabs">
+          {views.map(([k, label, n]) => (
+            <button key={k} className={view === k ? 'active' : ''} onClick={() => setView(k)}>
+              {label}{n != null && <span className="tab-count">{n}</span>}
+            </button>
+          ))}
+        </div>
+
+        {error && <p className="banner">{error}</p>}
+        {!detail && !error && <p className="muted">Loading…</p>}
+        {detail && view !== 'update' && !scanned && (
+          <p className="muted">
+            {busy(image) ? 'Scanning…' : 'This image hasn\'t been scanned yet. Scan it to see its findings and the packages that fix them.'}
+          </p>
+        )}
+        {detail && scanned && view === 'findings' && (
+          <>
+            <ScanChanges changes={detail.changes} />
+            <CveTable detail={detail} />
+          </>
+        )}
+        {detail && scanned && view === 'packages' && <Packages detail={detail} />}
+        {detail && view === 'update' && (
+          <UpdateSection image={image} detail={detail} available={available} readOnly={readOnly}
+            onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
+        )}
+      </section>
+    </>
+  );
+}
+
+export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const [images, setImages] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(null);
+  const [rebuild, setRebuild] = useState(null); // { project, pull }
 
   const load = useCallback(async () => {
     try {
@@ -96,24 +160,50 @@ export default function Vulnerabilities({ demo }) {
   useEffect(() => { load(); }, [load]);
 
   const scanning = images?.some(busy);
+  const checking = images?.some((i) => i.update?.status === 'checking');
   useEffect(() => {
-    if (!scanning) return undefined;
+    if (!scanning && !checking) return undefined;
     const t = setInterval(load, 1500);
     return () => clearInterval(t);
-  }, [scanning, load]);
+  }, [scanning, checking, load]);
 
-  const scan = async (body) => {
+  const act = (call) => async (body) => {
     try {
-      await api.securityScan(body);
+      await call(body);
       await load();
     } catch (e) {
       setError(e.message);
     }
   };
+  const scan = act(api.securityScan);
+  const checkUpdates = act(api.securityUpdates);
 
   if (!images && !error) return <p className="muted">Loading…</p>;
 
   const available = status?.available !== false;
+  const page = openId && images?.find((i) => i.imageId === openId);
+  const rebuildModal = rebuild && (
+    <RebuildModal project={rebuild.project} initialPull={rebuild.pull} onClose={() => { setRebuild(null); load(); }} />
+  );
+
+  if (page) {
+    return (
+      <>
+        {error && <p className="banner">{error}</p>}
+        <ImagePage
+          image={page}
+          available={available}
+          readOnly={readOnly}
+          onBack={() => onOpen(null)}
+          onScan={() => scan({ imageId: page.imageId })}
+          onCheck={() => checkUpdates({ imageId: page.imageId })}
+          onRebuild={(project, pull) => setRebuild({ project, pull })}
+        />
+        {rebuildModal}
+      </>
+    );
+  }
+
   const totals = (images || []).reduce((t, i) => {
     if (i.counts) for (const k of Object.keys(t)) t[k] += i.counts[k] || 0;
     return t;
@@ -153,11 +243,11 @@ export default function Vulnerabilities({ demo }) {
         {(images || []).map((i) => (
           <div key={i.imageId} className="img">
             <div className="img-row">
-              <button className="ghost icon" aria-label="Show findings" disabled={i.status !== 'done'} onClick={() => setOpen(open === i.imageId ? null : i.imageId)}>
-                <Chevron open={open === i.imageId} />
+              <button className="ghost icon" aria-label="Open image" onClick={() => onOpen(i.imageId)}>
+                <Chevron open={false} />
               </button>
               <div className="img-name">
-                <b title={i.imageId}>{i.tags[0] || `${i.imageId.slice(7, 19)} (untagged)`}</b>
+                <button className="link img-link" title={i.imageId} onClick={() => onOpen(i.imageId)}>{imageName(i)}</button>
                 {i.tags.length > 1 && <span className="tag">+{i.tags.length - 1}</span>}
                 <div className="sub">
                   used by {i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`} · {fmtBytes(i.size)}
@@ -183,10 +273,10 @@ export default function Vulnerabilities({ demo }) {
                 {i.status === 'done' ? 'Rescan' : 'Scan'}
               </button>
             </div>
-            {open === i.imageId && <CveTable imageId={i.imageId} />}
           </div>
         ))}
       </section>
+      {rebuildModal}
     </>
   );
 }

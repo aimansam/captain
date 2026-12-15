@@ -1,6 +1,9 @@
 // In-memory fake Docker backend: same interface as docker.js, used when DEMO=true.
 import crypto from 'node:crypto';
-import { buildReport, daemonReport, evaluate, riskOf } from './security.js';
+import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security.js';
+import { configFix, diffScans, packageFixes, vulnKey } from './remedy.js';
+import { diffFindings, openFindings } from './review.js';
+import { createAutoUpdater } from './autoupdate.js';
 import { summarizeInternal, summarizePorts } from './ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup.js';
 const GB = 1024 ** 3;
@@ -254,7 +257,11 @@ export async function startRebuild(project, { pull = false } = {}) {
     throw err(409, `a rebuild of "${project}" is already running`);
   }
   const id = `demo-${demoJobs.size + 1}`;
-  demoJobs.set(id, { id, project, startedAt: Date.now(), lines: rebuildScript(project, pull) });
+  const lines = rebuildScript(project, pull);
+  demoJobs.set(id, { id, project, startedAt: Date.now(), lines });
+  if (pull) {
+    for (const c of members) if (UPDATES[c.image]?.newerBuild) applied.set(c.image, Date.now() + lines.length * 450);
+  }
   return { jobId: id };
 }
 
@@ -287,37 +294,82 @@ const SEC = {
   pihole: { net: 'host', caps: ['NET_ADMIN'], hc: true },
 };
 
+const stackDir = (project) => `/srv/stacks/${project}`;
+
 function inspectOf(c) {
   const o = SEC[c.name] || {};
   const bindings = {};
+  const exposed = {};
   for (const p of rawPorts(c.ports)) {
     (bindings[`${p.PrivatePort}/${p.Type}`] ||= []).push({ HostIp: p.IP, HostPort: String(p.PublicPort) });
+    exposed[`${p.PrivatePort}/${p.Type}`] = {};
   }
+  for (const e of c.expose) exposed[e.includes('/') ? e : `${e}/tcp`] = {};
+  const compose = c.project ? {
+    'com.docker.compose.project': c.project,
+    'com.docker.compose.service': c.name.replace(`${c.project}-`, ''),
+    'com.docker.compose.project.working_dir': stackDir(c.project),
+    'com.docker.compose.project.config_files': `${stackDir(c.project)}/docker-compose.yml`,
+  } : {};
   return {
     Id: c.id,
+    Name: `/${c.name}`,
     Config: {
-      User: o.user ?? '', Image: c.image, Labels: o.labels || {},
+      User: o.user ?? '', Image: c.image, Labels: { ...compose, ...(o.labels || {}) },
+      Env: c.image.startsWith('linuxserver/') ? ['PUID=1000', 'PGID=1000'] : [],
+      ExposedPorts: exposed,
       Healthcheck: o.hc ? { Test: ['CMD', 'true'] } : undefined,
     },
     HostConfig: {
       Privileged: false, NetworkMode: o.net || 'bridge', PidMode: o.pid || '', CapAdd: o.caps || [],
       Memory: o.memory || 0, SecurityOpt: [], PortBindings: bindings,
     },
-    Mounts: c.self ? [{ Type: 'bind', Source: '/var/run/docker.sock', RW: true }] : [],
+    Mounts: c.self ? [{ Type: 'bind', Source: '/var/run/docker.sock', Destination: '/var/run/docker.sock', RW: true }] : [],
   };
 }
 
+const demoReport = () => buildReport(state.map((c) => ({
+  id: c.id, name: c.name, project: c.project, findings: evaluate(inspectOf(c), { self: c.self }),
+})));
+
+// The demo's last review was 5 days ago: since then a database port was opened and two web
+// ports were moved to localhost.
+let reviewBaseline = null;
+const baseline = (open) => {
+  reviewBaseline ||= {
+    at: Date.now() - 5 * 86_400_000,
+    open: [...open.filter((k) => k !== 'shop-postgres|db-port-exposed'), 'grafana|port-all-interfaces', 'sonarr|port-all-interfaces'],
+  };
+  return reviewBaseline;
+};
+
 export async function securityChecks() {
-  const containers = state.map((c) => ({
-    id: c.id, name: c.name, project: c.project, findings: evaluate(inspectOf(c), { self: c.self }),
-  }));
+  const report = demoReport();
+  const open = openFindings(report);
+  const b = baseline(open);
   return {
-    ...buildReport(containers),
+    ...report,
     daemon: daemonReport({
       SecurityOptions: ['name=seccomp,profile=builtin', 'name=cgroupns'],
       ServerVersion: '27.3.1', Driver: 'overlay2', CgroupVersion: '2',
     }),
+    changes: { since: b.at, ...diffFindings(b.open, open) },
   };
+}
+
+export async function securityReview() {
+  reviewBaseline = { at: Date.now(), open: openFindings(demoReport()) };
+  return { since: reviewBaseline.at };
+}
+
+export async function securityFix(id, check) {
+  if (!CHECKS[check]) throw err(400, 'unknown check');
+  const c = find(id);
+  return configFix(check, inspectOf(c), {
+    memUsage: c.state === 'running' ? c.mem : 0,
+    imageVersion: c.image === 'nginx:latest' ? '1.29.4' : null,
+    imageDigest: `${c.image.split(':')[0]}@${fakeId(`${c.image}-digest`)}`,
+  });
 }
 
 const imageId = (image) => `sha256:${crypto.createHash('sha256').update(image).digest('hex')}`;
@@ -331,6 +383,14 @@ const FAKE_COUNTS = {
   'nginx:1.27-alpine': [0, 1, 4, 6], 'pihole/pihole:2024.07': [0, 2, 7, 13], 'node:18': [3, 12, 28, 40],
   'ghcr.io/aimansam/captain:latest': [0, 0, 2, 3],
 };
+const OS = {
+  'pihole/pihole:2024.07': { family: 'debian', name: '11.9', eosl: true },
+  'node:18': { family: 'debian', name: '12.7', eosl: false },
+  'postgres:16': { family: 'debian', name: '12.8', eosl: false },
+  'jellyfin/jellyfin:10.9': { family: 'debian', name: '12.8', eosl: false },
+  'acme/shop-api:2.4.1': { family: 'debian', name: '12.6', eosl: false },
+};
+const osOf = (image) => OS[image] || { family: 'alpine', name: '3.20.3', eosl: false };
 const PKGS = ['openssl', 'libssl3', 'zlib', 'busybox', 'glibc', 'curl', 'libxml2', 'nghttp2', 'sqlite-libs', 'expat', 'libcrypto3', 'musl'];
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
@@ -353,54 +413,167 @@ function fakeVulns(image, counts) {
   return out;
 }
 
+// Update checks: what a registry would say about each image.
+const UPDATES = {
+  'nginx:1.27-alpine': { newerBuild: true, candidates: { minor: '1.29-alpine' } },
+  'postgres:16': { candidates: { major: '18' } },
+  'linuxserver/sonarr:4': { newerBuild: true },
+  'linuxserver/radarr:5': { newerBuild: true },
+  'jellyfin/jellyfin:10.9': { candidates: { minor: '10.11' } },
+  'node:18': { candidates: { major: '24' } },
+  'redis:7-alpine': { newerBuild: true, candidates: { major: '8-alpine' } },
+  'grafana/grafana:11': { newerBuild: true, candidates: { major: '12' } },
+  'pihole/pihole:2024.07': { candidates: { major: '2025.11' } },
+  'acme/shop-api:2.4.1': { inRegistry: false },
+  'acme/shop-web:2.4.1': { inRegistry: false },
+};
+let updatesCheckedAt = Date.now() - 2 * 3_600_000;
+let updatesStartedAt = 0;
+const applied = new Map(); // image -> when a pull + rebuild of its project finishes
+const isApplied = (image) => applied.has(image) && Date.now() >= applied.get(image);
+
 const scans = new Map(); // imageId -> { startedAt }
+const refScans = new Map(); // `${image}|${tag}` -> startedAt
+
+// What the newer build or version of an image would fix: a share of the fixable findings, more
+// for bigger jumps; a major version also brings a couple of its own.
+function candidateKeys(image, tag) {
+  const vulns = fakeVulns(image, FAKE_COUNTS[image] || [0, 0, 0, 0]);
+  const u = UPDATES[image] || {};
+  const level = tag === image.split(':')[1] ? 0 : Object.entries(u.candidates || {}).find(([, t]) => t === tag)?.[0];
+  const share = { 0: 6, patch: 7, minor: 8, major: 9 }[level] ?? 6;
+  const after = vulns.filter((v, i) => !(v.fixed && i % 10 < share)).map(vulnKey);
+  if (level === 'major') after.push(`CVE-2026-31337|${PKGS[1]}|M`, `CVE-2026-28810|${PKGS[6]}|L`);
+  return { before: vulns.map(vulnKey), after };
+}
+
+// The image's findings now: after an applied update, only what the newer build still has.
+function currentVulns(image) {
+  const vulns = fakeVulns(image, FAKE_COUNTS[image] || [0, 0, 0, 0]);
+  if (!isApplied(image)) return vulns;
+  const keep = new Set(candidateKeys(image, image.split(':')[1]).after);
+  return vulns.filter((v) => keep.has(vulnKey(v)));
+}
 
 function scanState(image) {
   const id = imageId(image);
-  const counts = FAKE_COUNTS[image];
+  let counts = FAKE_COUNTS[image];
+  if (counts && isApplied(image)) {
+    const v = currentVulns(image);
+    counts = SEV.map((sv) => v.filter((x) => x.severity === sv).length);
+  }
   const run = scans.get(id);
-  const sum = (c) => ({
-    critical: c[0], high: c[1], medium: c[2], low: c[3], unknown: 0,
-  });
+  const sum = (c) => ({ critical: c[0], high: c[1], medium: c[2], low: c[3], unknown: 0 });
   const done = {
     status: 'done', phase: null, scannedAt: Date.now() - 3 * 3_600_000, counts: counts && sum(counts),
-    total: counts?.reduce((a, b) => a + b, 0), fixable: counts && Math.round(counts.reduce((a, b) => a + b, 0) * 0.62),
+    total: counts?.reduce((a, b) => a + b, 0), fixable: counts && currentVulns(image).filter((v) => v.fixed).length,
+    os: osOf(image), changes: demoChanges(image),
   };
+  if (isApplied(image) && !run) return { ...done, scannedAt: applied.get(image) + 3000 };
   if (run) {
     const t = Date.now() - run.startedAt;
     if (t < 1300) return { status: 'scanning', phase: 'updating-db' };
     if (t < 2800) return { status: 'scanning', phase: 'scanning' };
-    return { ...done, scannedAt: run.startedAt + 2800 };
+    return { ...done, scannedAt: run.startedAt + 2800, changes: demoChanges(image, run.startedAt) };
   }
   return counts && image !== 'acme/shop-web:2.4.1' && image !== 'nginx:latest' ? done : { status: 'never' };
+}
+
+// Changes since the previous scan. A few images start with a history; an applied update shows
+// what it fixed; a plain rescan finds nothing new.
+function demoChanges(image, rescannedAt = null) {
+  const keys = fakeVulns(image, FAKE_COUNTS[image] || [0, 0, 0, 0]).map(vulnKey);
+  if (isApplied(image) && !rescannedAt) {
+    const { before, after } = candidateKeys(image, image.split(':')[1]);
+    return { since: Date.now() - 3 * 3_600_000, sameImage: false, ...diffScans(before, after) };
+  }
+  if (rescannedAt) {
+    const now = currentVulns(image).map(vulnKey);
+    return { since: Date.now() - 3 * 3_600_000, sameImage: true, ...diffScans(now, now) };
+  }
+  const old = {
+    'linuxserver/qbittorrent:4.6': ['CVE-2024-3596|openssl|H', 'CVE-2024-6119|libssl3|M', 'CVE-2024-5535|openssl|L'],
+    'jellyfin/jellyfin:10.9': ['CVE-2024-45490|expat|C', 'CVE-2024-45491|expat|H'],
+  }[image];
+  if (!old) return null;
+  return { since: Date.now() - 6 * 86_400_000, sameImage: false, ...diffScans([...old, ...keys.slice(2)], keys) };
+}
+
+function updateState(image) {
+  const u = UPDATES[image] || {};
+  if (Date.now() - updatesStartedAt < 1800) return { status: 'checking', tag: image.split(':')[1] };
+  return {
+    status: 'done', error: null, checkedAt: updatesCheckedAt, tag: image.split(':')[1],
+    inRegistry: u.inRegistry ?? true, newerBuild: Boolean(u.newerBuild) && !isApplied(image),
+    candidates: u.candidates || {},
+  };
 }
 
 function demoTargets() {
   const map = new Map();
   for (const c of state) {
-    if (!map.has(c.image)) map.set(c.image, { imageId: imageId(c.image), image: c.image, tags: [c.image], size: 120 * MB + (c.image.length * 7 * MB), containers: [] });
+    if (!map.has(c.image)) map.set(c.image, { imageId: imageId(c.image), image: c.image, tags: [c.image], size: 120 * MB + (c.image.length * 7 * MB), containers: [], users: [] });
     map.get(c.image).containers.push(c.name);
+    map.get(c.image).users.push(c);
   }
   return [...map.values()];
 }
 
 export async function securityStatus() {
-  const scanning = [...scans.values()].some((s) => Date.now() - s.startedAt < 2800);
-  return { available: true, version: '0.76.2', dbUpdatedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), queued: 0, scanning };
+  const scanning = [...scans.values()].some((s) => Date.now() - s.startedAt < 2800)
+    || [...refScans.values()].some((t) => Date.now() - t < 2800);
+  return {
+    available: true, version: '0.76.2', dbUpdatedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    queued: 0, scanning, checkingUpdates: Date.now() - updatesStartedAt < 1800,
+  };
 }
 
 export async function securityImages() {
   return demoTargets()
-    .map(({ image, ...t }) => ({ ...t, ...scanState(image) }))
+    .map(({ image, users, ...t }) => ({ ...t, ref: image, ...scanState(image), update: updateState(image) }))
     .sort((a, b) => b.containers.length - a.containers.length || a.tags[0].localeCompare(b.tags[0]));
 }
 
 export async function securityImage(id) {
   const t = demoTargets().find((x) => x.imageId === id);
-  if (!t) throw err(404, 'image has not been scanned');
+  if (!t) throw err(404, 'image is not used by any container');
   const s = scanState(t.image);
-  if (s.status !== 'done') throw err(404, 'image has not been scanned');
-  return { imageId: id, ...s, vulns: fakeVulns(t.image, FAKE_COUNTS[t.image] || [0, 0, 0, 0]) };
+  const scanned = s.status === 'done';
+  const vulns = scanned ? currentVulns(t.image) : [];
+  let update = updateState(t.image);
+  if (update.status === 'done' && update.inRegistry) {
+    const name = t.image.split(':')[0];
+    const tags = [...new Set([...(update.newerBuild ? [update.tag] : []), ...Object.values(update.candidates)])];
+    update = {
+      ...update, ref: t.image, name, pulledNotRunning: false,
+      compares: tags.map((tag) => {
+        const started = refScans.get(`${t.image}|${tag}`);
+        if (!started) return { tag, status: 'never' };
+        if (Date.now() - started < 2800) return { tag, status: 'scanning', phase: 'scanning' };
+        const { before, after } = candidateKeys(t.image, tag);
+        const counts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+        for (const k of after) counts[{ C: 'critical', H: 'high', M: 'medium', L: 'low' }[k.slice(-1)] || 'unknown'] += 1;
+        const done = { tag, status: 'done', scannedAt: started + 2800, counts, total: after.length };
+        return scanned ? { ...done, ...diffScans(before, after) } : done;
+      }),
+    };
+  }
+  const projects = new Map();
+  const standalone = [];
+  for (const c of t.users) {
+    if (!c.project) { standalone.push(c.name); continue; }
+    const p = projects.get(c.project) || {
+      project: c.project, services: [], containers: [], self: false, rebuildable: c.rebuildable,
+      dir: stackDir(c.project), files: [`${stackDir(c.project)}/docker-compose.yml`],
+    };
+    p.services.push(c.name.replace(`${c.project}-`, ''));
+    p.containers.push(c.name);
+    projects.set(c.project, p);
+  }
+  return {
+    imageId: id, ...s, scanned, vulns, packages: packageFixes(vulns), update,
+    apply: { projects: [...projects.values()], standalone },
+  };
 }
 
 export async function securityScan({ imageId: id, all = false } = {}) {
@@ -412,4 +585,47 @@ export async function securityScan({ imageId: id, all = false } = {}) {
     scans.set(t.imageId, { startedAt: Date.now() });
   }
   return { queued: chosen.length };
+}
+
+export async function securityUpdates({ imageId: id, all = false } = {}) {
+  if (!all && !/^sha256:[0-9a-f]{64}$/.test(id || '')) throw err(400, 'bad image id');
+  const targets = demoTargets();
+  const chosen = all ? targets : targets.filter((t) => t.imageId === id);
+  if (!chosen.length) throw err(404, 'image is not used by any container');
+  updatesStartedAt = Date.now();
+  updatesCheckedAt = Date.now() + 1800;
+  return { queued: chosen.length };
+}
+
+// Update all and automatic updates run the real logic against the fake projects.
+const autoUpdater = createAutoUpdater({
+  dataDir: null,
+  listTargets: async () => demoTargets(),
+  updateOf: (id) => {
+    const t = demoTargets().find((x) => x.imageId === id);
+    return t ? { ...updateState(t.image), ref: t.image } : null;
+  },
+  checkAll: async () => {
+    await securityUpdates({ all: true });
+    await new Promise((r) => setTimeout(r, 1900));
+  },
+  rebuild: async (project) => (await startRebuild(project, { pull: true })).jobId,
+  jobStatus: getJob,
+  pollMs: 500,
+});
+// One project already opted in, to show what that looks like.
+autoUpdater.configure({ project: 'media', auto: true });
+
+export const securityAutoUpdate = () => autoUpdater.overview();
+export const securityAutoUpdateConfigure = async (body) => autoUpdater.configure(body);
+export const securityUpdateAll = () => autoUpdater.updateAll();
+
+export async function securityCompare({ imageId: id, tag } = {}) {
+  const t = demoTargets().find((x) => x.imageId === id);
+  if (!t) throw err(400, 'bad image id');
+  const u = updateState(t.image);
+  const allowed = [...(u.newerBuild ? [u.tag] : []), ...Object.values(u.candidates || {})];
+  if (!allowed.includes(tag)) throw err(400, 'not an update for this image');
+  refScans.set(`${t.image}|${tag}`, Date.now());
+  return { queued: 1, ref: `${t.image.split(':')[0]}:${tag}` };
 }

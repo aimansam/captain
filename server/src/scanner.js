@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { diffScans, vulnKey } from './remedy.js';
 
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 const SEVERITY_RANK = { CRITICAL: 5, HIGH: 4, MEDIUM: 3, LOW: 2, UNKNOWN: 1 };
@@ -9,6 +10,11 @@ const MAX_STDOUT = 64 * 1024 * 1024;
 const TIMEOUT_MS = 15 * 60 * 1000;
 
 export const validImageId = (id) => typeof id === 'string' && IMAGE_ID_RE.test(id);
+// An image reference to scan from its registry: name[:tag][@sha256:…], never an option.
+const REF_RE = /^[a-z0-9][a-z0-9._/:-]{0,250}(@sha256:[0-9a-f]{64})?$/;
+export const validRef = (ref) => typeof ref === 'string' && REF_RE.test(ref) && !ref.includes('..');
+
+const PLATFORM = { x64: 'linux/amd64', arm64: 'linux/arm64', arm: 'linux/arm/v7' }[process.arch] || null;
 
 const emptyCounts = () => ({ critical: 0, high: 0, medium: 0, low: 0, unknown: 0 });
 
@@ -33,12 +39,16 @@ export function parseTrivy(report) {
   }
   const counts = emptyCounts();
   for (const v of vulns) counts[v.severity.toLowerCase()] += 1;
+  const osInfo = report?.Metadata?.OS;
   vulns.sort((a, b) =>
     SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || Number(Boolean(b.fixed)) - Number(Boolean(a.fixed)));
   return {
     counts,
     total: vulns.length,
     fixable: vulns.filter((v) => v.fixed).length,
+    // Every finding as a short key, to compare scans; the full rows are capped.
+    keys: vulns.map(vulnKey),
+    os: osInfo?.Family ? { family: osInfo.Family, name: osInfo.Name || '', eosl: Boolean(osInfo.EOSL) } : null,
     vulns: vulns.slice(0, MAX_VULNS),
   };
 }
@@ -51,8 +61,12 @@ export function cleanError(stderr) {
   return line.replace(/^\S+\s+(FATAL|ERROR)\s+(Fatal error\s+)?/, '').replace(/^run error:\s*/, '').trim();
 }
 
-const defaultArgs = (imageId) =>
-  ['image', '--format', 'json', '--scanners', 'vuln', '--no-progress', '--image-src', 'docker', imageId];
+// Local images are read through Docker; candidates for an update straight from their registry.
+const defaultArgs = (target, { remote = false } = {}) => [
+  'image', '--format', 'json', '--scanners', 'vuln', '--no-progress',
+  ...(remote ? ['--image-src', 'remote', ...(PLATFORM ? ['--platform', PLATFORM] : [])] : ['--image-src', 'docker']),
+  target,
+];
 
 // Minimal environment: nothing from Captain's own configuration reaches the scanner.
 const scanEnv = (dataDir) => ({
@@ -71,31 +85,57 @@ export function createScanner({
   timeoutMs = TIMEOUT_MS,
 } = {}) {
   const resultsFile = path.join(dataDir, 'scan-results.json');
-  const results = new Map();
-  const queue = [];
+  const historyFile = path.join(dataDir, 'scan-history.json');
+  const results = new Map(); // imageId -> result of the image Docker has
+  const refs = new Map(); // image reference -> result of a registry scan (update candidates)
+  const queue = []; // { kind: 'image', id, lineage } | { kind: 'ref', ref }
   let running = false;
   let infoCache = null;
+  // Which image each container ran at its last scan, and that scan's findings, so a later scan
+  // (a rescan, or the new image after an update) can say what was fixed and what is new.
+  let history = { containers: {}, snapshots: {} };
 
   try {
     const saved = JSON.parse(fs.readFileSync(resultsFile, 'utf8'));
     for (const r of saved) if (validImageId(r.imageId)) results.set(r.imageId, r);
   } catch { /* no saved results yet */ }
+  try {
+    const h = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+    if (h && typeof h.containers === 'object' && typeof h.snapshots === 'object') history = h;
+  } catch { /* no history yet */ }
 
-  const persist = () => {
+  const write = (file, data) => {
     try {
       fs.mkdirSync(dataDir, { recursive: true });
-      const done = [...results.values()].filter((r) => r.status === 'done' || r.status === 'error');
-      fs.writeFileSync(`${resultsFile}.tmp`, JSON.stringify(done));
-      fs.renameSync(`${resultsFile}.tmp`, resultsFile);
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(data));
+      fs.renameSync(`${file}.tmp`, file);
     } catch { /* read-only or missing volume: results stay in memory */ }
   };
+  const persist = () => {
+    write(resultsFile, [...results.values()].filter((r) => r.status === 'done' || r.status === 'error'));
+  };
 
-  const run = (imageId) => new Promise((resolve) => {
-    const entry = results.get(imageId);
+  const track = (imageId, lineage, keys, at) => {
+    if (!lineage?.length) return null;
+    const prevId = lineage.map((n) => history.containers[n]).find((id) => history.snapshots[id]);
+    const prev = prevId && history.snapshots[prevId];
+    const changes = prev
+      ? { since: prev.at, previousImageId: prevId, sameImage: prevId === imageId, ...diffScans(prev.keys, keys) }
+      : null;
+    history.snapshots[imageId] = { at, keys };
+    for (const n of lineage) history.containers[n] = imageId;
+    const used = new Set(Object.values(history.containers));
+    for (const id of Object.keys(history.snapshots)) if (!used.has(id)) delete history.snapshots[id];
+    write(historyFile, history);
+    return changes;
+  };
+
+  const run = (job, entry) => new Promise((resolve) => {
     let out = '';
     let err = '';
     let overflow = false;
-    const child = spawn(bin, buildArgs(imageId), { env: scanEnv(dataDir), stdio: ['ignore', 'pipe', 'pipe'] });
+    const args = job.kind === 'ref' ? buildArgs(job.ref, { remote: true }) : buildArgs(job.id);
+    const child = spawn(bin, args, { env: scanEnv(dataDir), stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => { err += '\nscan timed out'; child.kill('SIGKILL'); }, timeoutMs);
 
     child.stdout.on('data', (d) => {
@@ -126,43 +166,62 @@ export function createScanner({
     if (running) return;
     running = true;
     while (queue.length) {
-      const imageId = queue.shift();
-      const entry = results.get(imageId);
+      const job = queue.shift();
+      const entry = job.kind === 'ref' ? refs.get(job.ref) : results.get(job.id);
       entry.status = 'scanning';
       entry.phase = 'scanning';
-      const { report, error } = await run(imageId);
+      const { report, error } = await run(job, entry);
       entry.phase = null;
       entry.scannedAt = Date.now();
       if (error) {
         Object.assign(entry, { status: 'error', error });
       } else {
         Object.assign(entry, report, { status: 'done', error: null });
+        if (job.kind === 'image') entry.changes = track(job.id, job.lineage, report.keys, entry.scannedAt);
       }
-      persist();
+      if (job.kind === 'image') persist();
     }
     running = false;
   };
 
+  const pending = (e) => e && (e.status === 'queued' || e.status === 'scanning');
+
   return {
-    /** Queue one image. Returns false if it is already queued or scanning. */
-    scan(imageId) {
+    /**
+     * Queue one image. `lineage`: names of the containers using it, to compare with their last scan.
+     * Returns false if it is already queued or scanning.
+     */
+    scan(imageId, { lineage = [] } = {}) {
       if (!validImageId(imageId)) throw Object.assign(new Error('bad image id'), { status: 400 });
       const current = results.get(imageId);
-      if (current && (current.status === 'queued' || current.status === 'scanning')) return false;
+      if (pending(current)) return false;
       results.set(imageId, {
         ...(current || {}), imageId, status: 'queued', phase: null, error: null,
       });
-      queue.push(imageId);
+      queue.push({ kind: 'image', id: imageId, lineage: [...lineage].sort() });
+      pump();
+      return true;
+    },
+    /** Queue a scan of an image reference straight from its registry, without pulling it. */
+    scanRef(ref) {
+      if (!validRef(ref)) throw Object.assign(new Error('bad image reference'), { status: 400 });
+      if (pending(refs.get(ref))) return false;
+      refs.delete(ref);
+      refs.set(ref, { ref, status: 'queued', phase: null, error: null });
+      while (refs.size > 50) refs.delete(refs.keys().next().value);
+      queue.push({ kind: 'ref', ref });
       pump();
       return true;
     },
     summary(imageId) {
-      const { vulns, ...rest } = results.get(imageId) || { status: 'never' };
+      const { vulns, keys, ...rest } = results.get(imageId) || { status: 'never' };
       return rest;
     },
     detail: (imageId) => results.get(imageId) || null,
+    refResult: (ref) => refs.get(ref) || null,
     forget(validIds) {
-      for (const id of results.keys()) if (!validIds.has(id) && !queue.includes(id)) results.delete(id);
+      const queued = new Set(queue.map((j) => j.id));
+      for (const id of results.keys()) if (!validIds.has(id) && !queued.has(id)) results.delete(id);
     },
     busy: () => ({ queued: queue.length, scanning: running }),
     idle: async () => { while (running || queue.length) await new Promise((r) => setTimeout(r, 20)); },

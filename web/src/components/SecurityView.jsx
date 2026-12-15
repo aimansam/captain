@@ -1,18 +1,21 @@
 import { useState } from 'react';
+import { go } from '../router.js';
+import Changes from './Changes.jsx';
 import ConfigChecks from './ConfigChecks.jsx';
+import Updates from './Updates.jsx';
 import Vulnerabilities from './Vulnerabilities.jsx';
 
-export default function SecurityView({ demo, initialFilter = '' }) {
-  const [tab, setTab] = useState('config');
+/** The Security pages; which one comes from the URL (#/security/<page>[/<imageId>]). */
+export default function SecurityView({ demo, readOnly, page, imageId, initialFilter = '' }) {
   const [filter, setFilter] = useState(initialFilter);
+  const openImage = (id) => (id ? go('security', 'vulns', id) : go('security', 'vulns'));
 
   return (
     <div className="security">
-      <div className="seg sub-tabs">
-        <button className={tab === 'config' ? 'active' : ''} onClick={() => setTab('config')}>Config checks</button>
-        <button className={tab === 'vulns' ? 'active' : ''} onClick={() => setTab('vulns')}>Vulnerabilities</button>
-      </div>
-      {tab === 'config' ? <ConfigChecks filter={filter} onFilter={setFilter} /> : <Vulnerabilities demo={demo} />}
+      {page === 'config' && <ConfigChecks filter={filter} onFilter={setFilter} />}
+      {page === 'vulns' && <Vulnerabilities demo={demo} readOnly={readOnly} openId={imageId} onOpen={openImage} />}
+      {page === 'updates' && <Updates readOnly={readOnly} onOpenImage={openImage} />}
+      {page === 'changes' && <Changes onOpenImage={openImage} />}
     </div>
   );
 }
