@@ -13,6 +13,7 @@
 - Modals and the log drawer trap keyboard focus and restore it on close; error banners are announced to screen readers
 - **Scan all** now skips images that are already scanned (use **Rescan** on one image to force it), and scans run two at a time once the vulnerability database is ready
 - Patch results now survive a restart; an interrupted patch shows as failed instead of stuck running
+- Patch suggests a `docker-compose.override.yml` snippet (`pull_policy: never`) for the patched copy, and config fixes that replace values now say to remove the old lines and label the copy as the added lines only
 
 ## 0.4.0
 

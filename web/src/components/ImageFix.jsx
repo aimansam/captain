@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ago, api } from '../api.js';
-import { CopyButton } from './Remedy.jsx';
+import { CopyButton, Diff } from './Remedy.jsx';
 
 const SEV_SHORT = ['critical', 'high', 'medium', 'low'];
 const LEVEL = { patch: 'patch release', minor: 'minor version', major: 'major version' };
@@ -221,22 +221,51 @@ function PackageTable({ list }) {
 
 const count = (list) => list.reduce((n, p) => n + p.count, 0);
 
-// How to put a patched copy to use: the compose line, or recreating a plain container.
+// How to put a patched copy to use: a compose override, or recreating a plain container.
 function UsePatched({ output, apply }) {
-  const line = `image: ${output}`;
+  const override = (services) => [
+    'services:',
+    ...services.flatMap((s) => [`  ${s}:`, `    image: ${output}`, '    pull_policy: never']),
+  ].join('\n');
+  const isOverride = (f) => /override\.ya?ml$/i.test(f);
+  const overrideName = (p) => {
+    const base = (p.files.find((f) => !isOverride(f)) || p.files[0] || 'docker-compose.yml').split('/').pop();
+    return base.replace(/(\.ya?ml)$/i, '.override$1');
+  };
+  const projects = apply.projects.map((p) => {
+    const services = p.services?.length ? p.services : null;
+    if (!services || !p.dir) return { project: p.project, snippet: null };
+    const existing = p.files.find(isOverride);
+    return {
+      project: p.project,
+      dir: p.dir,
+      file: existing ? existing.split('/').pop() : overrideName(p),
+      existing: Boolean(existing),
+      snippet: override(services),
+    };
+  });
   return (
     <div className="small use-patched">
-      {apply.projects.length > 0 && (
-        <p>
-          <span className="muted">In {apply.projects.map((p) => p.project).join(', ')}: change the service's image line, then Rebuild: </span>
-          <code>{line}</code> <CopyButton text={line} />
+      {projects.map((p) => (p.snippet ? (
+        <div key={p.project}>
+          <p className="muted">
+            In {p.project}: add this to <code>{p.file}</code> in <code>{p.dir}</code>
+            {p.existing ? ', then Rebuild.' : ', then run docker compose up -d there.'}
+          </p>
+          <Diff lines={p.snippet.split('\n').map((s) => ({ t: 'add', s }))} copy={p.snippet} />
+        </div>
+      ) : (
+        <p key={p.project}>
+          <span className="muted">In {p.project}: change the service's image line, then Rebuild: </span>
+          <code>image: {output}</code> <CopyButton text={`image: ${output}`} />
         </p>
-      )}
+      )))}
       {apply.standalone.length > 0 && (
         <p className="muted">Recreate {apply.standalone.join(', ')} from <code>{output}</code> with the same options.</p>
       )}
       <p className="muted">
-        The copy exists only on this host, so pulls skip it. When the original tag gets a newer build, update and patch again.
+        The copy exists only on this host, so <code>pull_policy: never</code> keeps compose from trying to pull it.
+        When the original tag gets a newer build, update, patch again, and remove the override to go back.
       </p>
     </div>
   );
