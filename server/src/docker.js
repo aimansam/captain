@@ -1000,10 +1000,10 @@ export async function securityImages() {
       const scan = scanner.summary(t.imageId);
       const e = patcher.get(t.imageId);
       const upd = updates.get(t.imageId);
-      const applied = appliedFor(t.imageId);
+      const appliedEntry = appliedFor(t.imageId);
       const i = {
         ...t, ref, ...scan, pendingRecreate: staleContainers, update: updateSummary(upd),
-        patchState: patchState(applied, upd, { maxAgeDays: PATCH_MAX_AGE_DAYS }),
+        patchState: patchState(appliedEntry, upd, { maxAgeDays: PATCH_MAX_AGE_DAYS }),
         patch: {
           available: tool.available, reason: tool.available ? null : tool.reason,
           plan: patchPlan({ ref, scan }),
