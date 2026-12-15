@@ -535,10 +535,10 @@ export async function securityImages() {
 
 export async function securityImage(id) {
   const t = demoTargets().find((x) => x.imageId === id);
-  if (!t) throw err(404, 'image has not been scanned');
+  if (!t) throw err(404, 'image is not used by any container');
   const s = scanState(t.image);
-  if (s.status !== 'done') throw err(404, 'image has not been scanned');
-  const vulns = currentVulns(t.image);
+  const scanned = s.status === 'done';
+  const vulns = scanned ? currentVulns(t.image) : [];
   let update = updateState(t.image);
   if (update.status === 'done' && update.inRegistry) {
     const name = t.image.split(':')[0];
@@ -552,7 +552,8 @@ export async function securityImage(id) {
         const { before, after } = candidateKeys(t.image, tag);
         const counts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
         for (const k of after) counts[{ C: 'critical', H: 'high', M: 'medium', L: 'low' }[k.slice(-1)] || 'unknown'] += 1;
-        return { tag, status: 'done', scannedAt: started + 2800, counts, total: after.length, ...diffScans(before, after) };
+        const done = { tag, status: 'done', scannedAt: started + 2800, counts, total: after.length };
+        return scanned ? { ...done, ...diffScans(before, after) } : done;
       }),
     };
   }
@@ -569,7 +570,7 @@ export async function securityImage(id) {
     projects.set(c.project, p);
   }
   return {
-    imageId: id, ...s, vulns, packages: packageFixes(vulns), update,
+    imageId: id, ...s, scanned, vulns, packages: packageFixes(vulns), update,
     apply: { projects: [...projects.values()], standalone },
   };
 }

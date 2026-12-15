@@ -526,10 +526,11 @@ function applyPlan(target) {
 
 export async function securityImage(imageId) {
   if (!validImageId(imageId)) throw httpError(400, 'bad image id');
-  const detail = scanner.detail(imageId);
-  if (!detail) throw httpError(404, 'image has not been scanned');
-  const { keys = [], ...rest } = detail;
   const target = (await imageTargets()).find((t) => t.imageId === imageId);
+  const detail = scanner.detail(imageId);
+  // An image in use that hasn't been scanned still has updates to show, without the comparison.
+  if (!detail && !target) throw httpError(404, 'image is not used by any container');
+  const { keys = null, ...rest } = detail || { imageId, ...scanner.summary(imageId), vulns: [] };
   const u = updates.get(imageId);
   let update = updateSummary(u);
   if (u?.status === 'done' && u.inRegistry) {
@@ -539,7 +540,8 @@ export async function securityImage(imageId) {
       const r = scanner.refResult(`${name}:${tag}`);
       if (!r) return { tag, status: 'never' };
       if (r.status !== 'done') return { tag, status: r.status, phase: r.phase, error: r.error };
-      return { tag, status: 'done', scannedAt: r.scannedAt, counts: r.counts, total: r.total, ...diffScans(keys, r.keys || []) };
+      const done = { tag, status: 'done', scannedAt: r.scannedAt, counts: r.counts, total: r.total };
+      return keys ? { ...done, ...diffScans(keys, r.keys || []) } : done;
     });
     // A newer build may already be pulled while the containers still run the old one.
     const local = await docker.getImage(u.ref).inspect().catch(() => null);
@@ -547,6 +549,7 @@ export async function securityImage(imageId) {
   }
   return {
     ...rest,
+    scanned: Boolean(detail),
     packages: packageFixes(rest.vulns),
     update,
     apply: target ? applyPlan(target) : { projects: [], standalone: [] },

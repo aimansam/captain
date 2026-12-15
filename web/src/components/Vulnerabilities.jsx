@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ago, api, fmtBytes } from '../api.js';
 import { Chevron } from './Icons.jsx';
-import ImageFix from './ImageFix.jsx';
+import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
 import RebuildModal from './RebuildModal.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 
@@ -9,7 +9,7 @@ const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 const SHORT = { critical: 'C', high: 'H', medium: 'M', low: 'L' };
 const busy = (i) => i.status === 'scanning' || i.status === 'queued';
 
-function Counts({ counts }) {
+export function Counts({ counts }) {
   if (!counts) return <span className="muted">–</span>;
   return (
     <span className="counts">
@@ -33,7 +33,6 @@ function CveTable({ detail }) {
 
   return (
     <>
-      <h3 className="cve-title">Findings</h3>
       <div className="cve-filters">
         <label className="opt inline">
           <input type="checkbox" checked={fixable} onChange={() => setFixable(!fixable)} /> Fixable only
@@ -70,64 +69,81 @@ function CveTable({ detail }) {
   );
 }
 
-// The open image: its fix panel and its findings, refreshed while a comparison scan runs.
-function ImageDetail({ image, available, readOnly, onCheck, onRebuild }) {
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState('');
+export const imageName = (i) => i.tags[0] || `${i.imageId.slice(7, 19)} (untagged)`;
 
-  const load = useCallback(async () => {
-    try {
-      setDetail(await api.securityImage(image.imageId));
-      setError('');
-    } catch (e) {
-      setError(e.message);
-    }
-  }, [image.imageId]);
+// One image on its own page: findings, packages to upgrade and updates, one at a time.
+function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild }) {
+  const [view, setView] = useState('findings');
+  const { detail, error, compare } = useImageDetail(
+    image.imageId, `${image.status}|${image.scannedAt}|${image.update?.status}|${image.update?.checkedAt}`,
+  );
+  const scanned = image.status === 'done';
+  const pk = detail?.packages?.length || 0;
+  const views = [
+    ['findings', 'Findings', scanned ? image.total : null],
+    ['packages', 'Packages to upgrade', scanned ? pk : null],
+    ['update', 'Update', null],
+  ];
 
-  useEffect(() => { load(); }, [load, image.scannedAt, image.update?.status, image.update?.checkedAt]);
-
-  const comparing = detail?.update?.compares?.some((c) => c.status === 'queued' || c.status === 'scanning');
-  useEffect(() => {
-    if (!comparing) return undefined;
-    const t = setInterval(load, 1500);
-    return () => clearInterval(t);
-  }, [comparing, load]);
-
-  const compare = async (tag) => {
-    try {
-      await api.securityCompare(image.imageId, tag);
-      await load();
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  if (!detail) return <div className="cve">{error ? <p className="banner">{error}</p> : <p className="muted">Loading…</p>}</div>;
   return (
-    <div className="cve">
-      {error && <p className="banner">{error}</p>}
-      <ImageFix image={image} detail={detail} available={available} readOnly={readOnly} onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
-      <CveTable detail={detail} />
-    </div>
+    <>
+      <button className="link back" onClick={onBack}>← All images</button>
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="img-title" title={image.imageId}>{imageName(image)}</h2>
+          {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
+          <UpdateBadge u={image.update} />
+          <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>
+        </div>
+        <p className="muted small img-meta">
+          Used by {image.containers.join(', ')} · {fmtBytes(image.size)}
+          {scanned && ` · scanned ${ago(image.scannedAt)}`}
+          {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
+          {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
+        </p>
+        {scanned && (
+          <div className="img-result">
+            <Counts counts={image.counts} />
+            <span className="muted small">{image.fixable} fixable</span>
+            <ScanChangeChips changes={image.changes} />
+          </div>
+        )}
+
+        <div className="seg plain sub-tabs img-tabs">
+          {views.map(([k, label, n]) => (
+            <button key={k} className={view === k ? 'active' : ''} onClick={() => setView(k)}>
+              {label}{n != null && <span className="tab-count">{n}</span>}
+            </button>
+          ))}
+        </div>
+
+        {error && <p className="banner">{error}</p>}
+        {!detail && !error && <p className="muted">Loading…</p>}
+        {detail && view !== 'update' && !scanned && (
+          <p className="muted">
+            {busy(image) ? 'Scanning…' : 'This image hasn\'t been scanned yet. Scan it to see its findings and the packages that fix them.'}
+          </p>
+        )}
+        {detail && scanned && view === 'findings' && (
+          <>
+            <ScanChanges changes={detail.changes} />
+            <CveTable detail={detail} />
+          </>
+        )}
+        {detail && scanned && view === 'packages' && <Packages detail={detail} />}
+        {detail && view === 'update' && (
+          <UpdateSection image={image} detail={detail} available={available} readOnly={readOnly}
+            onCheck={onCheck} onCompare={compare} onRebuild={onRebuild} />
+        )}
+      </section>
+    </>
   );
 }
 
-function UpdateBadge({ u }) {
-  if (!u || u.status !== 'done') return u?.status === 'checking' ? <span className="upd-badge muted">checking…</span> : null;
-  if (u.inRegistry === false) return <span className="upd-badge muted" title="Not found in a public registry">built here</span>;
-  if (u.newerBuild) return <span className="upd-badge on" title={`A newer build of ${u.tag} is in the registry`}>newer build</span>;
-  const c = u.candidates || {};
-  const next = c.patch || c.minor;
-  if (next) return <span className="upd-badge on" title={`Newer version: ${next}`}>{next} available</span>;
-  if (c.major) return <span className="upd-badge" title={`Newer major version: ${c.major}`}>{c.major} available</span>;
-  return null;
-}
-
-export default function Vulnerabilities({ demo, readOnly }) {
+export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const [images, setImages] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(null);
   const [rebuild, setRebuild] = useState(null); // { project, pull }
 
   const load = useCallback(async () => {
@@ -151,40 +167,48 @@ export default function Vulnerabilities({ demo, readOnly }) {
     return () => clearInterval(t);
   }, [scanning, checking, load]);
 
-  const checkUpdates = async (body) => {
+  const act = (call) => async (body) => {
     try {
-      await api.securityUpdates(body);
+      await call(body);
       await load();
     } catch (e) {
       setError(e.message);
     }
   };
-
-  const scan = async (body) => {
-    try {
-      await api.securityScan(body);
-      await load();
-    } catch (e) {
-      setError(e.message);
-    }
-  };
+  const scan = act(api.securityScan);
+  const checkUpdates = act(api.securityUpdates);
 
   if (!images && !error) return <p className="muted">Loading…</p>;
 
   const available = status?.available !== false;
+  const page = openId && images?.find((i) => i.imageId === openId);
+  const rebuildModal = rebuild && (
+    <RebuildModal project={rebuild.project} initialPull={rebuild.pull} onClose={() => { setRebuild(null); load(); }} />
+  );
+
+  if (page) {
+    return (
+      <>
+        {error && <p className="banner">{error}</p>}
+        <ImagePage
+          image={page}
+          available={available}
+          readOnly={readOnly}
+          onBack={() => onOpen(null)}
+          onScan={() => scan({ imageId: page.imageId })}
+          onCheck={() => checkUpdates({ imageId: page.imageId })}
+          onRebuild={(project, pull) => setRebuild({ project, pull })}
+        />
+        {rebuildModal}
+      </>
+    );
+  }
+
   const totals = (images || []).reduce((t, i) => {
     if (i.counts) for (const k of Object.keys(t)) t[k] += i.counts[k] || 0;
     return t;
   }, { critical: 0, high: 0, medium: 0, low: 0 });
   const scanned = (images || []).filter((i) => i.status === 'done').length;
-  const checked = (images || []).filter((i) => i.update?.status === 'done');
-  const newerBuilds = checked.filter((i) => i.update.newerBuild).length;
-  const newerVersions = checked.filter((i) => !i.update.newerBuild && (i.update.candidates?.patch || i.update.candidates?.minor)).length;
-  const lastChecked = Math.max(0, ...checked.map((i) => i.update.checkedAt || 0));
-  const delta = (images || []).reduce((t, i) => {
-    if (i.changes) { t.fixed += i.changes.fixed.total; t.added += i.changes.added.total; }
-    return t;
-  }, { fixed: 0, added: 0 });
 
   return (
     <>
@@ -204,26 +228,6 @@ export default function Vulnerabilities({ demo, readOnly }) {
         ))}
       </div>
 
-      {(checked.length > 0 || delta.fixed > 0 || delta.added > 0) && (
-        <p className="fix-strip">
-          {checked.length > 0 && (
-            <>
-              {newerBuilds + newerVersions === 0
-                ? <span className="ok-text">Every image is on its newest build.</span>
-                : <><b>{newerBuilds}</b> {newerBuilds === 1 ? 'image has' : 'images have'} a newer build
-                  {newerVersions > 0 && <>, <b>{newerVersions}</b> a newer version</>}.</>}
-              <span className="muted"> Checked {ago(lastChecked)}.</span>
-            </>
-          )}
-          {(delta.fixed > 0 || delta.added > 0) && (
-            <span>
-              {checked.length > 0 && ' '}Since the previous scans: <b className="ok-text">{delta.fixed} fixed</b>, <b className="bad-text">{delta.added} new</b>.
-            </span>
-          )}
-          <span className="muted"> Open an image for how to fix it.</span>
-        </p>
-      )}
-
       <section className="panel">
         <div className="panel-head">
           <h2>Images in use</h2>
@@ -231,10 +235,6 @@ export default function Vulnerabilities({ demo, readOnly }) {
             {status?.version && `Trivy ${status.version}`}
             {status?.dbUpdatedAt && ` · database ${ago(Date.parse(status.dbUpdatedAt))}`}
           </span>
-          <button className="ghost" disabled={checking} onClick={() => checkUpdates({ all: true })}
-            title="Ask each image's registry for a newer build or version">
-            {checking ? 'Checking…' : 'Check for updates'}
-          </button>
           <button disabled={!available || scanning} onClick={() => scan({ all: true })}>
             {scanning ? 'Scanning…' : 'Scan all'}
           </button>
@@ -243,22 +243,20 @@ export default function Vulnerabilities({ demo, readOnly }) {
         {(images || []).map((i) => (
           <div key={i.imageId} className="img">
             <div className="img-row">
-              <button className="ghost icon" aria-label="Show findings" disabled={i.status !== 'done'} onClick={() => setOpen(open === i.imageId ? null : i.imageId)}>
-                <Chevron open={open === i.imageId} />
+              <button className="ghost icon" aria-label="Open image" onClick={() => onOpen(i.imageId)}>
+                <Chevron open={false} />
               </button>
               <div className="img-name">
-                <b title={i.imageId}>{i.tags[0] || `${i.imageId.slice(7, 19)} (untagged)`}</b>
+                <button className="link img-link" title={i.imageId} onClick={() => onOpen(i.imageId)}>{imageName(i)}</button>
                 {i.tags.length > 1 && <span className="tag">+{i.tags.length - 1}</span>}
                 <div className="sub">
                   used by {i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`} · {fmtBytes(i.size)}
                 </div>
-                <UpdateBadge u={i.update} />
               </div>
               <div className="img-result">
                 {i.status === 'done' && (
                   <>
                     <Counts counts={i.counts} />
-                    <ScanChangeChips changes={i.changes} />
                     <span className="muted small">{i.fixable} fixable · {ago(i.scannedAt)}</span>
                   </>
                 )}
@@ -275,26 +273,10 @@ export default function Vulnerabilities({ demo, readOnly }) {
                 {i.status === 'done' ? 'Rescan' : 'Scan'}
               </button>
             </div>
-            {open === i.imageId && (
-              <ImageDetail
-                image={i}
-                available={available}
-                readOnly={readOnly}
-                onCheck={() => checkUpdates({ imageId: i.imageId })}
-                onRebuild={(project, pull) => setRebuild({ project, pull })}
-              />
-            )}
           </div>
         ))}
       </section>
-
-      {rebuild && (
-        <RebuildModal
-          project={rebuild.project}
-          initialPull={rebuild.pull}
-          onClose={() => { setRebuild(null); load(); }}
-        />
-      )}
+      {rebuildModal}
     </>
   );
 }

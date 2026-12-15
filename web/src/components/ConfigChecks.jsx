@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ago, api } from '../api.js';
+import { api } from '../api.js';
 import { Chevron } from './Icons.jsx';
 import { FixBlock, Text } from './Remedy.jsx';
 
-const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
+export const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
 
 function FixRow({ c, check }) {
   const [open, setOpen] = useState(false);
@@ -17,51 +17,6 @@ function FixRow({ c, check }) {
       </div>
       {open && <FixBlock id={c.id} check={check} />}
     </div>
-  );
-}
-
-function FindingList({ title, items, tone }) {
-  if (!items.length) return null;
-  return (
-    <div className="review-col">
-      <h3 className={tone}>{items.length} {title}</h3>
-      <ul>
-        {items.map((f) => (
-          <li key={`${f.name}|${f.check}`}>
-            <span className={`sev ${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span> <b>{f.name}</b> <span className="muted">{f.title}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function ReviewPanel({ changes, onReviewed }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const none = !changes.added.length && !changes.fixed.length;
-  const review = async () => {
-    setBusy(true);
-    try { await api.securityReview(); await onReviewed(); setError(''); } catch (e) { setError(e.message); }
-    setBusy(false);
-  };
-  return (
-    <section className="panel review">
-      <div className="panel-head">
-        <h2>Since your last review</h2>
-        <span className="muted small" title={new Date(changes.since).toLocaleString()}>{ago(changes.since)}</span>
-        <button className="ghost" disabled={busy || none} onClick={review}>Mark as reviewed</button>
-      </div>
-      {error && <p className="banner">{error}</p>}
-      {none ? (
-        <p className="muted small review-none">No findings have appeared or been fixed.</p>
-      ) : (
-        <div className="review-cols">
-          <FindingList title="new" items={changes.added} tone="bad-text" />
-          <FindingList title="fixed" items={changes.fixed} tone="ok-text" />
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -133,8 +88,6 @@ export default function ConfigChecks({ filter, onFilter }) {
           <span className="hint">via the ignore label</span>
         </div>
       </div>
-
-      {data.changes && <ReviewPanel changes={data.changes} onReviewed={load} />}
 
       <section className="panel">
         <div className="panel-head">

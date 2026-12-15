@@ -8,6 +8,7 @@
 - **Scan to compare**: scans a newer build or version from its registry, without pulling it, and shows what it fixes, what remains and what it brings
 - **Update** a compose project to the newer build through Rebuild; afterwards its new images are scanned (if the old ones were) and the list shows what was fixed and what is new since the previous scan
 - **Packages to upgrade** per image, with the version that fixes each package, the base system and an end-of-life warning, plus the Dockerfile upgrade line for images you build
+- Security is split into four tabs (Config checks, Vulnerabilities, Updates, Changes), and each image opens on its own page with Findings, Packages to upgrade and Update
 - Fix: outgoing connections to far-away registries no longer time out where the container has no IPv6 route
 
 ## 0.3.0

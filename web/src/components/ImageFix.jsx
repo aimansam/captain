@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ago, api } from '../api.js';
 import { CopyButton } from './Remedy.jsx';
 
@@ -13,7 +13,7 @@ function SevDot({ severity }) {
   return <span className={`sev ${s === 'critical' ? 'high' : s}`}>{s}</span>;
 }
 
-function ScanChanges({ changes }) {
+export function ScanChanges({ changes }) {
   const [open, setOpen] = useState(false);
   if (!changes) return null;
   const { fixed, added } = changes;
@@ -59,6 +59,14 @@ function CompareResult({ c, available, onCompare }) {
     return <span className="status-line small"><span className="spinner" />Scanning from the registry…</span>;
   }
   if (c.status === 'error') return <span className="err-text" title={c.error}>Couldn't scan: {c.error}</span>;
+  if (!c.fixed) {
+    return (
+      <span className="small">
+        <b>{c.total} {c.total === 1 ? 'finding' : 'findings'}</b>
+        <span className="muted"> · scan the image in use to see what this fixes</span>
+      </span>
+    );
+  }
   return (
     <span className="small">
       {c.fixed.total ? <><b className="ok-text">Fixes {c.fixed.total}</b>{worst(c.fixed) && ` (${worst(c.fixed)})`}</> : <b>Fixes none</b>}
@@ -96,7 +104,7 @@ function ApplyBuild({ apply, refName, onRebuild, pull = true }) {
   );
 }
 
-function UpdateSection({ image, detail, available, readOnly, onCheck, onCompare, onRebuild }) {
+export function UpdateSection({ image, detail, available, readOnly, onCheck, onCompare, onRebuild }) {
   const u = detail.update;
   if (!image.ref) {
     return <p className="muted small">This image has no tag, so there's nothing to look up. Rebuild it from an updated base image.</p>;
@@ -117,7 +125,7 @@ function UpdateSection({ image, detail, available, readOnly, onCheck, onCompare,
     return (
       <p className="small muted">
         Not in a public registry: it was probably built here (or comes from a private registry). Rebuild it from an
-        updated base image; the packages below show what that would fix.
+        updated base image; its packages to upgrade show what that would fix.
       </p>
     );
   }
@@ -188,7 +196,7 @@ const UPGRADE_CMD = {
   wolfi: 'RUN apk upgrade --no-cache',
 };
 
-function Packages({ detail }) {
+export function Packages({ detail }) {
   const [all, setAll] = useState(false);
   const pk = detail.packages || [];
   const fixes = pk.reduce((n, p) => n + p.count, 0);
@@ -232,23 +240,56 @@ function Packages({ detail }) {
               <code>{cmd}</code> <CopyButton text={cmd} />
             </p>
           )}
-          {!local && <p className="muted small">For a published image, a newer build or version (above) is usually the way to get these.</p>}
+          {!local && <p className="muted small">For a published image, a newer build or version (see Update) is usually the way to get these.</p>}
         </>
       )}
     </div>
   );
 }
 
-/** "How to fix" for one scanned image: what changed, an update that fixes it, packages to upgrade. */
-export default function ImageFix({ image, detail, available, readOnly, onCheck, onCompare, onRebuild }) {
-  return (
-    <div className="fixp">
-      <ScanChanges changes={detail.changes} />
-      <div className="fixp-sec">
-        <h3>Update</h3>
-        <UpdateSection image={image} detail={detail} available={available} readOnly={readOnly} onCheck={onCheck} onCompare={onCompare} onRebuild={onRebuild} />
-      </div>
-      <Packages detail={detail} />
-    </div>
-  );
+/** One image's detail (findings, packages, update and comparisons), polled while a comparison scan runs. */
+export function useImageDetail(imageId, refreshKey) {
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setDetail(await api.securityImage(imageId));
+      setError('');
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [imageId]);
+
+  useEffect(() => { load(); }, [load, refreshKey]);
+
+  const comparing = detail?.update?.compares?.some((c) => c.status === 'queued' || c.status === 'scanning');
+  useEffect(() => {
+    if (!comparing) return undefined;
+    const t = setInterval(load, 1500);
+    return () => clearInterval(t);
+  }, [comparing, load]);
+
+  const compare = async (tag) => {
+    try {
+      await api.securityCompare(imageId, tag);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  return { detail, error, compare };
+}
+
+/** A short label for what the registry has: "newer build", "1.29-alpine available". */
+export function UpdateBadge({ u }) {
+  if (!u || u.status !== 'done') return u?.status === 'checking' ? <span className="upd-badge muted">checking…</span> : null;
+  if (u.inRegistry === false) return <span className="upd-badge muted" title="Not found in a public registry">built here</span>;
+  if (u.newerBuild) return <span className="upd-badge on" title={`A newer build of ${u.tag} is in the registry`}>newer build</span>;
+  const c = u.candidates || {};
+  const next = c.patch || c.minor;
+  if (next) return <span className="upd-badge on" title={`Newer version: ${next}`}>{next} available</span>;
+  if (c.major) return <span className="upd-badge" title={`Newer major version: ${c.major}`}>{c.major} available</span>;
+  return null;
 }

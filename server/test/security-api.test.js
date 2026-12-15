@@ -47,7 +47,9 @@ test('images list shows scan state; a scan completes and exposes CVEs', async ()
   const before = (await t.call('/api/security/images')).json;
   const target = before.find((i) => i.status === 'never');
   assert.ok(target, 'demo has an unscanned image');
-  assert.equal((await t.call(`/api/security/images/${target.imageId}`)).status, 404);
+  const unscanned = (await t.call(`/api/security/images/${target.imageId}`)).json;
+  assert.equal(unscanned.scanned, false);
+  assert.deepEqual(unscanned.vulns, []);
 
   const queued = await t.call('/api/security/scan', { method: 'POST', body: { imageId: target.imageId } });
   assert.equal(queued.status, 202);
