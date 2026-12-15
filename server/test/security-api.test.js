@@ -90,10 +90,15 @@ test('read-only mode allows viewing and scanning but still blocks actions', asyn
 test('apply retags the patched copy and is blocked in read-only mode', async () => {
   const t = await start();
   await t.login();
-  const img = (await t.call('/api/security/images')).json[0];
+  const images = (await t.call('/api/security/images')).json;
+  const img = images.find((i) => i.status === 'done') || images[0];
+  const before = await t.call(`/api/security/images/${encodeURIComponent(img.imageId)}`);
   const r = await t.call('/api/security/apply', { method: 'POST', body: { imageId: img.imageId } });
   assert.equal(r.status, 202);
   assert.ok(r.json.tagged.includes(img.ref));
+  const after = await t.call(`/api/security/images/${encodeURIComponent(img.imageId)}`);
+  assert.deepEqual(after.json.applied.tags, [img.ref]);
+  assert.equal(after.json.applied.original.total, before.json.total, 'original backup count is kept for the revert note');
   const ro = await start({ readOnly: true });
   await ro.login();
   assert.equal((await ro.call('/api/security/apply', { method: 'POST', body: { imageId: img.imageId } })).status, 403);

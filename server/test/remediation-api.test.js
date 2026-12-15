@@ -99,6 +99,7 @@ test('read-only mode allows update checks, comparisons and reviews, but not appl
   assert.equal((await t.call('/api/projects/shop/rebuild', { method: 'POST', body: { pull: true } })).status, 403);
   assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 403);
   assert.equal((await t.call('/api/security/patch', { method: 'POST', body: { imageId: img.imageId } })).status, 403);
+  assert.equal((await t.call('/api/security/patch', { method: 'POST', body: { all: true } })).status, 403);
   assert.equal((await t.call('/api/security/score')).status, 200, 'the score is read-only');
   assert.equal((await t.call('/api/security/auto-update', { method: 'POST', body: { project: 'shop', auto: true } })).status, 403);
   await t.close();
@@ -170,5 +171,41 @@ test('patch: copies the image as <tag>-patched and reports what it fixed', async
   assert.equal(after.patch.result.status, 'done');
   assert.equal(after.patch.result.fixed.total, before.vulns.filter((v) => v.kind === 'os' && v.fixed).length);
   assert.ok(after.patch.result.fixed.total > 0);
+  await t.close();
+});
+
+test('patch all queues every scanned image with fixable system packages', async () => {
+  const t = await start();
+  await t.login();
+  const images = await get(t, '/api/security/images');
+  const eligible = images.filter((i) => i.patch?.plan?.ok && !['queued', 'running', 'done'].includes(i.patch?.result?.status));
+  assert.ok(eligible.length > 0, 'demo has images with fixable system packages');
+  assert.ok(images.every((i) => i.patch && typeof i.patch.available === 'boolean'));
+
+  const r = await t.call('/api/security/patch', { method: 'POST', body: { all: true, apply: true } });
+  assert.equal(r.status, 202);
+  assert.equal(r.json.queued, eligible.length);
+
+  const after = await get(t, '/api/security/images');
+  for (const img of eligible) {
+    const p = after.find((i) => i.imageId === img.imageId);
+    assert.ok(['queued', 'running', 'done'].includes(p.patch.result.status), p.tags[0]);
+    assert.equal(p.patch.result.autoApply, true);
+  }
+  const second = await t.call('/api/security/patch', { method: 'POST', body: { all: true } });
+  assert.equal(second.status, 202);
+  assert.equal(second.json.queued, 0, 'queued, running and already patched images are skipped');
+
+  let progress;
+  for (let i = 0; i < 20; i += 1) {
+    progress = await get(t, '/api/security/progress');
+    if (eligible.some((img) => progress.images[img.imageId]?.patch?.status === 'running')) break;
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(eligible.some((img) => progress.images[img.imageId]?.patch?.status === 'running'));
+  const running = eligible.filter((img) => progress.images[img.imageId]?.patch?.status === 'running');
+  assert.equal(running.length, 1, 'batch patches run one at a time');
+  assert.ok(progress.images[running[0].imageId].patch.output.endsWith('-patched'));
+  assert.equal(progress.images[running[0].imageId].patch.autoApply, true);
   await t.close();
 });

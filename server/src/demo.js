@@ -562,16 +562,32 @@ export async function securityStatus() {
 export function securityProgress() {
   const images = {};
   for (const t of demoTargets()) {
-    images[t.imageId] = { ...scanState(t.image), update: updateState(t.image) };
+    const e = patcher.get(t.imageId);
+    images[t.imageId] = {
+      ...scanState(t.image), update: updateState(t.image),
+      ...(e ? { patch: demoPatchResult(e) } : {}),
+    };
   }
   return { images };
+}
+
+function demoPatchSummary(imageId, image) {
+  const e = patcher.get(imageId);
+  return {
+    available: true, reason: null,
+    plan: patchPlan({ ref: image, scan: scanState(image) }),
+    result: e ? demoPatchResult(e) : null,
+  };
 }
 
 export async function securityImages() {
   const byName = new Map((await listContainers()).map((c) => [c.name, c]));
   return demoTargets()
     .map(({ image, users, ...t }) => {
-      const i = { ...t, ref: image, ...scanState(image), update: updateState(image), exposure: imageExposure(t.containers, byName) };
+      const i = {
+        ...t, ref: image, ...scanState(image), update: updateState(image),
+        patch: demoPatchSummary(t.imageId, image), exposure: imageExposure(t.containers, byName),
+      };
       return { ...i, priority: priorityOf(i) };
     })
     .sort((a, b) => b.containers.length - a.containers.length || a.tags[0].localeCompare(b.tags[0]));
@@ -601,6 +617,7 @@ export async function securityImage(id) {
   const s = scanState(t.image);
   const scanned = s.status === 'done';
   const vulns = scanned ? currentVulns(t.image) : [];
+  const ap = demoApplied.get(id) || null;
   let update = updateState(t.image);
   if (update.status === 'done' && update.inRegistry) {
     const name = t.image.split(':')[0];
@@ -634,6 +651,8 @@ export async function securityImage(id) {
   return {
     imageId: id, ...s, scanned, vulns, packages: packageFixes(vulns), update,
     patch: demoPatchInfo(id, t.image, scanned ? s : null, vulns),
+    applied: ap ? { source: ap.source, patchedId: ap.patchedId, tags: Object.keys(ap.tags), at: ap.at, original: ap.original } : null,
+    patchedReady: null,
     apply: { projects: [...projects.values()], standalone, backups: [] },
   };
 }
@@ -682,6 +701,8 @@ autoUpdater.configure({ project: 'media', auto: true });
 
 export const securityAutoUpdate = () => autoUpdater.overview();
 export const securityAutoUpdateConfigure = async (body) => autoUpdater.configure(body);
+export const securityAutoUpdateApprove = (id) => autoUpdater.approve(id);
+export const securityAutoUpdateDismiss = (id) => autoUpdater.dismiss(id);
 export const securityUpdateAll = () => autoUpdater.updateAll();
 
 // Patching with copa: a job that prints what copa would, then a patched copy without the
@@ -706,8 +727,20 @@ const patcher = createPatcher({
   jobStatus: getJob,
   resolve: async (ref) => imageId(ref),
   scan: () => {},
+  onDone: async (id, entry) => {
+    const r = await securityApplyPatch({ imageId: id });
+    entry.applyJobId = r.jobId || null;
+  },
   pollMs: 500,
 });
+
+function demoPatchResult(e) {
+  return {
+    status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error, startedAt: e.startedAt,
+    autoApply: Boolean(e.apply), applyDone: Boolean(e.applyDone), applyError: e.applyError || null, applyJobId: e.applyJobId || null,
+    applyManual: e.applyManual || [], applyStandalone: e.applyStandalone || [], applyBlocked: e.applyBlocked || [],
+  };
+}
 
 function demoPatchInfo(id, image, scan, vulns) {
   const e = patcher.get(id);
@@ -718,7 +751,7 @@ function demoPatchInfo(id, image, scan, vulns) {
     const counts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
     for (const v of after) counts[v.severity.toLowerCase()] += 1;
     result = {
-      status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error, startedAt: e.startedAt,
+      ...demoPatchResult(e),
       scan: done && { status: 'done', counts, total: after.length, error: null },
       ...(done ? diffScans(vulns.map(vulnKey), after.map(vulnKey)) : {}),
     };
@@ -726,25 +759,127 @@ function demoPatchInfo(id, image, scan, vulns) {
   return { available: true, reason: null, plan: patchPlan({ ref: image, scan }), result };
 }
 
-export async function securityApplyPatch({ imageId: id } = {}) {
+export async function securityActions() {
+  const now = Date.now();
+  return {
+    items: [
+      { id: 'demo-1', kind: 'patch', target: 'redis:7-alpine-patched', project: null, status: 'done', jobId: null, detail: null, error: null, at: now - 3_600_000, endedAt: now - 3_540_000, jobAvailable: false },
+      { id: 'demo-2', kind: 'update', target: 'monitoring', project: 'monitoring', status: 'done', jobId: null, detail: null, error: null, at: now - 86_400_000, endedAt: now - 86_390_000, jobAvailable: false },
+      { id: 'demo-3', kind: 'cleanup', target: 'host', project: null, status: 'done', jobId: null, detail: 'reclaimed 1.2 GB; containers 2, images 1, volumes 1', error: null, at: now - 172_800_000, endedAt: now - 172_800_000, jobAvailable: false },
+    ],
+    deploys: [],
+    retention: { max: 200, maxAgeDays: 90 },
+  };
+}
+
+export async function rollbackProject() {
+  throw err(409, 'No previous deploy is recorded for this project.');
+}
+
+export async function promoteProject(project, { to } = {}) {
+  if (!project || !to) throw err(400, 'bad project name');
+  return { jobId: null, from: project, to, sourceDigests: [] };
+}
+
+export async function securityWebhook({ action = 'check', project = null } = {}) {
+  if (!['check', 'update'].includes(action)) throw err(400, 'unknown webhook action');
+  return { ok: true, action, project };
+}
+
+export async function securityBackup() {
+  return {
+    format: 'captain-backup', version: 1, createdAt: new Date().toISOString(),
+    files: { 'auto-update.json': { projects: [] } },
+  };
+}
+
+export async function securityRestore(backup) {
+  if (!backup || backup.format !== 'captain-backup') throw err(400, 'not a Captain backup');
+  if (backup.version !== 1) throw err(400, 'unsupported backup version');
+  return { restored: Object.keys(backup.files || {}).filter((f) => f.endsWith('.json')), restartRequired: true };
+}
+
+export async function securityAudit() {
+  const a = await securityActions();
+  return { generatedAt: Date.now(), retention: a.retention, actions: a.items };
+}
+
+export async function securityAuditCsv() {
+  const a = await securityActions();
+  const rows = [['time', 'kind', 'target', 'project', 'status', 'jobId', 'endedAt', 'detail', 'error']];
+  for (const x of a.items) {
+    rows.push([new Date(x.at).toISOString(), x.kind, x.target, x.project || '', x.status, x.jobId || '', '', x.detail || '', x.error || '']);
+  }
+  return `${rows.map((r) => r.join(',')).join('\r\n')}\r\n`;
+}
+
+export async function securityReport() {
+  return {
+    generatedAt: Date.now(),
+    policies: { requireDigestPin: false, blockMajorVersions: true, requireHealthCheck: true, requireApproval: false, maintenanceWindow: null },
+    deploys: [],
+    actions: { total: 0, byKind: {}, byStatus: {} },
+  };
+}
+
+export async function securityCatalog() {
+  const projects = new Map();
+  for (const t of demoTargets()) {
+    for (const c of t.containers) {
+      const project = `demo-${t.image.split('/')[0].split(':')[0]}`;
+      const p = projects.get(project) || { project, images: [], services: [] };
+      if (!p.images.includes(t.image)) p.images.push(t.image);
+      p.services.push({
+        service: c, container: c, ref: t.image, imageId: t.imageId,
+        digest: null, update: null, patch: null, scan: null,
+      });
+      projects.set(project, p);
+    }
+  }
+  return {
+    projects: [...projects.values()].map((p) => ({ ...p, auto: false, eligible: true, patched: false, rolling: false, deploy: null })),
+    policies: { maintenanceWindow: null, healthCheck: true, healthTimeoutSec: 90, rolloutOneByOne: false, rolloutWaitSec: 120 },
+  };
+}
+
+const demoApplied = new Map();
+
+export async function securityApplyPatch({ imageId: id, source = 'os' } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');
-  return { tagged: [t.image], jobId: null, projects: [], manual: [], standalone: [] };
+  const s = scanState(t.image);
+  const before = demoApplied.get(id) || null;
+  const original = before?.original
+    || (s.status === 'done' ? { imageId: id, total: s.total ?? 0, fixable: s.fixable ?? 0, counts: s.counts, scannedAt: s.scannedAt || null } : null);
+  demoApplied.set(id, {
+    source, patchedId: imageId(`${t.image}-patched`), tags: before?.tags || { [t.image]: id }, at: Date.now(), original,
+  });
+  return { tagged: [t.image], jobId: null, projects: [], manual: [], standalone: [], blocked: [] };
 }
 
 export async function securityRevert({ imageId: id } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');
-  return { reverted: [t.image], jobId: null, projects: [], manual: [], standalone: [] };
+  demoApplied.delete(id);
+  return { reverted: [t.image], jobId: null, projects: [], manual: [], standalone: [], blocked: [] };
 }
 
-export async function securityPatch({ imageId: id } = {}) {
+export async function securityPatch({ imageId: id, all = false, apply = false } = {}) {
+  if (all) {
+    const items = [];
+    for (const t of demoTargets()) {
+      if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
+      const plan = patchPlan({ ref: t.image, scan: scanState(t.image) });
+      if (plan.ok) items.push({ imageId: t.imageId, plan, apply });
+    }
+    return { queued: patcher.startAll(items) };
+  }
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');
   const s = scanState(t.image);
   const plan = patchPlan({ ref: t.image, scan: s });
   if (!plan.ok) throw err(409, plan.reason);
-  return patcher.start(id, plan);
+  return patcher.start(id, plan, { apply });
 }
 
 export async function securityCompare({ imageId: id, tag } = {}) {

@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { explainFailure } from './jobError.js';
+import { validRef } from './scanner.js';
 import { parseRef } from './updates.js';
 
 // Patching OS packages of an image with Copacetic (copa): it upgrades the image's apk/apt/rpm
@@ -15,6 +17,17 @@ export const COPA_FAMILIES = new Set([
 const TAG_RE = /^[\w][\w.-]{0,127}$/;
 const MAX_PATCHES = 100;
 
+/** Tag for the one patched version of an image; long tags are shortened to keep the suffix. */
+export function patchedTag(tag = 'latest') {
+  return tag.endsWith('-patched') ? tag : `${String(tag).slice(0, 120)}-patched`;
+}
+
+/** Full image reference for the patched copy of a deploy ref (digest refs map to :latest-patched). */
+export function patchedRef(ref) {
+  const { name, tag } = parseRef(ref);
+  return `${name}:${patchedTag(tag || 'latest')}`;
+}
+
 /**
  * Whether an image can be patched, and as what.
  * @param o.ref    the tag the containers use, e.g. redis:7-alpine
@@ -22,6 +35,7 @@ const MAX_PATCHES = 100;
  */
 export function patchPlan({ ref, scan }) {
   if (!ref) return { ok: false, reason: "This image has no tag, so there's nothing to name the patched copy after." };
+  if (!validRef(ref)) return { ok: false, reason: 'This image reference cannot be patched safely.' };
   const { name, tag, digest } = parseRef(ref);
   if (digest || !tag || !TAG_RE.test(tag)) return { ok: false, reason: 'Only images used by tag can be patched.' };
   if (scan?.status !== 'done') return { ok: false, reason: 'Scan the image first: the scan says which system packages need upgrading.' };
@@ -35,14 +49,28 @@ export function patchPlan({ ref, scan }) {
         : 'No system package has a fixed version yet.',
     };
   }
-  const outTag = tag.endsWith('-patched') ? tag : `${tag}-patched`.slice(0, 128);
-  return { ok: true, input: ref, tag: outTag, output: `${name}:${outTag}`, fixable: scan.byKind.os.fixable };
+  const outTag = patchedTag(tag);
+  // An untagged local image (e.g. compose build named "myapp") must be passed as "myapp:latest"
+  // to BuildKit; otherwise copa resolves it by bare name and fails.
+  return { ok: true, input: `${name}:${tag}`, tag: outTag, output: `${name}:${outTag}`, fixable: scan.byKind.os.fixable };
 }
 
 /** The copa command line for a plan. Patches every outdated system package to its latest version. */
 export const copaArgs = (plan, { addr = null, timeout = '15m' } = {}) => [
-  'patch', '-i', plan.input, '-t', plan.tag, '--timeout', timeout, ...(addr ? ['--addr', addr] : []),
+  'patch', '-i', plan.copaInput || plan.input, '-t', plan.tag, '--timeout', timeout, ...(addr ? ['--addr', addr] : []),
 ];
+
+/**
+ * A custom TMPDIR path baked into an image (e.g. LinuxServer Plex's /run/plex-temp) may only be
+ * created at container runtime; package post-install scripts fail during a build without it.
+ * Returns the safe path to create in a temporary base image, or null when nothing is needed.
+ */
+export function tmpdirFix(env = []) {
+  const value = (env || []).map((s) => /^TMPDIR=(.*)$/.exec(String(s))?.[1]).find(Boolean);
+  if (!value || !/^\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(value)) return null;
+  if (['/', '/tmp', '/var/tmp'].includes(value)) return null;
+  return value;
+}
 
 /**
  * Runs patch jobs and remembers their outcome per source image.
@@ -51,8 +79,10 @@ export const copaArgs = (plan, { addr = null, timeout = '15m' } = {}) => [
  * @param o.resolve     (ref) => Promise<imageId>  the patched image's ID once loaded
  * @param o.scan        (imageId) => void          queue a scan of the patched image
  */
-export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, now = Date.now, dataDir = null }) {
+export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, cleanup = null, pollMs = 2000, now = Date.now, dataDir = null }) {
   const patches = new Map(); // source imageId -> { status, plan, jobId, patchedId, startedAt, error }
+  const queue = []; // source imageIds waiting for a batch patch to start
+  let pumping = false;
   // Saved when a patch starts and ends, so the result and the patched image survive a restart.
   // Without a data directory (tests, dev) patches stay in memory only.
   const patchesFile = dataDir ? path.join(dataDir, 'patches.json') : null;
@@ -82,6 +112,10 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
         if (!e?.plan) continue;
         // Captain stopped mid-patch, which also killed the copa process.
         if (e.status === 'running') Object.assign(e, { status: 'failed', error: 'Captain restarted during the patch' });
+        else if (e.status === 'queued') Object.assign(e, { status: 'failed', error: 'Captain restarted before the patch started' });
+        else if (e.apply && !e.applyDone && !e.applyError) {
+          e.applyError = 'Captain restarted before switching to the patched copy; switch it manually';
+        }
         patches.set(imageId, e);
       }
       prune();
@@ -89,18 +123,32 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
     } catch { /* no saved patches yet */ }
   }
 
-  async function follow(entry) {
+  async function follow(entry, imageId) {
     try {
       for (;;) {
-        await new Promise((r) => setTimeout(r, pollMs));
+        await new Promise((r) => setTimeout(r, pollMs).unref());
         let job;
         try { job = await jobStatus(entry.jobId); } catch { Object.assign(entry, { status: 'failed', error: 'the patch job was lost' }); return; }
         if (job.status === 'running') continue;
-        if (job.status !== 'done') { Object.assign(entry, { status: 'failed', error: 'copa failed: see the log' }); return; }
+        if (job.status !== 'done') {
+          Object.assign(entry, {
+            status: 'failed',
+            error: explainFailure(job.output || '', { action: 'copa', fallback: 'see the log' }),
+          });
+          return;
+        }
         try {
           entry.patchedId = await resolve(entry.plan.output);
           entry.status = 'done';
           scan(entry.patchedId);
+          if (entry.apply && onDone) {
+            try {
+              await onDone(imageId, entry);
+              entry.applyDone = true;
+            } catch (e) {
+              entry.applyError = e.message || 'could not switch to the patched copy';
+            }
+          }
         } catch {
           Object.assign(entry, { status: 'failed', error: `copa finished but ${entry.plan.output} isn't in Docker` });
         }
@@ -108,21 +156,105 @@ export function createPatcher({ start, jobStatus, resolve, scan, pollMs = 2000, 
       }
     } finally {
       persist();
+      if (cleanup) {
+        try { await cleanup(entry.plan); } catch { /* temp image cleanup is best effort */ }
+      }
     }
   }
 
+  // Batch patches run one at a time so copa doesn't start many builds at once.
+  function pump() {
+    if (pumping) return;
+    pumping = true;
+    (async () => {
+      try {
+        while (queue.length) {
+          const imageId = queue.shift();
+          const entry = patches.get(imageId);
+          if (!entry || entry.status !== 'queued') continue;
+          try {
+            entry.jobId = await start(entry.plan);
+            entry.status = 'running';
+            persist();
+          } catch (e) {
+            Object.assign(entry, { status: 'failed', error: e.message || 'could not start the patch' });
+            persist();
+            if (cleanup) {
+              try { await cleanup(entry.plan); } catch { /* temp image cleanup is best effort */ }
+            }
+            continue;
+          }
+          await follow(entry, imageId);
+        }
+      } finally {
+        pumping = false;
+        if (queue.length) pump();
+      }
+    })().catch(() => {});
+  }
+
+  const busy = (entry) => entry?.status === 'running' || entry?.status === 'queued';
+
   return {
-    async start(imageId, plan) {
-      if (patches.get(imageId)?.status === 'running') throw Object.assign(new Error('this image is already being patched'), { status: 409 });
-      const entry = { status: 'running', plan, jobId: null, patchedId: null, startedAt: now(), error: null };
-      entry.jobId = await start(plan);
+    async start(imageId, plan, { apply = false } = {}) {
+      if (busy(patches.get(imageId))) throw Object.assign(new Error('this image is already being patched'), { status: 409 });
+      const entry = {
+        status: 'running', plan, jobId: null, patchedId: null, startedAt: now(), error: null,
+        apply: Boolean(apply), applyDone: false, applyError: null, applyJobId: null, applyManual: [], applyStandalone: [], applyBlocked: [],
+      };
       patches.set(imageId, entry);
+      try {
+        entry.jobId = await start(plan);
+      } catch (e) {
+        patches.delete(imageId);
+        persist();
+        throw e;
+      }
       prune();
       persist();
-      follow(entry).catch(() => {});
+      follow(entry, imageId).catch(() => {});
       return { jobId: entry.jobId, output: plan.output };
     },
+    /** Queue patches one at a time; returns how many were queued. */
+    startAll(items = []) {
+      let queued = 0;
+      for (const { imageId, plan, apply = false } of items) {
+        if (busy(patches.get(imageId))) continue;
+        patches.set(imageId, {
+          status: 'queued', plan, jobId: null, patchedId: null, startedAt: now(), error: null,
+          apply: Boolean(apply), applyDone: false, applyError: null, applyJobId: null, applyManual: [], applyStandalone: [], applyBlocked: [],
+        });
+        queue.push(imageId);
+        queued += 1;
+      }
+      if (queued) {
+        prune();
+        persist();
+        pump();
+      }
+      return queued;
+    },
     get: (imageId) => patches.get(imageId) || null,
+    /** Forget a patch result, e.g. after an upstream update replaced the tag. */
+    forget(imageId) {
+      if (patches.delete(imageId)) {
+        persist();
+        return true;
+      }
+      return false;
+    },
+    /** Per-image patch state for polling without the full image detail. */
+    progress() {
+      const out = {};
+      for (const [imageId, e] of patches) {
+        out[imageId] = {
+          status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error || null, startedAt: e.startedAt || null,
+          autoApply: Boolean(e.apply), applyDone: Boolean(e.applyDone), applyError: e.applyError || null, applyJobId: e.applyJobId || null,
+          applyManual: e.applyManual || [], applyStandalone: e.applyStandalone || [], applyBlocked: e.applyBlocked || [],
+        };
+      }
+      return out;
+    },
     /** Patched images to keep scan results for, though no container uses them yet. */
     patchedIds: () => new Set([...patches.values()].map((p) => p.patchedId).filter(Boolean)),
   };

@@ -144,9 +144,10 @@ function Dashboard({ onLogout, readOnly, demo }) {
 
   return (
     <div className={`shell ${navOpen ? 'nav-open' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <Sidebar page={page} system={system} readOnly={readOnly} demo={demo} onLogout={logout} />
       {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
       <header className="mobile-bar">
         <button className="ghost icon" aria-label="Menu" onClick={() => setNavOpen(true)}><Menu /></button>
         <span className="brand"><Anchor /><b>Captain</b></span>

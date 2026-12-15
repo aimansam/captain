@@ -27,7 +27,7 @@ export default function LogsDrawer({ container, onClose }) {
   }, [onClose]);
 
   return (
-    <aside className="drawer" role="dialog" aria-label={`Logs for ${container.name}`} ref={drawerRef}>
+    <aside className="drawer" role="dialog" aria-modal="true" aria-label={`Logs for ${container.name}`} ref={drawerRef}>
       <div className="drawer-head">
         <b>{container.name}</b>
         <span className="muted small">last 200 lines</span>

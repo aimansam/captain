@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copaArgs, createPatcher, patchPlan } from '../src/patch.js';
+import { copaArgs, createPatcher, patchPlan, patchedRef, patchedTag, tmpdirFix } from '../src/patch.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'captain-patch-'));
 
@@ -15,6 +15,9 @@ const scan = (extra = {}) => ({
 test('patchPlan: names the copy <tag>-patched and refuses what copa cannot do', () => {
   assert.deepEqual(patchPlan({ ref: 'redis:7-alpine', scan: scan() }),
     { ok: true, input: 'redis:7-alpine', tag: '7-alpine-patched', output: 'redis:7-alpine-patched', fixable: 6 });
+  assert.deepEqual(patchPlan({ ref: 'simple-app-app', scan: scan() }),
+    { ok: true, input: 'simple-app-app:latest', tag: 'latest-patched', output: 'simple-app-app:latest-patched', fixable: 6 },
+    'untagged local images get an explicit latest tag for copa');
   assert.equal(patchPlan({ ref: 'ghcr.io/org/app:1.2-patched', scan: scan() }).output, 'ghcr.io/org/app:1.2-patched', 'patching again keeps the name');
   const no = (ref, s) => patchPlan({ ref, scan: s });
   assert.match(no(null, scan()).reason, /no tag/);
@@ -24,12 +27,36 @@ test('patchPlan: names the copy <tag>-patched and refuses what copa cannot do', 
   assert.match(no('x:1', scan({ os: { family: 'windows' } })).reason, /can't patch windows/);
   assert.match(no('x:1', scan({ byKind: { os: { fixable: 0 }, app: { fixable: 3 } } })).reason, /app libraries/);
   assert.match(no('x:1', scan({ byKind: { os: { fixable: 0 }, app: { fixable: 0 } } })).reason, /No system package/);
+  assert.match(no('bad ref:tag', scan()).reason, /cannot be patched safely/);
+  assert.equal(patchPlan({ ref: 'localhost:5000/app', scan: scan() }).output, 'localhost:5000/app:latest-patched');
+});
+
+test('patched refs and long tags keep a valid -patched suffix', () => {
+  const tag = patchedTag('a'.repeat(128));
+  assert.equal(tag.length, 128);
+  assert.ok(tag.endsWith('-patched'));
+  assert.equal(patchedTag('latest-patched'), 'latest-patched');
+  assert.equal(patchedRef('redis:7-alpine'), 'redis:7-alpine-patched');
+  assert.equal(patchedRef('localhost:5000/app'), 'localhost:5000/app:latest-patched');
+  assert.equal(patchedRef(`repo/app@sha256:${'a'.repeat(64)}`), 'repo/app:latest-patched');
 });
 
 test('copaArgs passes a BuildKit address only when set', () => {
   const plan = patchPlan({ ref: 'nginx:1.27-alpine', scan: scan() });
   assert.deepEqual(copaArgs(plan), ['patch', '-i', 'nginx:1.27-alpine', '-t', '1.27-alpine-patched', '--timeout', '15m']);
+  assert.deepEqual(copaArgs({ ...plan, copaInput: 'nginx:prep' })[2], 'nginx:prep', 'a prepared base image is patched instead');
   assert.deepEqual(copaArgs(plan, { addr: 'tcp://buildkit:1234' }).slice(-2), ['--addr', 'tcp://buildkit:1234']);
+});
+
+test('tmpdirFix detects custom image TMPDIR paths that package scripts need', () => {
+  assert.equal(tmpdirFix(['PATH=/bin', 'TMPDIR=/run/plex-temp']), '/run/plex-temp');
+  assert.equal(tmpdirFix(['TMPDIR=/opt/app/tmp']), '/opt/app/tmp');
+  assert.equal(tmpdirFix(['TMPDIR=/tmp']), null);
+  assert.equal(tmpdirFix(['TMPDIR=/var/tmp']), null);
+  assert.equal(tmpdirFix(['TMPDIR=/']), null);
+  assert.equal(tmpdirFix(['TMPDIR=relative/path']), null);
+  assert.equal(tmpdirFix(['TMPDIR=/run/a b']), null);
+  assert.equal(tmpdirFix([]), null);
 });
 
 test('patcher: runs the job, finds the patched image and scans it; one at a time per image', async () => {
@@ -60,6 +87,24 @@ test('patcher: a failed copa run is reported, not scanned', async () => {
   for (let i = 0; i < 100 && p.get('sha256:src').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
   assert.equal(p.get('sha256:src').status, 'failed');
   assert.match(p.get('sha256:src').error, /see the log/);
+
+  const withOutput = createPatcher({
+    start: async () => 'j2',
+    jobStatus: () => ({ status: 'failed', output: 'time="x" level=error msg="failed to solve: object required"\n' }),
+    resolve: async () => 'x', scan: () => assert.fail('no scan'), pollMs: 2,
+  });
+  await withOutput.start('sha256:src2', patchPlan({ ref: 'redis:7', scan: scan() }));
+  for (let i = 0; i < 100 && withOutput.get('sha256:src2').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.match(withOutput.get('sha256:src2').error, /failed to solve: object required/);
+
+  const full = createPatcher({
+    start: async () => 'j3',
+    jobStatus: () => ({ status: 'failed', output: 'failed to solve: write /tmp/x: no space left on device\n' }),
+    resolve: async () => 'x', scan: () => assert.fail('no scan'), pollMs: 2,
+  });
+  await full.start('sha256:src3', patchPlan({ ref: 'redis:7', scan: scan() }));
+  for (let i = 0; i < 100 && full.get('sha256:src3').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.match(full.get('sha256:src3').error, /Docker storage is full/);
 });
 
 test('patcher: a finished patch and its patched image survive a restart', async () => {
@@ -117,4 +162,104 @@ test('patcher: a patch interrupted by a restart is marked failed, not left runni
   assert.match(again.get('sha256:src').error, /restarted/);
   job.status = 'done'; // let the first patcher's follow loop finish
   for (let i = 0; i < 100 && p.get('sha256:src').status === 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
+});
+
+test('patcher: startAll queues patches one at a time and skips images already patching', async () => {
+  const jobs = new Map();
+  const started = [];
+  const scanned = [];
+  const p = createPatcher({
+    start: async (plan) => {
+      const id = `j${started.length + 1}`;
+      started.push(plan.input);
+      jobs.set(id, { status: 'running' });
+      return id;
+    },
+    jobStatus: (id) => jobs.get(id),
+    resolve: async (ref) => `sha256:${ref.length}`,
+    scan: (id) => scanned.push(id),
+    pollMs: 2,
+  });
+  const plan = (ref) => patchPlan({ ref, scan: scan() });
+  const items = [
+    { imageId: 'sha256:one', plan: plan('redis:7-alpine') },
+    { imageId: 'sha256:two', plan: plan('nginx:1.27-alpine') },
+  ];
+  assert.equal(p.startAll(items), 2);
+  assert.equal(p.get('sha256:one').status, 'queued');
+  assert.equal(p.get('sha256:two').status, 'queued');
+  assert.equal(p.startAll(items), 0, 'already queued or running images are skipped');
+
+  for (let i = 0; i < 100 && p.get('sha256:one').status !== 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(p.get('sha256:one').status, 'running');
+  assert.equal(p.get('sha256:two').status, 'queued');
+  assert.deepEqual(started, ['redis:7-alpine'], 'only the first patch runs at a time');
+  assert.equal(p.progress()['sha256:one'].status, 'running');
+
+  jobs.get('j1').status = 'done';
+  for (let i = 0; i < 100 && p.get('sha256:two').status !== 'running'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(p.get('sha256:one').status, 'done');
+  assert.equal(p.get('sha256:two').status, 'running');
+  assert.deepEqual(started, ['redis:7-alpine', 'nginx:1.27-alpine']);
+
+  jobs.get('j2').status = 'done';
+  for (let i = 0; i < 100 && p.get('sha256:two').status !== 'done'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(p.get('sha256:two').status, 'done');
+  assert.deepEqual(scanned, ['sha256:22', 'sha256:25']);
+});
+
+test('patcher: runs onDone after a patch marked to apply, and records apply errors', async () => {
+  const jobs = new Map();
+  const applied = [];
+  const cleaned = [];
+  const p = createPatcher({
+    start: async () => { const id = `j${jobs.size + 1}`; jobs.set(id, { status: 'done' }); return id; },
+    jobStatus: (id) => jobs.get(id),
+    resolve: async (ref) => `sha256:${ref.length}`,
+    scan: () => {},
+    onDone: async (imageId) => { applied.push(imageId); },
+    cleanup: async (plan) => { cleaned.push(plan.input); },
+    pollMs: 2,
+  });
+  await p.start('sha256:src', patchPlan({ ref: 'redis:7-alpine', scan: scan() }), { apply: true });
+  for (let i = 0; i < 100 && p.get('sha256:src').status !== 'done'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  const entry = p.get('sha256:src');
+  assert.deepEqual(applied, ['sha256:src']);
+  assert.deepEqual(cleaned, ['redis:7-alpine']);
+  assert.equal(entry.apply, true);
+  assert.equal(entry.applyDone, true);
+  assert.equal(entry.applyError, null);
+
+  const failed = createPatcher({
+    start: async () => 'j', jobStatus: () => ({ status: 'done' }), resolve: async () => 'sha256:x', scan: () => {},
+    onDone: async () => { throw new Error('no compose files'); }, pollMs: 2,
+  });
+  await failed.start('sha256:src2', patchPlan({ ref: 'nginx:1.27-alpine', scan: scan() }), { apply: true });
+  for (let i = 0; i < 100 && failed.get('sha256:src2').status !== 'done'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  const bad = failed.get('sha256:src2');
+  assert.equal(bad.status, 'done');
+  assert.equal(bad.applyDone, false);
+  assert.match(bad.applyError, /no compose files/);
+});
+
+test('patcher: a queued patch interrupted by restart is marked failed', async () => {
+  const dir = tmp();
+  const jobs = new Map();
+  const p = createPatcher({
+    start: async () => { const id = `j${jobs.size + 1}`; jobs.set(id, { status: 'running' }); return id; },
+    jobStatus: (id) => jobs.get(id), resolve: async () => 'x', scan: () => {}, pollMs: 20, dataDir: dir,
+  });
+  const plan = (ref) => patchPlan({ ref, scan: scan() });
+  p.startAll([
+    { imageId: 'sha256:one', plan: plan('redis:7-alpine') },
+    { imageId: 'sha256:two', plan: plan('nginx:1.27-alpine') },
+  ]);
+  assert.equal(p.get('sha256:two').status, 'queued');
+  const again = createPatcher({
+    start: async () => 'x', jobStatus: () => ({}), resolve: async () => 'x', scan: () => {}, dataDir: dir,
+  });
+  assert.equal(again.get('sha256:one').status, 'failed');
+  assert.equal(again.get('sha256:two').status, 'failed');
+  assert.match(again.get('sha256:two').error, /before the patch started/);
+  for (const job of jobs.values()) job.status = 'done';
 });

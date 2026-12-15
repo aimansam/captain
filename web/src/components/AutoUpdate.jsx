@@ -11,7 +11,12 @@ const inTime = (ms) => {
   return `in ${Math.round(s / 86400)} d`;
 };
 
-const why = (p) => (p.self ? 'Captain itself: update it with the install script' : 'its compose files are not reachable from Captain');
+const why = (p) => {
+  if (p.self) return 'Captain itself: update it with the install script';
+  if (p.patched) return 'an app patch is applied: revert it before updating';
+  if (p.digestPinned === false) return 'image is not pinned by digest (policy requires digest pinning)';
+  return 'its compose files are not reachable from Captain';
+};
 
 function ItemStatus({ item, onLog }) {
   if (item.status === 'queued') return <span className="muted small">waiting</span>;
@@ -72,8 +77,15 @@ export function UpdateAllConfirm({ projects, onCancel, onStarted }) {
         Their containers restart briefly; volumes are kept. Containers started without compose aren't included.
       </p>
       <ul className="batch-list">
-        {go.map((p) => <li key={p.project}><b>{p.project}</b><span className="muted small">{p.updates.join(', ')}</span></li>)}
+        {go.map((p) => <li key={p.project}><b>{p.project}</b><span className="muted small">{p.updates.join(', ')}{p.repatch ? ' · OS patch will be re-applied' : ''}</span></li>)}
       </ul>
+      {go.some((p) => p.repatch) && (
+        <p className="muted small">OS-patched projects are pulled and recreated, then patched again with copa and switched automatically.</p>
+      )}
+      <p className="muted small">
+        To preview what a build fixes before switching, open the image's Updates tab and use <b>Scan to compare</b>:
+        Captain scans the candidate tag/digest from the registry and shows fixed, remaining and new findings.
+      </p>
       {left.length > 0 && (
         <p className="muted small">
           Not included: {left.map((p) => `${p.project} (${why(p)})`).join('; ')}.
@@ -116,6 +128,9 @@ export function AutoUpdatePanel({ overview, readOnly, onChange }) {
   const on = overview.projects.filter(autoOf);
   const disabled = readOnly || !overview.allowed;
 
+  const onAction = async (promise) => {
+    try { await promise; setError(''); await onChange(); } catch (e) { setError(e.message); }
+  };
   const set = async (body, optimistic) => {
     setPending((x) => ({ ...x, ...optimistic }));
     try {
@@ -141,6 +156,8 @@ export function AutoUpdatePanel({ overview, readOnly, onChange }) {
           {disabled ? 'Read-only mode: nothing is updated automatically.'
             : on.length ? <>{on.map((p) => p.project).join(', ')} · {EVERY[interval].toLowerCase()}{overview.nextRun && <> · next {inTime(overview.nextRun)}</>}</>
               : 'Switch on the projects that should take newer builds by themselves.'}
+          {overview.maintenanceWindow && <span className="muted small"> · window {overview.maintenanceWindow} UTC</span>}
+          {overview.policy?.requireApproval && <span className="muted small"> · approval required (scheduled updates paused)</span>}
         </span>
         <button className="ghost" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Settings'}</button>
       </div>
@@ -172,6 +189,24 @@ export function AutoUpdatePanel({ overview, readOnly, onChange }) {
               </li>
             ))}
           </ul>
+          {overview.pendingApprovals?.length > 0 && (
+            <>
+              <h3>Pending approvals</h3>
+              <ul className="run-list">
+                {overview.pendingApprovals.map((a) => (
+                  <li key={a.id}>
+                    <span className="small"><b>{a.projects.map((p) => p.project).join(', ')}</b> · requested {ago(a.createdAt)}</span>
+                    {!disabled && (
+                      <>
+                        {' '}<button className="small-btn" onClick={() => onAction(api.autoUpdateApprove(a.id))}>Approve</button>
+                        {' '}<button className="ghost small-btn" onClick={() => onAction(api.autoUpdateDismiss(a.id))}>Dismiss</button>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {overview.history.length > 0 && (
             <>
               <h3>Recent runs</h3>

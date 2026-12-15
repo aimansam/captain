@@ -243,6 +243,24 @@ test('a later scan of the same containers says what was fixed and what is new, a
   assert.equal(again.summary(ID).changes, null);
 });
 
+test('a pending scan picks up container lineage when an image is switched in', async () => {
+  const dir = tmp();
+  const file = path.join(dir, 'report.json');
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-1', 'CRITICAL'], ['CVE-2', 'HIGH']])));
+  const script = `setTimeout(()=>process.stdout.write(require('fs').readFileSync(${JSON.stringify(file)})), 100)`;
+  const s = createScanner({ bin: process.execPath, buildArgs: () => ['-e', script], dataDir: dir, timeoutMs: 5000 });
+  s.scan(ID, { lineage: ['web'] });
+  await s.idle();
+
+  fs.writeFileSync(file, JSON.stringify(report([['CVE-2', 'HIGH'], ['CVE-3', 'LOW']])));
+  assert.equal(s.scan(ID2), true, 'the patched copy is scanned before it is in use');
+  assert.equal(s.scan(ID2, { lineage: ['web'] }), false, 'switching it in adds the container lineage');
+  await s.idle();
+  const ch = s.summary(ID2).changes;
+  assert.equal(ch.previousImageId, ID);
+  assert.deepEqual([ch.fixed.total, ch.added.total], [1, 1]);
+});
+
 test('update candidates are scanned from their registry, not from Docker', async () => {
   const dir = tmp();
   const file = path.join(dir, 'report.json');

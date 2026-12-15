@@ -54,6 +54,7 @@ export default function ContainerRow({ c, stat, busy, onAction, onLogs, onAutoSt
         <button
           role="switch"
           aria-checked={autoStart}
+          aria-label={`Auto-start ${c.name}`}
           className={`switch ${autoStart ? 'on' : ''}`}
           title={autoStart
             ? `Starts automatically after reboot (${c.restart}). Click to turn off.`
@@ -66,13 +67,13 @@ export default function ContainerRow({ c, stat, busy, onAction, onLogs, onAutoSt
       <div className="cell actions">
         {readOnly ? null : running ? (
           <>
-            <button className="icon" title="Restart" disabled={busy || c.self} onClick={() => onAction(c, 'restart')}><Restart /></button>
-            <button className="icon danger" title="Stop" disabled={busy || c.self} onClick={() => onAction(c, 'stop')}><Stop /></button>
+            <button className="icon" title="Restart" aria-label={`Restart ${c.name}`} disabled={busy || c.self} onClick={() => onAction(c, 'restart')}><Restart /></button>
+            <button className="icon danger" title="Stop" aria-label={`Stop ${c.name}`} disabled={busy || c.self} onClick={() => onAction(c, 'stop')}><Stop /></button>
           </>
         ) : (
-          <button className="icon ok" title="Start" disabled={busy} onClick={() => onAction(c, 'start')}><Play /></button>
+          <button className="icon ok" title="Start" aria-label={`Start ${c.name}`} disabled={busy} onClick={() => onAction(c, 'start')}><Play /></button>
         )}
-        <button className="icon" title="Logs" onClick={() => onLogs(c)}><Logs /></button>
+        <button className="icon" title="Logs" aria-label={`Logs for ${c.name}`} onClick={() => onLogs(c)}><Logs /></button>
       </div>
     </div>
   );

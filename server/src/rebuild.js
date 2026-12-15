@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { explainFailure } from './jobError.js';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]*$/;
 const MAX_OUTPUT = 200_000;
@@ -63,10 +64,57 @@ const composeBase = (project, spec) =>
 export function commandsFor(project, spec, { pull = false } = {}) {
   const base = composeBase(project, spec);
   const cmds = [];
-  // --ignore-pull-failures: images that exist only here (a patched copy, a local tag) can't be pulled.
-  if (pull) cmds.push([...base, 'pull', '--ignore-buildable', '--ignore-pull-failures']);
-  cmds.push([...base, 'up', '-d', '--build']);
+  // Pull even services that also have a build section (like MISP): updating should use the
+  // registry image, not rebuild source. --ignore-pull-failures keeps local-only tags working.
+  // Without --build, `up -d` starts the pulled image and only builds if an image is missing.
+  if (pull) cmds.push([...base, 'pull', '--ignore-pull-failures']);
+  cmds.push([...base, 'up', '-d', ...(pull ? [] : ['--build'])]);
   return cmds;
+}
+
+/** Topologically order compose services by their depends_on declarations. */
+export function orderServices(cfg) {
+  const services = Object.keys(cfg?.services || {});
+  const deps = new Map(services.map((s) => [s, Object.keys(cfg.services[s]?.depends_on || {})]));
+  const ordered = [];
+  const visiting = new Set();
+  const visited = new Set();
+  const visit = (s) => {
+    if (visited.has(s) || visiting.has(s)) return;
+    visiting.add(s);
+    for (const d of deps.get(s) || []) if (deps.has(d)) visit(d);
+    visiting.delete(s);
+    visited.add(s);
+    ordered.push(s);
+  };
+  for (const s of services) visit(s);
+  return ordered;
+}
+
+async function composeServices(project, spec) {
+  const args = [...composeBase(project, spec), 'config', '--format', 'json'];
+  const out = await new Promise((resolve) => {
+    const child = spawn('docker', args, { env: childEnv() });
+    let text = '';
+    child.stdout.on('data', (d) => { text += d.toString(); });
+    child.on('error', () => resolve(''));
+    child.on('close', (code) => resolve(code === 0 ? text : ''));
+  });
+  try { return orderServices(JSON.parse(out)); } catch { return []; }
+}
+
+// Optional one-service-at-a-time rollout (`ROLLOUT_ONE_BY_ONE=true`): pull everything first,
+// then recreate services in depends_on order, waiting for each to be healthy before the next.
+export async function rolloutCommandsFor(project, spec, { pull = false, waitSec = 120 } = {}) {
+  const services = await composeServices(project, spec);
+  if (services.length <= 1) return { cmds: commandsFor(project, spec, { pull }), services };
+  const base = composeBase(project, spec);
+  const cmds = [];
+  if (pull) cmds.push([...base, 'pull', '--ignore-pull-failures']);
+  for (const service of services) {
+    cmds.push([...base, 'up', '-d', '--wait', '--wait-timeout', String(waitSec), '--force-recreate', '--no-deps', service]);
+  }
+  return { cmds, services };
 }
 
 // Recreate specific services after an image tag was repointed (e.g. to a patched copy).
@@ -74,14 +122,20 @@ export const recreateCommand = (project, spec, services = []) =>
   [...composeBase(project, spec), 'up', '-d', '--force-recreate', ...services];
 
 // Child processes get a minimal environment so Captain's own secrets never reach a build.
-const childEnv = () => ({
-  PATH: process.env.PATH,
-  HOME: '/tmp',
-  DOCKER_HOST: `unix://${process.env.DOCKER_SOCKET || '/var/run/docker.sock'}`,
-  NO_COLOR: '1',
-  COMPOSE_ANSI: 'never',
-  COMPOSE_PROGRESS: 'plain',
-});
+const childEnv = () => {
+  const env = {
+    PATH: process.env.PATH,
+    HOME: '/tmp',
+    DOCKER_HOST: `unix://${process.env.DOCKER_SOCKET || '/var/run/docker.sock'}`,
+    NO_COLOR: '1',
+    COMPOSE_ANSI: 'never',
+    COMPOSE_PROGRESS: 'plain',
+  };
+  // Opt-in registry auth for compose/copa: a read-only directory containing config.json.
+  const cfg = String(process.env.DOCKER_CONFIG || '');
+  if (/^\/[^\0\r\n]+$/.test(cfg)) env.DOCKER_CONFIG = cfg;
+  return env;
+};
 
 const quote = (a) => (/[\s"']/.test(a) ? JSON.stringify(a) : a);
 
@@ -106,7 +160,7 @@ function run(bin, args, append) {
   });
 }
 
-export function startJob(project, cmds, { bin = 'docker' } = {}) {
+export function startJob(project, cmds, { bin = 'docker', onFinish = null } = {}) {
   if ([...jobs.values()].some((j) => j.project === project && j.status === 'running')) {
     throw err(409, `a rebuild of "${project}" is already running`);
   }
@@ -126,13 +180,18 @@ export function startJob(project, cmds, { bin = 'docker' } = {}) {
       const code = await run(bin, args, append);
       if (code !== 0) {
         append(`\n[exited with code ${code}]\n`);
-        Object.assign(job, { status: 'failed', exitCode: code, endedAt: Date.now() });
+        Object.assign(job, {
+          status: 'failed', exitCode: code, endedAt: Date.now(),
+          errorSummary: explainFailure(job.output, { action: bin === 'copa' ? 'Patch' : 'Job', fallback: 'Check the output above.' }),
+        });
         persist();
+        try { onFinish?.({ ...job }); } catch { /* action history is best effort */ }
         return;
       }
     }
     Object.assign(job, { status: 'done', exitCode: 0, endedAt: Date.now() });
     persist();
+    try { onFinish?.({ ...job }); } catch { /* action history is best effort */ }
   })();
   return { jobId: job.id };
 }

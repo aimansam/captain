@@ -152,7 +152,7 @@ export default function CleanupModal({ onClose }) {
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" role="dialog" aria-label="Cleanup" ref={dialogRef}>
+      <div className="modal wide" role="dialog" aria-modal="true" aria-label="Cleanup" ref={dialogRef}>
         <div className="modal-head">
           <h2>Clean up Docker</h2>
           <button className="ghost" onClick={onClose}>Close</button>

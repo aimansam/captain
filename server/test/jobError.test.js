@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { explainFailure, explainReason, lastMeaningfulLine } from '../src/jobError.js';
+
+test('job errors are explained with actionable causes', () => {
+  assert.match(explainFailure('failed to solve: write /x: no space left on device', { action: 'copa' }), /Docker storage is full/);
+  assert.match(explainReason('Error response from daemon: Bind for 0.0.0.0:80 failed: port is already allocated'), /Port conflict/);
+  assert.match(explainReason('open /DATA/app/x: permission denied'), /Permission denied/);
+  assert.match(explainReason('Error response from daemon: pull access denied for foo'), /could not be pulled/);
+  assert.match(explainReason('dial tcp: lookup registry.example: no such host'), /Network or registry unreachable/);
+  assert.match(explainReason('context deadline exceeded'), /timed out/);
+  assert.match(explainReason('stat /home/me/app/docker-compose.yml: no such file or directory'), /required file or path is missing/i);
+  assert.match(explainReason('Error response from daemon: conflict: unable to delete image'), /still used by a container/);
+  assert.match(explainReason('container is running'), /still running/);
+});
+
+test('job error extraction skips command lines and strips log prefixes', () => {
+  const out = '$ docker compose up -d\nstep output\ntime="2026-01-01" level=error msg="failed to solve: boom"\n[exited with code 1]\n';
+  assert.equal(lastMeaningfulLine(out), 'failed to solve: boom');
+  assert.equal(explainFailure('', { action: 'copa', fallback: 'see the log' }), 'copa failed. see the log');
+});

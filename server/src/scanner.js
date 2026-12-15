@@ -108,6 +108,7 @@ export function createScanner({
   const results = new Map(); // imageId -> result of the image Docker has
   const refs = new Map(); // image reference -> result of a registry scan (update candidates)
   const queue = []; // { kind: 'image', id, lineage } | { kind: 'ref', ref }
+  const activeJobs = new Map(); // imageId -> the job currently scanning it
   // Run a couple of scans at once, but only one until the vulnerability database is there (after
   // the first scan), so parallel scans don't all try to download it together.
   const CONCURRENCY = 2;
@@ -206,11 +207,13 @@ export function createScanner({
       const entry = job.kind === 'ref' ? refs.get(job.ref) : results.get(job.id);
       entry.status = 'scanning';
       entry.phase = 'scanning';
+      if (job.kind === 'image') activeJobs.set(job.id, job);
       active += 1;
       run(job, entry)
         .then((result) => finish(job, entry, result))
         .catch(() => {})
         .finally(() => {
+          if (job.kind === 'image') activeJobs.delete(job.id);
           active -= 1;
           pump();
         });
@@ -227,7 +230,15 @@ export function createScanner({
     scan(imageId, { lineage = [] } = {}) {
       if (!validImageId(imageId)) throw Object.assign(new Error('bad image id'), { status: 400 });
       const current = results.get(imageId);
-      if (pending(current)) return false;
+      if (pending(current)) {
+        // An image scanned before it came into use (a patched copy) gets its containers' names
+        // when it is switched in, so Changes can compare it with what they ran before.
+        if (lineage?.length) {
+          const job = queue.find((j) => j.kind === 'image' && j.id === imageId) || activeJobs.get(imageId);
+          if (job) job.lineage = [...lineage].sort();
+        }
+        return false;
+      }
       results.set(imageId, {
         ...(current || {}), imageId, status: 'queued', phase: null, error: null,
       });

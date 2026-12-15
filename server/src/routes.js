@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { TEMPLATES } from './templates.js';
 
 // Container IDs and names, and network and volume names, all use this alphabet. IDs are put into
 // Docker API paths, so nothing else (slashes, dots-only, query characters) may get through.
@@ -24,6 +25,7 @@ export function createRoutes(d) {
   const r = Router();
 
   r.get('/containers', wrap(async (_q, res) => res.json(await d.listContainers())));
+  r.get('/templates', wrap(async (_q, res) => res.json({ templates: TEMPLATES })));
   r.get('/stats', wrap(async (_q, res) => res.json(await d.allStats())));
   r.get('/system', wrap(async (_q, res) => res.json(await d.system())));
   r.get('/overview', wrap(async (_q, res) => res.json(await d.overview())));
@@ -44,7 +46,11 @@ export function createRoutes(d) {
   r.post('/security/updates', wrap(async (req, res) => {
     res.status(202).json(await d.securityUpdates({ imageId: req.body?.imageId, all: req.body?.all === true }));
   }));
-  r.post('/security/patch', wrap(async (req, res) => res.status(202).json(await d.securityPatch({ imageId: req.body?.imageId }))));
+  r.post('/security/patch', wrap(async (req, res) => {
+    res.status(202).json(await d.securityPatch({
+      imageId: req.body?.imageId, all: req.body?.all === true, apply: req.body?.apply === true,
+    }));
+  }));
   r.post('/security/apply', wrap(async (req, res) => {
     res.status(202).json(await d.securityApplyPatch({
       imageId: req.body?.imageId, source: req.body?.source === 'app' ? 'app' : 'os',
@@ -53,11 +59,30 @@ export function createRoutes(d) {
   r.post('/security/revert', wrap(async (req, res) => {
     res.status(202).json(await d.securityRevert({ imageId: req.body?.imageId }));
   }));
+  r.get('/security/actions', wrap(async (_q, res) => res.json(await d.securityActions())));
+  r.get('/security/catalog', wrap(async (_q, res) => res.json(await d.securityCatalog())));
+  r.get('/system/backup', wrap(async (_q, res) => res.json(await d.securityBackup())));
+  r.post('/system/restore', wrap(async (req, res) => res.json(await d.securityRestore(req.body))));
+  r.get('/security/audit', wrap(async (_q, res) => res.json(await d.securityAudit())));
+  r.get('/security/audit.csv', wrap(async (_q, res) => {
+    res.type('text/csv').set('Content-Disposition', 'attachment; filename="captain-audit.csv"').send(await d.securityAuditCsv());
+  }));
+  r.get('/security/report', wrap(async (_q, res) => res.json(await d.securityReport())));
   r.get('/security/score', wrap(async (_q, res) => res.json(await d.securityScore())));
   r.get('/security/auto-update', wrap(async (_q, res) => res.json(await d.securityAutoUpdate())));
   r.post('/security/auto-update', wrap(async (req, res) => {
     const { project, auto, intervalHours } = req.body || {};
     res.json(await d.securityAutoUpdateConfigure({ project, auto, intervalHours }));
+  }));
+  r.post('/security/auto-update/approve', wrap(async (req, res) => {
+    const id = String(req.body?.id || '');
+    if (!id) throw badRequest('missing approval id');
+    res.json(await d.securityAutoUpdateApprove(id));
+  }));
+  r.post('/security/auto-update/dismiss', wrap(async (req, res) => {
+    const id = String(req.body?.id || '');
+    if (!id) throw badRequest('missing approval id');
+    res.json(await d.securityAutoUpdateDismiss(id));
   }));
   r.post('/security/update-all', wrap(async (_q, res) => res.status(202).json(await d.securityUpdateAll())));
   r.post('/security/compare', wrap(async (req, res) => {
@@ -96,6 +121,15 @@ export function createRoutes(d) {
     res.type('text/plain').send(await d.logs(containerId(req), tail));
   }));
 
+  r.post('/projects/:name/promote', wrap(async (req, res) => {
+    if (!validName(req.params.name)) throw badRequest('bad project name');
+    if (!validName(req.body?.to)) throw badRequest('bad target project name');
+    res.status(202).json(await d.promoteProject(req.params.name, { to: req.body.to }));
+  }));
+  r.post('/projects/:name/rollback', wrap(async (req, res) => {
+    if (!validName(req.params.name)) throw badRequest('bad project name');
+    res.status(202).json(await d.rollbackProject(req.params.name));
+  }));
   r.post('/projects/:name/rebuild', wrap(async (req, res) => {
     res.json(await d.startRebuild(req.params.name, { pull: req.body?.pull === true }));
   }));

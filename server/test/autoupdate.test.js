@@ -13,6 +13,8 @@ const TARGETS = [
   { imageId: 'd', tags: ['nginx:1'], users: [user('proxy', null)] },
   { imageId: 'e', tags: ['app:1'], users: [user('app', 'far', { rebuildable: false })] },
   { imageId: 'f', tags: ['captain:latest'], users: [user('captain', 'captain', { self: true })] },
+  { imageId: 'g', tags: ['patched:1'], patched: true, patchSource: 'app', users: [user('patched', 'patchedproj')] },
+  { imageId: 'h', tags: ['os-patched:1'], patched: true, patchSource: 'os', users: [user('osp', 'ospatched')] },
 ];
 const UPDATES = {
   a: { status: 'done', ref: 'grafana/grafana:11', newerBuild: true },
@@ -21,6 +23,8 @@ const UPDATES = {
   d: { status: 'done', ref: 'nginx:1', newerBuild: true },
   e: { status: 'done', ref: 'app:1', newerBuild: true },
   f: { status: 'done', ref: 'captain:latest', newerBuild: true },
+  g: { status: 'done', ref: 'patched:1', newerBuild: true },
+  h: { status: 'done', ref: 'os-patched:1', newerBuild: true },
 };
 
 function fakes({ jobsFail = [] } = {}) {
@@ -57,26 +61,29 @@ const until = async (fn) => {
 
 test('projectsOf: newer builds per compose project, and which Captain may recreate', () => {
   const p = projectsOf(TARGETS, (id) => UPDATES[id]);
-  assert.deepEqual(p.map((x) => x.project), ['captain', 'far', 'monitoring', 'shop']);
+  assert.deepEqual(p.map((x) => x.project), ['captain', 'far', 'monitoring', 'ospatched', 'patchedproj', 'shop']);
   const shop = p.find((x) => x.project === 'shop');
   assert.deepEqual(shop.updates, ['redis:7']); // postgres only has a major version: not a newer build
   assert.deepEqual(shop.containers, ['cache', 'cache2', 'db']);
   assert.equal(shop.eligible, true);
   assert.equal(p.find((x) => x.project === 'far').eligible, false);
   assert.equal(p.find((x) => x.project === 'captain').eligible, false);
+  assert.equal(p.find((x) => x.project === 'patchedproj').eligible, false, 'app-patched projects wait for revert before updating');
+  assert.equal(p.find((x) => x.project === 'ospatched').eligible, true, 'OS-patched projects update and re-patch');
+  assert.equal(p.find((x) => x.project === 'ospatched').repatch, true);
 });
 
 test('updateAll recreates eligible projects one at a time and records the run', async () => {
   const f = fakes({ jobsFail: ['shop'] });
   const a = createAutoUpdater({ dataDir: null, ...f.deps });
   const r = await a.updateAll();
-  assert.deepEqual(r, { started: true, projects: ['monitoring', 'shop'] });
+  assert.deepEqual(r, { started: true, projects: ['monitoring', 'ospatched', 'shop'] });
   await assert.rejects(a.updateAll(), /already running/);
   await until(() => !a.running());
-  assert.deepEqual(f.calls, ['monitoring', 'shop']);
+  assert.deepEqual(f.calls, ['monitoring', 'ospatched', 'shop']);
   const o = await a.overview();
   assert.equal(o.history.length, 1);
-  assert.deepEqual(o.history[0].items.map((i) => [i.project, i.status]), [['monitoring', 'done'], ['shop', 'failed']]);
+  assert.deepEqual(o.history[0].items.map((i) => [i.project, i.status]), [['monitoring', 'done'], ['ospatched', 'done'], ['shop', 'failed']]);
   assert.equal(o.history[0].source, 'manual');
 });
 
@@ -110,6 +117,46 @@ test('auto: opt-in only, waits a full interval, checks first, then updates', asy
   assert.equal(o.history[0].source, 'auto');
   assert.equal(o.nextRun, t + 24 * 3_600_000);
   assert.equal(o.projects.find((p) => p.project === 'shop').auto, true);
+});
+
+test('maintenance window suppresses automatic runs outside the UTC window', async () => {
+  process.env.MAINTENANCE_WINDOW = '02:00-03:00';
+  let t = Date.UTC(2026, 0, 1, 4, 0, 0); // 04:00 outside
+  const f = fakes();
+  const a = createAutoUpdater({ dataDir: null, ...f.deps, now: () => t });
+  a.configure({ project: 'shop', auto: true });
+  t += 24 * 3_600_000;
+  await a.tick();
+  assert.deepEqual(f.calls, [], 'nothing runs outside the maintenance window');
+  assert.equal((await a.overview()).maintenanceWindow, '02:00-03:00');
+
+  let t2 = Date.UTC(2026, 0, 1, 2, 30, 0); // 02:30 inside
+  const f2 = fakes();
+  const b = createAutoUpdater({ dataDir: null, ...f2.deps, now: () => t2 });
+  b.configure({ project: 'shop', auto: true });
+  t2 += 24 * 3_600_000;
+  await b.tick();
+  await until(() => !b.running());
+  assert.deepEqual(f2.calls, ['shop']);
+  delete process.env.MAINTENANCE_WINDOW;
+});
+
+test('approval policy queues scheduled updates until approved', async () => {
+  let t = 1_000_000;
+  const f = fakes();
+  const a = createAutoUpdater({ dataDir: null, ...f.deps, now: () => t, canAutoRun: () => false });
+  a.configure({ project: 'shop', auto: true });
+  t += 24 * 3_600_000;
+  await a.tick();
+  assert.deepEqual(f.calls, [], 'not applied until approved');
+  const o = await a.overview();
+  assert.equal(o.pendingApprovals.length, 1);
+  const id = o.pendingApprovals[0].id;
+  const res = await a.approve(id);
+  assert.equal(res.started, true);
+  await until(() => !a.running());
+  assert.deepEqual(f.calls, ['shop']);
+  assert.equal((await a.overview()).pendingApprovals.length, 0);
 });
 
 test('settings persist; bad input is refused', () => {
