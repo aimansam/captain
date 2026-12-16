@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bindOf, bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from '../src/ports.js';
+import { bindOf, bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from '../src/containers/ports.js';
 import { start } from './helpers.js';
 
 const raw = (IP, PublicPort, PrivatePort, Type = 'tcp') => ({ IP, PublicPort, PrivatePort, Type });

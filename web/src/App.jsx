@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, fmtBytes, UnauthorizedError } from './api.js';
-import ProjectGroup from './components/ProjectGroup.jsx';
-import LogsDrawer from './components/LogsDrawer.jsx';
-import CleanupModal from './components/CleanupModal.jsx';
-import RebuildModal from './components/RebuildModal.jsx';
-import SecurityView from './components/SecurityView.jsx';
-import PortsView from './components/PortsView.jsx';
+import ProjectGroup from './components/containers/ProjectGroup.jsx';
+import LogsDrawer from './components/containers/LogsDrawer.jsx';
+import CleanupModal from './components/cleanup/CleanupModal.jsx';
+import RebuildModal from './components/containers/RebuildModal.jsx';
+import SecurityView from './components/security/SecurityView.jsx';
+import PortsView from './components/containers/PortsView.jsx';
 import { portMatches } from './ports.js';
-import Sidebar from './components/Sidebar.jsx';
-import { ScoreCard } from './components/SecurityOverview.jsx';
-import ThemeToggle from './components/ThemeToggle.jsx';
-import { Anchor, Broom, Menu, Search } from './components/Icons.jsx';
+import Sidebar from './components/layout/Sidebar.jsx';
+import { ScoreCard } from './components/security/SecurityOverview.jsx';
+import ThemeToggle from './components/layout/ThemeToggle.jsx';
+import { Anchor, Broom, Menu, Search } from './components/layout/Icons.jsx';
 import { go, pageOf, useRoute } from './router.js';
 
 const TITLES = {

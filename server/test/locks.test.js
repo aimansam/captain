@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProjectLocks } from '../src/locks.js';
+import { createProjectLocks } from '../src/core/locks.js';
 
 test('project locks block overlapping actions and release cleanly', () => {
   const locks = createProjectLocks();

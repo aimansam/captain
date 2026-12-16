@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanError, createScanner, parseTrivy, validImageId, validRef } from '../src/scanner.js';
+import { cleanError, createScanner, parseTrivy, validImageId, validRef } from '../src/security/scanner.js';
 
 const ID = `sha256:${'a'.repeat(64)}`;
 const ID2 = `sha256:${'b'.repeat(64)}`;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { patchState } from '../src/policy.js';
+import { patchState } from '../src/core/policy.js';
 
 test('patch expiry and upstream-newer policy', () => {
   const now = 100 * 86_400_000;

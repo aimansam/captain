@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copaArgs, createPatcher, patchPlan, patchedRef, patchedTag, tmpdirFix } from '../src/patch.js';
+import { copaArgs, createPatcher, patchPlan, patchedRef, patchedTag, tmpdirFix } from '../src/patching/patch.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'captain-patch-'));
 

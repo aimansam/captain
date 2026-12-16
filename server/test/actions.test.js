@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createActionLog } from '../src/actions.js';
+import { createActionLog } from '../src/core/actions.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'captain-actions-'));
 

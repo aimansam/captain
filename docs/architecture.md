@@ -1,0 +1,79 @@
+# Architecture
+
+Captain is a **modular monolith**: one Node.js process and one React bundle, split into
+well-bounded internal modules that depend on each other through a shared context object.
+
+## Server (`server/src/`)
+
+`index.js` picks the backend (`demo.js` when `DEMO=true`, otherwise the real Docker backend in
+`docker.js`) and `app.js` serves the HTTP API through `http/routes.js`. Both backends expose the
+same `backend` namespace; `demo.js` stays a parallel in-memory implementation used by the tests.
+
+`docker.js` is the **composition root**. It builds one mutable `ctx` object (Docker client, data
+directory, stores, patchers, job runner, shared helpers) and wires the domain factories, each of
+which closes over that context:
+
+```
+server/src/
+  index.js / app.js          entry points, HTTP server
+  docker.js                  composition root + public backend namespace
+  demo.js                    parallel in-memory backend (demo + tests)
+  http/                      routes.js, auth.js
+  core/                      shared stores/helpers: actions, backup, locks, notify,
+                             jobError, policy
+  containers/                containers, cleanup, cleanup-rules, ports
+  deploy/                    deployment, deploy, deploys, rebuild, jobs, autoupdate,
+                             environments, templates
+  security/                  scanner, security, security-config, security-read,
+                             security-image, review, remedy, targets, updates, score
+  patching/                  patching, patch, patch-state, apply, refs
+  catalog/                   catalog, audit
+```
+
+Rules of thumb:
+
+- Domain modules are `createX(ctx)` factories. Cross-module state (`ctx.patchState`,
+  `ctx.scanner`, `ctx.patches`, `ctx.jobs`, `ctx.targets`, `ctx.apply`, …) is reached through `ctx`
+  at call time; modules do not import each other's private state.
+- Pure helpers (`cleanup-rules.js`, `refs.js`, `ports.js`, `remedy.js`, `score.js`, `patch.js`)
+  have no Docker access and are shared with `demo.js` and the tests.
+- Cross-cutting lifecycle jobs (health gate, rescan, re-patch, rollback) live in `deploy/jobs.js`.
+- State files live in `DATA_DIR` (`/data`): scan results, `patches.json`, `app-patches.json`,
+  `applied-patches.json`, deploy records, action history, backups.
+
+## Web (`web/src/`)
+
+The React app is grouped by feature. Shared hooks live in `hooks/`, and the API layer is
+`api.js`.
+
+```
+web/src/
+  main.jsx / App.jsx         entry + shell
+  api.js, router.js, ports.js, patchedRef.js
+  hooks/                     usePolling, useSecurity, usePatchAll, useUpdateAll,
+                             useFocusTrap
+  components/
+    layout/                  Icons, Sidebar, ThemeToggle
+    containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
+                             RebuildModal, LogsDrawer
+    security/                SecurityView, SecurityOverview, ConfigChecks,
+                             Vulnerabilities, ImageRow, SeverityTally, ImageBits,
+                             ImagePage, CveTable, ImageFix, Packages, PatchBox,
+                             Remedy, Changes
+    deploy/                  Updates, DeployCatalog, UpdateHistory, AutoUpdate
+    cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
+```
+
+`usePolling` centralises the interval + focus/visibility refresh loop; `useSecurity` owns the
+shared images/status polling and progress merge; `usePatchAll` and `useUpdateAll` wrap the
+actions and their busy/notice state.
+
+## Where to add things
+
+- New API endpoint: add the handler in `http/routes.js`, the backend function in the matching
+  domain module (and its `ctx` wiring in `docker.js`), and mirror it in `demo.js` if the demo
+  backend should support it.
+- New security check or finding rule: extend `security/security.js` / `security/scanner.js` and
+  its pure helper; update tests under `server/test/`.
+- New UI view or panel: add a component under the matching `components/<feature>/` folder; reuse
+  the hooks rather than adding another `setInterval`.

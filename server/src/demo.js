@@ -1,13 +1,13 @@
 // In-memory fake Docker backend: same interface as docker.js, used when DEMO=true.
 import crypto from 'node:crypto';
-import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security.js';
-import { configFix, diffScans, packageFixes, vulnKey } from './remedy.js';
-import { diffFindings, openFindings } from './review.js';
-import { createAutoUpdater } from './autoupdate.js';
-import { copaArgs, createPatcher, patchPlan } from './patch.js';
-import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './score.js';
-import { summarizeInternal, summarizePorts } from './ports.js';
-import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup-rules.js';
+import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security/security.js';
+import { configFix, diffScans, packageFixes, vulnKey } from './security/remedy.js';
+import { diffFindings, openFindings } from './security/review.js';
+import { createAutoUpdater } from './deploy/autoupdate.js';
+import { copaArgs, createPatcher, patchPlan } from './patching/patch.js';
+import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './security/score.js';
+import { summarizeInternal, summarizePorts } from './containers/ports.js';
+import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './containers/cleanup-rules.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, imageExposure, priorityOf,
-} from '../src/score.js';
+} from '../src/security/score.js';
 
 const port = (host, bind = 'all', proto = 'tcp') => ({ host, hostEnd: host, container: host, containerEnd: host, proto, bind });
 

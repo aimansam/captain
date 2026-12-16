@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { environmentOf, parseEnvironments } from '../src/environments.js';
+import { environmentOf, parseEnvironments } from '../src/deploy/environments.js';
 
 test('project environment labels are parsed safely', () => {
   const spec = 'prod:shop, api; staging:dev-shop;bad; prod:../etc,other';

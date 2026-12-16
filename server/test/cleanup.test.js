@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeContainer, unusedImages, describeVolume, DATA_WARN_BYTES, STALE_DAYS } from '../src/cleanup-rules.js';
+import { judgeContainer, unusedImages, describeVolume, DATA_WARN_BYTES, STALE_DAYS } from '../src/containers/cleanup-rules.js';
 import { start } from './helpers.js';
 
 const MB = 1024 ** 2;

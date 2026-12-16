@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createDeployStore } from '../src/deploys.js';
+import { createDeployStore } from '../src/deploy/deploys.js';
 
 test('deploy store keeps latest record per project and persists', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-deploys-'));

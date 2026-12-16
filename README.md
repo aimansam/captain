@@ -280,6 +280,8 @@ cd web && npm test && npm run lint && npm run build
 
 Regenerate the screenshots and demo GIF with `scripts/screenshots.py` (see the file header).
 
+The code is organized as a modular monolith: the server is split by domain under `server/src/` (`core/`, `containers/`, `deploy/`, `security/`, `patching/`, `catalog/`, `http/`) and the web app by feature under `web/src/components/` (`layout/`, `containers/`, `security/`, `deploy/`, `cleanup/`). See [docs/architecture.md](docs/architecture.md) for the layout and conventions.
+
 ## Roadmap
 
 - Crash and unexpected-stop alerts with an event timeline

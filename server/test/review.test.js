@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createReviewStore, diffFindings, openFindings } from '../src/review.js';
+import { createReviewStore, diffFindings, openFindings } from '../src/security/review.js';
 
 test('open findings leave out accepted ones', () => {
   const report = { checks: [

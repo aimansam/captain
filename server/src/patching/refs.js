@@ -1,0 +1,23 @@
+import { validRef } from '../security/scanner.js';
+import { patchedRef } from './patch.js';
+
+// Split an image reference into the repo and tag Docker's tagging API needs; null for a digest.
+export const tagParts = (ref) => {
+  if (!validRef(ref) || ref.includes('@')) return null;
+  const slash = ref.lastIndexOf('/');
+  const colon = ref.lastIndexOf(':');
+  if (colon <= slash) return { repo: ref, tag: 'latest' };
+  return { repo: ref.slice(0, colon), tag: ref.slice(colon + 1) };
+};
+
+// Matches the tag the web UI builds for the one patched copy: <name>:<tag>-patched (same tag as
+// copa's system patch). Patching again replaces/updates this single patched version.
+export const patchedRefFor = patchedRef;
+
+// Keep the image a switch replaced tagged as <tag>-original, so it doesn't show up as a dangling
+// image while it is still needed for Revert. Cleanup hides these IDs while the switch is active.
+export const backupRef = (ref) => {
+  const parts = tagParts(ref);
+  if (!parts) return null;
+  return `${parts.repo}:${parts.tag.slice(0, 119)}-original`;
+};

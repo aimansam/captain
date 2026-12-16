@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createAutoUpdater, projectsOf } from '../src/autoupdate.js';
+import { createAutoUpdater, projectsOf } from '../src/deploy/autoupdate.js';
 
 const user = (name, project, extra = {}) => ({ name, project, rebuildable: true, self: false, ...extra });
 const TARGETS = [

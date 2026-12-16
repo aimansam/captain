@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explainFailure, explainReason, lastMeaningfulLine } from '../src/jobError.js';
+import { explainFailure, explainReason, lastMeaningfulLine } from '../src/core/jobError.js';
 
 test('job errors are explained with actionable causes', () => {
   assert.match(explainFailure('failed to solve: write /x: no space left on device', { action: 'copa' }), /Docker storage is full/);

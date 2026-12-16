@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
-import { parseTrustProxy } from './auth.js';
+import { parseTrustProxy } from './http/auth.js';
 
 // Node tries each address of a host for only 250 ms by default. Containers often have no IPv6 route,
 // and a registry far away can take longer than that per connection, so every attempt gave up.

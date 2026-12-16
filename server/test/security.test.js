@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, CHECKS, daemonReport, evaluate, riskOf } from '../src/security.js';
+import { buildReport, CHECKS, daemonReport, evaluate, riskOf } from '../src/security/security.js';
 
 // A well-configured container: non-root, limited, healthchecked, pinned, no published ports.
 const clean = (over = {}) => ({

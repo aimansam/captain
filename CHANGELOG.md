@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refactored the server into a modular monolith: `docker.js` is a thin composition root over a shared `ctx` object and domain modules grouped under `server/src/` (`core/`, `containers/`, `deploy/`, `security/`, `patching/`, `catalog/`, `http/`); behavior and the API are unchanged
+- Split the largest web components into feature folders (`components/security/`, `components/deploy/`, `components/cleanup/`, `components/containers/`, `components/layout/`) and added shared hooks (`usePolling`, `useSecurity`, `usePatchAll`, `useUpdateAll`)
+- Added `docs/architecture.md` describing the server and web module layout and conventions
 - Unknown `/api/...` paths now answer with a JSON 404 instead of the web page
 - `COPA_BUILDKIT_ADDR` is passed through by the install script and the example compose file
 - Dependencies: dockerode 5 (drops a vulnerable `uuid`), Vite 8, Express 5, React 19; `npm audit` is clean for the server and the web app

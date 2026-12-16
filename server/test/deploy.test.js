@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDeployChanges, evaluateDeployHealth } from '../src/deploy.js';
+import { buildDeployChanges, evaluateDeployHealth } from '../src/deploy/deploy.js';
 
 const c = (state, extra = {}) => ({ Name: '/shop-app-1', State: { Status: state, ...extra } });
 

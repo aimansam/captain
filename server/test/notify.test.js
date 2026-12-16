@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNotifier } from '../src/notify.js';
+import { createNotifier } from '../src/core/notify.js';
 
 test('notifier posts JSON events to the configured webhook and stays silent without one', async () => {
   const calls = [];

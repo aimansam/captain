@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { start } from './helpers.js';
-import { parseCookies, parseTrustProxy } from '../src/auth.js';
-import { validName } from '../src/routes.js';
+import { parseCookies, parseTrustProxy } from '../src/http/auth.js';
+import { validName } from '../src/http/routes.js';
 import { detectSelfId } from '../src/docker.js';
-import { configureJobs, getJob, startJob } from '../src/rebuild.js';
+import { configureJobs, getJob, startJob } from '../src/deploy/rebuild.js';
 
 const GRAFANA = Buffer.from('grafana').toString('hex').padEnd(64, '0');
 

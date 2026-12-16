@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commandsFor, composeSpec, getJob, startJob, validProjectName } from '../src/rebuild.js';
+import { commandsFor, composeSpec, getJob, startJob, validProjectName } from '../src/deploy/rebuild.js';
 import { start } from './helpers.js';
 
 const until = async (fn, ms = 5000) => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderServices } from '../src/rebuild.js';
+import { orderServices } from '../src/deploy/rebuild.js';
 
 test('compose services are ordered by depends_on', () => {
   const cfg = {

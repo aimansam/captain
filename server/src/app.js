@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
-import { createAuth } from './auth.js';
-import { createRoutes } from './routes.js';
+import { createAuth } from './http/auth.js';
+import { createRoutes } from './http/routes.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

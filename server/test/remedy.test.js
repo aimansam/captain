@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, configFix, diffScans, memLimitFor, packageFixes, vulnKey } from '../src/remedy.js';
+import { compareVersions, configFix, diffScans, memLimitFor, packageFixes, vulnKey } from '../src/security/remedy.js';
 
 const MB = 1024 ** 2;
 const compose = (service, extra = {}) => ({

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createUpdateChecker, listTags, parseRef, parseVersion, pickCandidates } from '../src/updates.js';
+import { createUpdateChecker, listTags, parseRef, parseVersion, pickCandidates } from '../src/security/updates.js';
 
 test('image references are split into registry, repository, tag and digest', () => {
   assert.deepEqual(parseRef('nginx'), { registry: 'registry-1.docker.io', repo: 'library/nginx', name: 'nginx', tag: 'latest', digest: null });
