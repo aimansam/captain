@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ago, api } from '../api.js';
+import { useUpdateAll } from '../hooks/useUpdateAll.js';
 
 const EVERY = { 6: 'Every 6 hours', 12: 'Every 12 hours', 24: 'Every day', 168: 'Every week' };
 
@@ -56,20 +57,9 @@ export function BatchPanel({ batch, onLog, onDismiss }) {
 
 /** Confirm step for Update all: what will be recreated, and what is left out. */
 export function UpdateAllConfirm({ projects, onCancel, onStarted }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const go = projects.filter((p) => p.eligible && p.updates.length);
   const left = projects.filter((p) => !p.eligible && p.updates.length);
-  const start = async () => {
-    setBusy(true);
-    try {
-      await api.updateAll();
-      await onStarted();
-    } catch (e) {
-      setError(e.message);
-      setBusy(false);
-    }
-  };
+  const { busy, error, start } = useUpdateAll(onStarted);
   return (
     <div className="confirm-box">
       <p className="small">

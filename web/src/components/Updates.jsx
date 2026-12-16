@@ -4,7 +4,8 @@ import { AutoUpdatePanel, BatchPanel, UpdateAllConfirm } from './AutoUpdate.jsx'
 import { Chevron } from './Icons.jsx';
 import { UpdateSection, useImageDetail } from './ImageFix.jsx';
 import RebuildModal from './RebuildModal.jsx';
-import { CopyButton } from './Remedy.jsx';
+import { DeployCatalog } from './DeployCatalog.jsx';
+import { UpdateHistory } from './UpdateHistory.jsx';
 import { Counts, imageName } from './Vulnerabilities.jsx';
 
 // Which group an image falls in, from its update check.
@@ -250,117 +251,10 @@ export default function Updates({ readOnly, onOpenImage }) {
 
       {auto && <AutoUpdatePanel overview={auto} readOnly={readOnly} onChange={load} />}
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Deploy catalog</h2>
-          <span className="muted small">
-            {catalog.projects.length} compose {catalog.projects.length === 1 ? 'project' : 'projects'}
-            {catalog.policies.maintenanceWindow ? ` · window ${catalog.policies.maintenanceWindow} UTC` : ''}
-            {catalog.policies.rolloutOneByOne ? ' · one service at a time' : ''}
-          </span>
-        </div>
-        {!catalog.projects.length ? (
-          <p className="muted small">No compose projects found.</p>
-        ) : (
-          <div className="action-list">
-            {catalog.projects.map((p) => (
-              <div key={p.project} className="action-row">
-                <b>{p.project}</b>
-                <span className="muted small">{p.images.join(', ')}</span>
-                {p.environment && <span className="tag">{p.environment}</span>}
-                <span className={`tag ${p.auto ? 'ok' : ''}`}>{p.auto ? 'auto-update' : 'manual'}</span>
-                {p.patched && <span className="tag">patched</span>}
-                {p.rolling && <span className="tag">one-by-one</span>}
-                {p.deploy?.status && <span className={`small ${p.deploy.status === 'healthy' ? 'ok-text' : p.deploy.status === 'rolled-back' ? 'err-text' : 'muted'}`}>deploy: {p.deploy.status}</span>}
-                <span className="muted small">
-                  {p.services.map((s) => `${s.service || s.container}: ${s.ref || s.imageId.slice(7, 19)}`).join(' · ')}
-                </span>
-                {p.environment === 'staging' && p.deploy?.status === 'healthy' && catalog.projects
-                  .filter((t) => t.environment && t.environment !== p.environment)
-                  .map((t) => (
-                    <button key={t.project} className="ghost small-btn" disabled={!!rolling || readOnly}
-                      title={`Promote ${p.project} to ${t.project} using the normal update/health/rollback pipeline`}
-                      onClick={() => promote(p.project, t.project)}>
-                      {rolling === `${p.project}->${t.project}` ? 'Promoting…' : `Promote → ${t.project}`}
-                    </button>
-                  ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <DeployCatalog catalog={catalog} rolling={rolling} readOnly={readOnly} onPromote={promote} />
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Recent actions</h2>
-          <span className="muted small">
-            last {actions.retention?.max ?? 200} / {actions.retention?.maxAgeDays ?? 90} days
-          </span>
-          <a className="ghost small-btn" href="/api/security/audit" target="_blank" rel="noreferrer">Export JSON</a>
-          <a className="ghost small-btn" href="/api/security/audit.csv" download>Export CSV</a>
-        </div>
-        {!actions.items?.length ? (
-          <p className="muted small">No actions recorded yet.</p>
-        ) : (
-          <div className="action-list">
-            {actions.items.map((a) => {
-              const deploy = (actions.deploys || []).find((d) => d.project === a.project);
-              const canRollback = a.project && ['update', 'rebuild'].includes(a.kind) && a.status === 'done'
-                && deploy?.status === 'healthy' && deploy.previous?.length > 0;
-              return (
-                <div key={a.id} className="action-row">
-                  <span className="tag">{a.kind}</span>
-                  <span className="small">
-                    <b>{a.target}</b>{a.detail ? ` · ${a.detail}` : ''}
-                  </span>
-                  <span className={`small ${a.status === 'done' ? 'ok-text' : a.status === 'running' ? 'muted' : 'err-text'}`}>
-                    {a.status}
-                  </span>
-                  <span className="muted small">
-                    {ago(a.at)}{a.endedAt && a.endedAt > a.at ? ` · ${Math.max(1, Math.round((a.endedAt - a.at) / 1000))}s` : ''}
-                  </span>
-                  {a.error && <span className="err-text small" title={a.error}>{a.error}</span>}
-                  {deploy?.changes?.length > 0 && ['update', 'rebuild'].includes(a.kind) && (
-                    <span className="muted small">
-                      {deploy.changes.map((c) => `${c.ref}: ${c.previousDigest ? String(c.previousDigest).slice(0, 12) : 'new'} → ${c.digest ? String(c.digest).slice(0, 12) : 'removed'}${c.scanDelta != null ? ` (findings ${c.scanBefore} → ${c.scanAfter})` : ''}`).join('; ')}
-                    </span>
-                  )}
-                  {a.jobId && a.jobAvailable && (
-                    <button className="link small" onClick={() => setRebuild({
-                      project: a.project || a.target, jobId: a.jobId, title: `${a.kind}: ${a.target}`,
-                    })}>
-                      log
-                    </button>
-                  )}
-                  {canRollback && (
-                    <button className="ghost small-btn" disabled={!!rolling || readOnly}
-                      title="Restore the image tags from before this deploy and recreate the project"
-                      onClick={() => rollback(a.project)}>
-                      {rolling === a.project ? 'Rolling back…' : 'Rollback'}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Starter templates</h2>
-          <span className="muted small">safe compose defaults · localhost bindings · healthchecks</span>
-        </div>
-        <div className="action-list">
-          {templates.map((t) => (
-            <details key={t.id} className="debug-box">
-              <summary className="small"><b>{t.name}</b> — {t.description}</summary>
-              <pre className="small">{t.compose}</pre>
-              <CopyButton text={t.compose} label={`Copy ${t.name} compose`} />
-            </details>
-          ))}
-        </div>
-      </section>
+      <UpdateHistory actions={actions} templates={templates} rolling={rolling} readOnly={readOnly}
+        onRollback={rollback} onLog={setRebuild} />
 
       {GROUPS.map(([g, title, hint]) => {
         const items = by(g);
