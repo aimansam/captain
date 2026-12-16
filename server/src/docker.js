@@ -1410,7 +1410,12 @@ function forgetStalePatches(targets) {
 // system packages and app libraries together, and `appPatcher` handles images with only app fixes.
 
 function appPatchCommands(detail) {
-  return (detail?.packages || [])
+  // Recompute from findings so the upgrade commands always match the current remediation logic,
+  // not a stale package list saved at scan time.
+  const packages = (Array.isArray(detail?.vulns) && detail.vulns.length)
+    ? packageFixes(detail.vulns)
+    : (detail?.packages || []);
+  return packages
     .filter((p) => p.kind === 'app' && p.upgrade?.command)
     .map((p) => p.upgrade.command);
 }
