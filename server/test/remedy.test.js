@@ -152,15 +152,18 @@ test('app libraries get the command that upgrades them, or a note when they cann
     { id: 'D', pkg: 'golang.org/x/net', installed: '0.20.0', fixed: '0.33.0', severity: 'HIGH', kind: 'app', type: 'gobinary', target: 'usr/share/grafana/bin/grafana' },
     { id: 'E', pkg: 'openssl', installed: '3.0.1', fixed: '3.0.12', severity: 'HIGH' },
     { id: 'F', pkg: 'tar', installed: '6.2.0', fixed: '7.0.0', severity: 'HIGH', kind: 'app', type: 'node-pkg', target: 'Node.js' },
+    { id: 'G', pkg: 'requests', installed: '2.31.0', fixed: '2.32.0', severity: 'HIGH', kind: 'app', type: 'python-pkg', target: 'usr/local/lib/python3.11/site-packages' },
   ]);
   const by = Object.fromEntries(p.map((x) => [x.pkg, x]));
   assert.equal(by['guzzlehttp/guzzle'].upgrade.command, 'composer update guzzlehttp/guzzle --no-interaction --working-dir=/var/www/MISP/app');
-  assert.equal(by.urllib3.upgrade.command, 'pip install --no-cache-dir --upgrade urllib3');
+  assert.equal(by.urllib3.upgrade.command, null);
+  assert.match(by.urllib3.upgrade.note, /pip install --upgrade urllib3/);
   assert.equal(by.express.upgrade.command, 'npm update express --depth 9999 --prefix /app');
   assert.equal(by['golang.org/x/net'].upgrade.command, null);
   assert.match(by['golang.org/x/net'].upgrade.note, /go get golang\.org\/x\/net@latest/);
   assert.equal(by.tar.upgrade.command, null);
   assert.match(by.tar.upgrade.note, /npm update tar/);
+  assert.equal(by.requests.upgrade.command, 'pip install --no-cache-dir --upgrade requests');
   assert.equal(by.openssl.upgrade, undefined, 'system packages are not app upgrades');
 });
 

@@ -343,7 +343,15 @@ export function appUpgrade({ pkg, type = '', target = null } = {}) {
     const dir = appDir(target, /\/?vendor\/composer\/installed\.json$/i);
     return { manager, command: `composer update ${pkg} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
   }
-  if (manager === 'pip') return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
+  if (manager === 'pip') {
+    const t = String(target || '').trim();
+    // A bare "Python" target means Trivy can't tell which environment the package lives in, so an
+    // in-place `pip install` would hit the wrong (system) Python instead of the app's virtualenv.
+    if (!t || t.toLowerCase() === 'python') {
+      return { manager, command: null, note: `No Python environment path found; rebuild the image with pip install --upgrade ${pkg} in CI.` };
+    }
+    return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
+  }
   if (manager === 'npm') {
     const t = String(target || '');
     const dir = /\/?node_modules\//i.test(t)
