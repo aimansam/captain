@@ -7,7 +7,7 @@ import { createAutoUpdater } from './autoupdate.js';
 import { copaArgs, createPatcher, patchPlan } from './patch.js';
 import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './score.js';
 import { summarizeInternal, summarizePorts } from './ports.js';
-import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup.js';
+import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './cleanup-rules.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();

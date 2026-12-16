@@ -1,57 +1,184 @@
-// Cleanup rules, kept pure (no Docker access) so the real and demo backends share them and tests can pin them.
+import { bySizeDesc, describeVolume, judgeContainer, unusedImages, STALE_DAYS, DATA_WARN_BYTES } from './cleanup-rules.js';
+import { explainReason } from './jobError.js';
+import { validImageId } from './scanner.js';
 
-export const STALE_DAYS = 7;
-// A stopped container whose own filesystem holds this much has data that isn't in a volume.
-export const DATA_WARN_BYTES = 50 * 1024 ** 2;
+const DEFAULT_NETWORKS = new Set(['bridge', 'host', 'none']);
+const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
-const PROJECT_LABEL = 'com.docker.compose.project';
-const ANON_VOLUME = /^[0-9a-f]{64}$/;
+export function createCleanup(ctx) {
+  const { docker, isSelf, httpError, formatBytes } = ctx;
 
-/**
- * Whether a stopped container is pre-selected for removal. Only old containers that compose can
- * recreate, and that hold no data of their own, are: removing anything else may lose work.
- */
-export function judgeContainer({ ageDays = null, project = null, size = 0 }) {
-  const stale = ageDays !== null && ageDays >= STALE_DAYS;
-  const hasData = size >= DATA_WARN_BYTES;
-  const recreatable = Boolean(project);
-  return { stale, hasData, recreatable, preselect: stale && recreatable && !hasData };
+  async function cleanupPreview() {
+    const [all, dangling, images, networks, df] = await Promise.all([
+      docker.listContainers({ all: true }),
+      docker.listImages({ filters: { dangling: ['true'] } }),
+      docker.listImages(),
+      docker.listNetworks(),
+      docker.df().catch(() => ({})),
+    ]);
+
+    const stoppedItems = all.filter((c) => ['exited', 'dead', 'created'].includes(c.State) && !isSelf(c.Id));
+    const settled = await Promise.allSettled(
+      stoppedItems.map(async (c) => {
+        const info = await docker.getContainer(c.Id).inspect({ size: true });
+        const finished = info.State?.FinishedAt;
+        const finishedAt = finished && !finished.startsWith('0001') ? finished : null;
+        const ageDays = finishedAt ? (Date.now() - Date.parse(finishedAt)) / 86_400_000 : null;
+        const project = c.Labels?.[ctx.PROJECT_LABEL] || null;
+        const size = info.SizeRw || 0;
+        return {
+          id: c.Id,
+          name: (c.Names?.[0] || c.Id).replace(/^\//, ''),
+          image: c.Image,
+          project,
+          finishedAt,
+          ageDays,
+          size,
+          // Volumes it holds on to: they show up as unused once the container is removed.
+          volumes: (info.Mounts || []).filter((m) => m.Type === 'volume').length,
+          ...judgeContainer({ ageDays, project, size }),
+        };
+      }),
+    );
+    // A container removed between the list and its inspect just drops out of the preview.
+    const containers = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+
+    const usedNetworks = new Set(all.flatMap((c) => Object.keys(c.NetworkSettings?.Networks || {})));
+    const unusedNetworks = networks
+      .filter((n) => !DEFAULT_NETWORKS.has(n.Name) && !usedNetworks.has(n.Name))
+      .map((n) => n.Name);
+
+    const volumes = (df.Volumes || [])
+      .filter((v) => v.UsageData?.RefCount === 0)
+      .map(describeVolume)
+      .sort(bySizeDesc);
+
+    const cache = (df.BuildCache || []).filter((b) => !b.InUse);
+    const backups = ctx.patchState.backupIds();
+
+    return {
+      staleDays: STALE_DAYS,
+      dataWarnBytes: DATA_WARN_BYTES,
+      containers: containers.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0)),
+      images: { count: dangling.length, size: dangling.reduce((n, i) => n + (i.Size || 0), 0) },
+      unusedImages: unusedImages(images, all, new Set(dangling.map((i) => i.Id)), backups),
+      networks: unusedNetworks,
+      volumes,
+      buildCache: { count: cache.length, size: cache.reduce((n, b) => n + (b.Size || 0), 0) },
+    };
+  }
+
+  // Remove an unused image by each of its tags, then by ID if anything is left. Never forced: Docker
+  // refuses if a container (even a stopped one) still uses it.
+  async function removeImage(id, usedIds) {
+    if (usedIds.has(id)) throw httpError(409, 'image is used by a container');
+    const info = await docker.getImage(id).inspect();
+    for (const tag of (info.RepoTags || []).filter((t) => t !== '<none>:<none>')) {
+      await docker.getImage(tag).remove();
+    }
+    try {
+      await docker.getImage(id).remove();
+    } catch (e) {
+      if (e.statusCode !== 404) throw e; // 404: the last tag's removal already deleted it
+    }
+    return info.Size || 0;
+  }
+
+  async function cleanupRun(body = {}) {
+    const removed = { containers: 0, images: 0, unusedImages: 0, networks: 0, volumes: 0, buildCache: false };
+    const freed = { containers: 0, images: 0, volumes: 0, buildCache: 0 };
+    const failed = [];
+    ctx.dfCache = { at: 0, value: null }; // disk usage just changed: drop the cached df
+
+    for (const id of strings(body.containers)) {
+      try {
+        const c = docker.getContainer(id);
+        const info = await c.inspect({ size: true });
+        if (info.State?.Running || isSelf(info.Id)) throw httpError(409, 'container is running');
+        // keep volumes: only the container itself is removed
+        await c.remove({ v: false });
+        removed.containers += 1;
+        freed.containers += info.SizeRw || 0;
+      } catch (e) {
+        failed.push(`container ${id.slice(0, 12)}: ${explainReason(e.message) || e.message}`);
+      }
+    }
+
+    const imageIds = strings(body.unusedImages).filter(validImageId);
+    if (imageIds.length) {
+      const usedIds = new Set((await docker.listContainers({ all: true })).map((c) => c.ImageID));
+      for (const id of imageIds) {
+        try {
+          freed.images += await removeImage(id, usedIds);
+          removed.unusedImages += 1;
+        } catch (e) {
+          failed.push(`image ${id.slice(7, 19)}: ${explainReason(e.message) || e.message}`);
+        }
+      }
+    }
+
+    if (body.images === true) {
+      try {
+        const r = await docker.pruneImages({ filters: { dangling: ['true'] } });
+        removed.images = r.ImagesDeleted?.length || 0;
+        freed.images += r.SpaceReclaimed || 0;
+      } catch (e) {
+        failed.push(`images: ${explainReason(e.message) || e.message}`);
+      }
+    }
+
+    for (const name of strings(body.networks)) {
+      if (DEFAULT_NETWORKS.has(name)) continue;
+      try {
+        await docker.getNetwork(name).remove();
+        removed.networks += 1;
+      } catch (e) {
+        failed.push(`network ${name}: ${explainReason(e.message) || e.message}`);
+      }
+    }
+
+    const volumeNames = strings(body.volumes);
+    if (volumeNames.length) {
+      const sizes = new Map(((await docker.df().catch(() => ({}))).Volumes || [])
+        .map((v) => [v.Name, Math.max(v.UsageData?.Size ?? 0, 0)]));
+      for (const name of volumeNames) {
+        try {
+          // no force: Docker refuses if a container still references the volume
+          await docker.getVolume(name).remove();
+          removed.volumes += 1;
+          freed.volumes += sizes.get(name) || 0;
+        } catch (e) {
+          failed.push(`volume ${name.slice(0, 16)}: ${explainReason(e.message) || e.message}`);
+        }
+      }
+    }
+
+    if (body.buildCache === true) {
+      try {
+        const r = await new Promise((resolve, reject) =>
+          docker.modem.dial(
+            { path: '/build/prune?all=true', method: 'POST', statusCodes: { 200: true, 500: 'server error' } },
+            (err, data) => (err ? reject(err) : resolve(data)),
+          ));
+        removed.buildCache = true;
+        freed.buildCache += r?.SpaceReclaimed || 0;
+      } catch (e) {
+        failed.push(`build cache: ${explainReason(e.message) || e.message}`);
+      }
+    }
+
+    const reclaimed = freed.containers + freed.images + freed.volumes + freed.buildCache;
+    ctx.actionLog.add({
+      kind: 'cleanup',
+      target: 'host',
+      status: failed.length ? 'partial' : 'done',
+      at: Date.now(),
+      endedAt: Date.now(),
+      detail: `reclaimed ${formatBytes(reclaimed)}; containers ${removed.containers}, images ${removed.images + removed.unusedImages}, volumes ${removed.volumes}${removed.buildCache ? ', build cache' : ''}`,
+      error: failed.length ? failed.join('; ') : null,
+    });
+    return { removed, freed, reclaimed, failed };
+  }
+
+  return { cleanupPreview, cleanupRun };
 }
-
-/**
- * Tagged images no container uses, not even a stopped one, biggest first. Dangling images are listed
- * separately and left out here. `local` marks images built on this host (no registry digest): those
- * can't be pulled again, only rebuilt from source. With the containerd image store every image has a
- * digest, local builds included, so there `local` is never set: it can miss, but it never mislabels.
- * `protectedIds` are patch backups kept for Revert, so cleanup doesn't offer them.
- */
-export function unusedImages(images = [], containers = [], danglingIds = new Set(), protectedIds = new Set()) {
-  const used = new Set(containers.map((c) => c.ImageID));
-  return images
-    .filter((im) => !used.has(im.Id) && !danglingIds.has(im.Id) && !protectedIds.has(im.Id))
-    .map((im) => ({
-      id: im.Id,
-      tags: (im.RepoTags || []).filter((t) => t !== '<none>:<none>'),
-      size: im.Size || 0,
-      created: im.Created ? im.Created * 1000 : null,
-      local: !(im.RepoDigests || []).length,
-    }))
-    .sort((a, b) => b.size - a.size);
-}
-
-/** An unused volume from `docker system df`, with the project it belongs to for grouping. */
-export function describeVolume(v) {
-  const anonymous = ANON_VOLUME.test(v.Name);
-  // Compose labels its volumes; older or hand-made ones are named <project>_<volume> by convention.
-  const labelled = v.Labels?.[PROJECT_LABEL] || null;
-  const guessed = !anonymous && !labelled && v.Name.includes('_') ? v.Name.split('_')[0] : null;
-  return {
-    name: v.Name,
-    size: Math.max(v.UsageData?.Size ?? 0, 0),
-    anonymous,
-    project: labelled || guessed,
-    createdAt: v.CreatedAt || null,
-  };
-}
-
-export const bySizeDesc = (a, b) => (b.size || 0) - (a.size || 0);
