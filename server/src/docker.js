@@ -1098,7 +1098,6 @@ export async function securityImage(imageId) {
     const local = await docker.getImage(u.ref).inspect().catch(() => null);
     update = { ...update, ref: u.ref, name, compares, pulledNotRunning: Boolean(local && local.Id !== imageId) };
   }
-  const packagesStored = Array.isArray(rest.packages);
   const apEntry = appliedEntryFor(imageId);
   const ap = apEntry?.entry || null;
   let appliedOut = null;
@@ -1132,8 +1131,9 @@ export async function securityImage(imageId) {
     ...rest,
     scanned: Boolean(detail),
     patch: await patchInfo(apEntry?.key || imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
-    packages: packagesStored ? rest.packages : packageFixes(rest.vulns),
-    packagesStale: Boolean(detail) && !packagesStored,
+    // Package fixes are derived from the findings, so recompute them to keep the upgrade commands
+    // current (they change as remediation improves) without requiring a rescan.
+    packages: packageFixes(rest.vulns),
     applied: appliedOut,
     patchedReady: target?.patchedReady || null,
     update,
