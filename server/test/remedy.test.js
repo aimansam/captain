@@ -156,13 +156,11 @@ test('app libraries get the command that upgrades them, or a note when they cann
   ]);
   const by = Object.fromEntries(p.map((x) => [x.pkg, x]));
   assert.equal(by['guzzlehttp/guzzle'].upgrade.command, 'composer update guzzlehttp/guzzle --no-interaction --working-dir=/var/www/MISP/app');
-  assert.equal(by.urllib3.upgrade.command, null);
-  assert.match(by.urllib3.upgrade.note, /pip install --upgrade urllib3/);
+  assert.equal(by.urllib3.upgrade.command, 'pip install --no-cache-dir --upgrade urllib3');
   assert.equal(by.express.upgrade.command, 'npm update express --depth 9999 --prefix /app');
   assert.equal(by['golang.org/x/net'].upgrade.command, null);
   assert.match(by['golang.org/x/net'].upgrade.note, /go get golang\.org\/x\/net@latest/);
-  assert.equal(by.tar.upgrade.command, null);
-  assert.match(by.tar.upgrade.note, /npm update tar/);
+  assert.equal(by.tar.upgrade.command, 'npm update tar --depth 9999');
   assert.equal(by.requests.upgrade.command, 'pip install --no-cache-dir --upgrade requests');
   assert.equal(by.openssl.upgrade, undefined, 'system packages are not app upgrades');
 });

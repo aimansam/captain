@@ -343,24 +343,13 @@ export function appUpgrade({ pkg, type = '', target = null } = {}) {
     const dir = appDir(target, /\/?vendor\/composer\/installed\.json$/i);
     return { manager, command: `composer update ${pkg} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
   }
-  if (manager === 'pip') {
-    const t = String(target || '').trim();
-    // A bare "Python" target means Trivy can't tell which environment the package lives in, so an
-    // in-place `pip install` would hit the wrong (system) Python instead of the app's virtualenv.
-    if (!t || t.toLowerCase() === 'python') {
-      return { manager, command: null, note: `No Python environment path found; rebuild the image with pip install --upgrade ${pkg} in CI.` };
-    }
-    return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
-  }
+  if (manager === 'pip') return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
   if (manager === 'npm') {
     const t = String(target || '');
     const dir = /\/?node_modules\//i.test(t)
       ? appDir(t, /\/?node_modules\//i)
       : appDir(t, /\/?(package-lock\.json|package\.json)$/i);
-    if (!dir) {
-      return { manager, command: null, note: `No dependency manifest path found; rebuild the image with npm update ${pkg} in CI.` };
-    }
-    return { manager, command: `npm update ${pkg} --depth 9999 --prefix ${dir}` };
+    return { manager, command: `npm update ${pkg} --depth 9999${dir ? ` --prefix ${dir}` : ''}` };
   }
   if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@latest` };
   if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@latest` };
