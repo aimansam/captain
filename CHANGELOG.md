@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Refactored the server into a modular monolith: `docker.js` is a thin composition root over a shared `ctx` object and domain modules grouped under `server/src/` (`core/`, `containers/`, `deploy/`, `security/`, `patching/`, `catalog/`, `http/`); behavior and the API are unchanged
 - Split the largest web components into feature folders (`components/security/`, `components/deploy/`, `components/cleanup/`, `components/containers/`, `components/layout/`) and added shared hooks (`usePolling`, `useSecurity`, `usePatchAll`, `useUpdateAll`)
@@ -10,6 +10,7 @@
 - Dependencies: dockerode 5 (drops a vulnerable `uuid`), Vite 8, Express 5, React 19; `npm audit` is clean for the server and the web app
 - The image build no longer copies local `node_modules` into the build, which could mix host binaries into the image
 - Release notes are taken from this changelog automatically; GitHub Actions moved to their Node 24 versions, and Dependabot watches the dependencies
+- Redesigned the login page with a plain split layout, larger typography, password visibility toggle, responsive mobile stacking, and a new anchor favicon
 - `/healthz` checks that Docker is reachable (503 when it isn't) and reports whether the scanner is available; login attempts are kept in `/data`, so restarting no longer clears the failed-login lockout
 - The dashboard polls a single `/api/overview` request per tick, `docker system df` is cached for a minute, and the security score is recorded in the background so the 60-day trend has no gaps
 - **Scan all** skips images already scanned (use **Rescan** on one image to force it), scans run two at a time once the database is ready, newly used images are scanned automatically, and scan/update progress polling reads memory instead of re-listing Docker
