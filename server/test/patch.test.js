@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { copaArgs, createPatcher, patchPlan, patchedRef, patchedTag, tmpdirFix } from '../src/patching/patch.js';
+import { appPatchBlockedReason, appPatchOffer, copaArgs, createPatcher, patchPlan, patchedRef, patchedTag, tmpdirFix } from '../src/patching/patch.js';
+import { canonicalRef } from '../src/patching/refs.js';
+import { readState } from '../src/core/db.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'captain-patch-'));
 
@@ -46,6 +48,38 @@ test('copaArgs passes a BuildKit address only when set', () => {
   assert.deepEqual(copaArgs(plan), ['patch', '-i', 'nginx:1.27-alpine', '-t', '1.27-alpine-patched', '--timeout', '15m']);
   assert.deepEqual(copaArgs({ ...plan, copaInput: 'nginx:prep' })[2], 'nginx:prep', 'a prepared base image is patched instead');
   assert.deepEqual(copaArgs(plan, { addr: 'tcp://buildkit:1234' }).slice(-2), ['--addr', 'tcp://buildkit:1234']);
+});
+
+test('canonicalRef adds the implicit latest tag so applied tags match Docker RepoTags', () => {
+  assert.equal(canonicalRef('dividectf-bluebox'), 'dividectf-bluebox:latest');
+  assert.equal(canonicalRef('dividectf-bluebox:latest'), 'dividectf-bluebox:latest');
+  assert.equal(canonicalRef('localhost:5000/app'), 'localhost:5000/app:latest');
+  assert.equal(canonicalRef('redis:7-alpine'), 'redis:7-alpine');
+  assert.equal(canonicalRef(`repo/app@sha256:${'a'.repeat(64)}`), `repo/app@sha256:${'a'.repeat(64)}`);
+});
+
+test('appPatchOffer names the app-patched copy and rejects what cannot be built', () => {
+  const detail = { vulns: [
+    { id: 'CVE-1', pkg: 'express', kind: 'app', type: 'node-pkg', target: 'app/node_modules/express/package.json', installed: '4.17.0', fixed: '4.19.2', severity: 'HIGH' },
+    { id: 'CVE-2', pkg: 'openssl', kind: 'os', type: 'debian', installed: '1.1.1', fixed: '1.1.1w', severity: 'HIGH' },
+    { id: 'CVE-3', pkg: 'stdlib', kind: 'app', type: 'gobinary', target: 'bin/app', installed: '1.21', fixed: '1.22', severity: 'HIGH' },
+  ] };
+  assert.deepEqual(appPatchOffer('acme/app:1.2', detail), {
+    ok: true, output: 'acme/app:1.2-patched', fixable: 1, packages: 1,
+  });
+  assert.equal(appPatchOffer('acme/app:1.2', { vulns: [detail.vulns[1]] }), null, 'os-only findings have no app patch');
+  assert.equal(appPatchOffer('acme/app:1.2', { vulns: [detail.vulns[2]] }), null, 'compiled go libs have no command');
+  assert.equal(appPatchOffer(`acme/app@sha256:${'a'.repeat(64)}`, detail), null, 'digest refs cannot be retagged');
+  assert.match(appPatchBlockedReason({ ...detail, nodeVersion: '16.13.1' }), /Node 16\.13\.1.*Node 20 or newer/);
+  assert.equal(appPatchOffer('acme/app:1.2', { ...detail, nodeVersion: '16.13.1' }), null, 'old Node runtimes cannot run fixed app releases');
+  assert.ok(appPatchOffer('acme/app:1.2', { ...detail, nodeVersion: '22.23.5' }), 'modern Node images stay patchable');
+  const scanned = {
+    ...detail,
+    packages: [{
+      kind: 'app', pkg: 'express', target: 'app/node_modules/express/package.json', actionable: false, upgrade: { command: 'npm install express@4.19.2' },
+    }],
+  };
+  assert.equal(appPatchOffer('acme/app:1.2', scanned), null, 'scanner-marked non-actionable app fixes are not offered');
 });
 
 test('tmpdirFix detects custom image TMPDIR paths that package scripts need', () => {
@@ -141,7 +175,7 @@ test('patcher: loaded patches are capped to the newest entries', () => {
   const p = createPatcher({
     start: async () => 'x', jobStatus: () => ({}), resolve: async () => 'x', scan: () => {}, dataDir: dir,
   });
-  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const kept = readState(dir, 'patches.json');
   assert.equal(Object.keys(kept).length, 100);
   assert.ok(kept[`sha256:${String(104).padStart(64, '0')}`]);
   assert.equal(p.get(`sha256:${String(0).padStart(64, '0')}`), null);
@@ -240,6 +274,21 @@ test('patcher: runs onDone after a patch marked to apply, and records apply erro
   assert.equal(bad.status, 'done');
   assert.equal(bad.applyDone, false);
   assert.match(bad.applyError, /no compose files/);
+});
+
+test('patcher: runs onDone even without apply, without marking it applied', async () => {
+  const calls = [];
+  const p = createPatcher({
+    start: async () => 'j', jobStatus: () => ({ status: 'done' }),
+    resolve: async () => `sha256:${'b'.repeat(64)}`, scan: () => {},
+    onDone: async (imageId, entry) => { calls.push([imageId, entry.apply]); },
+    pollMs: 2,
+  });
+  await p.start('sha256:src', patchPlan({ ref: 'redis:7-alpine', scan: scan() }), { apply: false });
+  for (let i = 0; i < 100 && p.get('sha256:src').status !== 'done'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(calls, [['sha256:src', false]]);
+  assert.equal(p.get('sha256:src').applyDone, false);
+  assert.equal(p.get('sha256:src').applyError, null);
 });
 
 test('patcher: a queued patch interrupted by restart is marked failed', async () => {

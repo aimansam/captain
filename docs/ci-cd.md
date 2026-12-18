@@ -8,7 +8,7 @@ CI builds, tests, scans, signs and publishes immutable images. Captain deploys t
 2. Set `APP` and `IMAGE_NAME` (defaults to `ghcr.io/<owner>/my-app`), and replace the test step with your real test command.
 3. Every push to `main` publishes `<image>:<git-sha>` plus an immutable digest in the workflow summary. Tags like `v1.2.3` publish semantic tags too.
 4. Add Dependabot/Renovate to update base images and action versions via pull requests.
-5. In Captain, pin compose files to immutable tags or digests. Deploy through Captain (Update all / automatic updates) so health gating, rollback history and webhook notifications apply. App-patch builds should be moved into CI as a Dockerfile step that publishes a new digest instead of a long-lived local `-patched` image.
+5. In Captain, pin compose files to immutable tags or digests and apply image updates through your CI/CD pipeline or compose. Captain's Updates page is advisory (newer builds/versions, latest tag and compare scans), and its webhook can trigger a project deploy/rebuild so health gating, rollback history and notifications apply. App-patch builds should be moved into CI as a Dockerfile step that publishes a new digest instead of a long-lived local `-patched` image.
 
 ## Optional: notify Captain / inbound CI webhook
 

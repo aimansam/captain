@@ -3,8 +3,7 @@ import crypto from 'node:crypto';
 import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security/security.js';
 import { configFix, diffScans, packageFixes, vulnKey } from './security/remedy.js';
 import { diffFindings, openFindings } from './security/review.js';
-import { createAutoUpdater } from './deploy/autoupdate.js';
-import { copaArgs, createPatcher, patchPlan } from './patching/patch.js';
+import { appPatchOffer, appPatchPackages, copaArgs, createPatcher, patchPlan } from './patching/patch.js';
 import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './security/score.js';
 import { summarizeInternal, summarizePorts } from './containers/ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './containers/cleanup-rules.js';
@@ -562,7 +561,7 @@ export async function securityStatus() {
 export function securityProgress() {
   const images = {};
   for (const t of demoTargets()) {
-    const e = patcher.get(t.imageId);
+    const e = patcher.get(t.imageId) || appPatcher.get(t.imageId);
     images[t.imageId] = {
       ...scanState(t.image), update: updateState(t.image),
       ...(e ? { patch: demoPatchResult(e) } : {}),
@@ -572,10 +571,13 @@ export function securityProgress() {
 }
 
 function demoPatchSummary(imageId, image) {
-  const e = patcher.get(imageId);
+  const e = patcher.get(imageId) || appPatcher.get(imageId);
+  const scan = scanState(image);
+  const detail = scan.status === 'done' ? { vulns: currentVulns(image) } : null;
   return {
     available: true, reason: null,
-    plan: patchPlan({ ref: image, scan: scanState(image) }),
+    plan: patchPlan({ ref: image, scan }),
+    appPlan: appPatchOffer(image, detail),
     result: e ? demoPatchResult(e) : null,
   };
 }
@@ -680,33 +682,8 @@ export async function securityUpdates({ imageId: id, all = false } = {}) {
   return { queued: chosen.length };
 }
 
-// Update all and automatic updates run the real logic against the fake projects.
-const autoUpdater = createAutoUpdater({
-  dataDir: null,
-  listTargets: async () => demoTargets(),
-  updateOf: (id) => {
-    const t = demoTargets().find((x) => x.imageId === id);
-    return t ? { ...updateState(t.image), ref: t.image } : null;
-  },
-  checkAll: async () => {
-    await securityUpdates({ all: true });
-    await new Promise((r) => setTimeout(r, 1900));
-  },
-  rebuild: async (project) => (await startRebuild(project, { pull: true })).jobId,
-  jobStatus: getJob,
-  pollMs: 500,
-});
-// One project already opted in, to show what that looks like.
-autoUpdater.configure({ project: 'media', auto: true });
-
-export const securityAutoUpdate = () => autoUpdater.overview();
-export const securityAutoUpdateConfigure = async (body) => autoUpdater.configure(body);
-export const securityAutoUpdateApprove = (id) => autoUpdater.approve(id);
-export const securityAutoUpdateDismiss = (id) => autoUpdater.dismiss(id);
-export const securityUpdateAll = () => autoUpdater.updateAll();
-
 // Patching with copa: a job that prints what copa would, then a patched copy without the
-// fixable system-package findings.
+// fixable system-package findings (and app-library upgrades stacked on top when available).
 const patcher = createPatcher({
   start: async (plan) => {
     const id = `demo-${demoJobs.size + 1}`;
@@ -728,10 +705,44 @@ const patcher = createPatcher({
   resolve: async (ref) => imageId(ref),
   scan: () => {},
   onDone: async (id, entry) => {
-    const r = await securityApplyPatch({ imageId: id });
+    const t = demoTargets().find((x) => x.imageId === id);
+    if (t && appPatchPackages({ vulns: currentVulns(t.image) }).length) {
+      entry.appPatch = { status: 'done', output: entry.plan.output, applyJobId: null };
+    }
+    if (!entry.apply) return;
+    const r = await securityApplyPatch({ imageId: id, source: entry.appPatch?.status === 'done' ? 'app' : 'os' });
     entry.applyJobId = r.jobId || null;
   },
   pollMs: 500,
+});
+
+function demoAppPlan(image, vulns) {
+  const offer = appPatchOffer(image, { vulns });
+  if (!offer) return null;
+  return { output: offer.output, baseId: imageId(image), commands: appPatchPackages({ vulns }).map((p) => p.upgrade.command) };
+}
+
+const appPatcher = createPatcher({
+  start: async (plan) => {
+    const id = `demo-app-${demoJobs.size + 1}`;
+    const lines = [
+      `$ docker build --pull=false -t ${plan.output} -`,
+      `# upgrading ${plan.commands?.length || 0} app ${plan.commands?.length === 1 ? 'library' : 'libraries'}`,
+      `# exporting ${plan.output}`,
+    ];
+    demoJobs.set(id, { id, project: `app patch ${plan.output}`, startedAt: Date.now(), lines });
+    return id;
+  },
+  jobStatus: getJob,
+  resolve: async (ref) => imageId(ref),
+  scan: () => {},
+  onDone: async (id, entry) => {
+    if (!entry.apply) return;
+    const r = await securityApplyPatch({ imageId: id, source: 'app' });
+    entry.applyJobId = r.jobId || null;
+  },
+  pollMs: 500,
+  file: 'app-patches.json',
 });
 
 function demoPatchResult(e) {
@@ -739,15 +750,21 @@ function demoPatchResult(e) {
     status: e.status, output: e.plan.output, jobId: e.jobId, error: e.error, startedAt: e.startedAt,
     autoApply: Boolean(e.apply), applyDone: Boolean(e.applyDone), applyError: e.applyError || null, applyJobId: e.applyJobId || null,
     applyManual: e.applyManual || [], applyStandalone: e.applyStandalone || [], applyBlocked: e.applyBlocked || [],
+    appPatch: e.appPatch ? { status: e.appPatch.status, output: e.appPatch.output || null, applyJobId: e.appPatch.applyJobId || null } : null,
+    appPatchError: e.appPatchError || null,
   };
 }
 
 function demoPatchInfo(id, image, scan, vulns) {
-  const e = patcher.get(id);
+  const e = patcher.get(id) || appPatcher.get(id);
+  const appPlan = appPatchOffer(image, { vulns });
   let result = null;
   if (e) {
     const done = e.status === 'done';
-    const after = vulns.filter((v) => !(v.kind === 'os' && v.fixed));
+    const fromOs = Boolean(patcher.get(id));
+    const osDone = done && fromOs;
+    const appDone = done && (e.appPatch?.status === 'done' || (!fromOs && appPatcher.get(id)?.status === 'done'));
+    const after = vulns.filter((v) => !(v.fixed && ((v.kind === 'os' && osDone) || (v.kind === 'app' && appDone))));
     const counts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
     for (const v of after) counts[v.severity.toLowerCase()] += 1;
     result = {
@@ -756,7 +773,7 @@ function demoPatchInfo(id, image, scan, vulns) {
       ...(done ? diffScans(vulns.map(vulnKey), after.map(vulnKey)) : {}),
     };
   }
-  return { available: true, reason: null, plan: patchPlan({ ref: image, scan }), result };
+  return { available: true, reason: null, plan: patchPlan({ ref: image, scan }), appPlan, result };
 }
 
 export async function securityActions() {
@@ -789,7 +806,7 @@ export async function securityWebhook({ action = 'check', project = null } = {})
 export async function securityBackup() {
   return {
     format: 'captain-backup', version: 1, createdAt: new Date().toISOString(),
-    files: { 'auto-update.json': { projects: [] } },
+    files: {},
   };
 }
 
@@ -822,26 +839,6 @@ export async function securityReport() {
   };
 }
 
-export async function securityCatalog() {
-  const projects = new Map();
-  for (const t of demoTargets()) {
-    for (const c of t.containers) {
-      const project = `demo-${t.image.split('/')[0].split(':')[0]}`;
-      const p = projects.get(project) || { project, images: [], services: [] };
-      if (!p.images.includes(t.image)) p.images.push(t.image);
-      p.services.push({
-        service: c, container: c, ref: t.image, imageId: t.imageId,
-        digest: null, update: null, patch: null, scan: null,
-      });
-      projects.set(project, p);
-    }
-  }
-  return {
-    projects: [...projects.values()].map((p) => ({ ...p, auto: false, eligible: true, patched: false, rolling: false, deploy: null })),
-    policies: { maintenanceWindow: null, healthCheck: true, healthTimeoutSec: 90, rolloutOneByOne: false, rolloutWaitSec: 120 },
-  };
-}
-
 const demoApplied = new Map();
 
 export async function securityApplyPatch({ imageId: id, source = 'os' } = {}) {
@@ -867,19 +864,29 @@ export async function securityRevert({ imageId: id } = {}) {
 export async function securityPatch({ imageId: id, all = false, apply = false } = {}) {
   if (all) {
     const items = [];
+    const appItems = [];
     for (const t of demoTargets()) {
       if (['queued', 'running', 'done'].includes(patcher.get(t.imageId)?.status)) continue;
-      const plan = patchPlan({ ref: t.image, scan: scanState(t.image) });
+      const s = scanState(t.image);
+      const plan = patchPlan({ ref: t.image, scan: s });
       if (plan.ok) items.push({ imageId: t.imageId, plan, apply });
+      else if (!['queued', 'running', 'done'].includes(appPatcher.get(t.imageId)?.status)) {
+        const app = s.status === 'done' ? demoAppPlan(t.image, currentVulns(t.image)) : null;
+        if (app) appItems.push({ imageId: t.imageId, plan: app, apply });
+      }
     }
-    return { queued: patcher.startAll(items) };
+    const queued = patcher.startAll(items);
+    const appQueued = appPatcher.startAll(appItems);
+    return { queued: queued + appQueued, osQueued: queued, appQueued };
   }
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');
   const s = scanState(t.image);
   const plan = patchPlan({ ref: t.image, scan: s });
-  if (!plan.ok) throw err(409, plan.reason);
-  return patcher.start(id, plan, { apply });
+  if (plan.ok) return patcher.start(id, plan, { apply });
+  const app = s.status === 'done' ? demoAppPlan(t.image, currentVulns(t.image)) : null;
+  if (app) return appPatcher.start(id, app, { apply });
+  throw err(409, plan.reason);
 }
 
 export async function securityCompare({ imageId: id, tag } = {}) {

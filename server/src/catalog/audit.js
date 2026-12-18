@@ -79,11 +79,16 @@ export function createAudit(ctx) {
       }
       return { ...a, jobAvailable };
     });
-    const scanOf = (id) => ctx.scanner.summary(id);
-    const deploys = ctx.deployStore.list().map((d) => ({
-      ...d,
-      changes: buildDeployChanges(d.previous || [], d.current || [], scanOf),
-    }));
+    const scanOf = (id) => {
+      try { return ctx.scanner.summary(id); } catch { return { status: 'never' }; }
+    };
+    const deploys = ctx.deployStore.list().map((d) => {
+      try {
+        return { ...d, changes: buildDeployChanges(d.previous || [], d.current || [], scanOf) };
+      } catch {
+        return { ...d, changes: [] };
+      }
+    });
     return { items, deploys, retention: { max: ctx.actionLog.max, maxAgeDays: ctx.actionLog.maxAgeDays } };
   }
 
@@ -94,12 +99,9 @@ export function createAudit(ctx) {
       return { ok: true, action, queued: r.queued };
     }
     if (action === 'update') {
-      if (project) {
-        const job = await ctx.deploy.startRebuild(project, { pull: true });
-        return { ok: true, action, project, jobId: job.jobId };
-      }
-      const r = await ctx.autoUpdater.updateAll();
-      return { ok: true, action, ...r };
+      if (!project) throw httpError(400, 'webhook action update needs a project; updates are applied through CI');
+      const job = await ctx.deploy.startRebuild(project, { pull: true });
+      return { ok: true, action, project, jobId: job.jobId };
     }
     throw httpError(400, 'unknown webhook action (use check or update)');
   }

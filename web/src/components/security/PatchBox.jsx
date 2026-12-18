@@ -121,7 +121,7 @@ export function RevertButton({ imageId, onLog }) {
   );
 }
 
-/** Patch the image's system packages with copa, and what that did. */
+/** Patch the image's system packages with copa and app libraries in a build, and what that did. */
 export function PatchBox({ detail, readOnly, onPatch, onLog }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -129,6 +129,11 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
   const p = detail.patch;
   if (!p) return null;
   const r = p.result;
+  const osOk = Boolean(p.available && p.plan?.ok);
+  const appOk = Boolean(p.appPlan?.ok);
+  const canPatch = osOk || appOk;
+  const output = osOk ? p.plan.output : p.appPlan?.output;
+  const source = r?.appPatch?.status === 'done' || !osOk ? 'app' : 'os';
   const start = async () => {
     setBusy(true);
     try { await onPatch(autoApply); setError(''); } catch (e) { setError(e.message); }
@@ -136,8 +141,34 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
   };
   const log = r?.jobId && r.jobAvailable !== false && <button className="link small" onClick={() => onLog(r.jobId, `Patch ${r.output}`)}>log</button>;
   const applyLog = r?.applyJobId && r.applyJobAvailable !== false && <button className="link small" onClick={() => onLog(r.applyJobId, `Switch to ${r.output}`)}>switch log</button>;
+  const appBuilding = r?.status === 'done' && r.appPatch?.status === 'running';
   const scanning = r?.status === 'done' && (!r.scan || r.scan.status === 'queued' || r.scan.status === 'scanning');
   const applying = r?.status === 'done' && r.autoApply && !r.applyDone && !r.applyError;
+  const patchLabel = osOk && appOk
+    ? `Patch ${p.plan.fixable} system + ${p.appPlan.fixable} app findings`
+    : osOk
+      ? `Patch ${p.plan.fixable} fixable ${p.plan.fixable === 1 ? 'finding' : 'findings'}`
+      : `Patch ${p.appPlan?.fixable ?? 0} fixable app ${p.appPlan?.fixable === 1 ? 'finding' : 'findings'}`;
+  const description = osOk && appOk
+    ? (
+      <>
+        Upgrades every outdated system package with copa, stacks the app library upgrades on top, and saves the result
+        as <code>{output}</code>. The original image stays as it is.
+      </>
+    )
+    : osOk
+      ? (
+        <>
+          Upgrades every outdated system package in a new layer and saves the result as <code>{output}</code>,
+          without a Dockerfile. The original image stays as it is. App libraries aren't touched.
+        </>
+      )
+      : (
+        <>
+          Builds a patched copy with the app library upgrades and saves it as <code>{output}</code>. The original
+          image stays as it is.
+        </>
+      );
 
   let body;
   if (r?.status === 'queued') {
@@ -146,6 +177,8 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
     body = <p className="status-line small"><span className="spinner" />Patching into <code>{r.output}</code>… {log}</p>;
   } else if (r?.status === 'failed') {
     body = <p className="small"><span className="err-text wrap">{r.error}</span> {log}</p>;
+  } else if (appBuilding) {
+    body = <p className="status-line small"><span className="spinner" />Building the app patch on top of the system patch… {log}</p>;
   } else if (scanning) {
     body = <p className="status-line small"><span className="spinner" />Patched. Scanning <code>{r.output}</code>… {log}</p>;
   } else if (r?.status === 'done' && r.fixed) {
@@ -180,10 +213,14 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
           <p className="banner">Couldn't switch automatically: {r.applyError}. Use the button below to switch manually.</p>
         )}
         {r.appPatchError && (
-          <p className="banner">System patch applied, but the app patch failed: {r.appPatchError}.</p>
+          <p className="banner">Patched, but the app patch failed: {r.appPatchError}.</p>
         )}
         {r.appPatch?.status === 'done' && (
-          <p className="small ok-text">App patch built and switched on top of the system patch.</p>
+          <p className="small ok-text">
+            {r.applyDone
+              ? 'App patch built and switched on top of the system patch.'
+              : 'App patch built on top of the system patch; switch to the patched copy to use it.'}
+          </p>
         )}
       </>
     );
@@ -193,39 +230,36 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
 
   return (
     <div className="patch-box">
-      <h4>Patch with copa</h4>
+      <h4>Patch image</h4>
       {body || (
-        !p.available ? <p className="muted small">{p.reason}</p>
-          : !p.plan.ok ? <p className="muted small">{p.plan.reason}</p>
-            : (
-              <>
-                <p className="small muted">
-                  Upgrades every outdated system package in a new layer and saves the result as <code>{p.plan.output}</code>,
-                  without a Dockerfile. The original image stays as it is. App libraries aren't touched.
-                </p>
-                {readOnly
-                  ? <p className="muted small">Read-only mode: patching is off.</p>
-                  : (
-                    <>
-                      <button className="small-btn" disabled={busy} onClick={start}>Patch {p.plan.fixable} fixable {p.plan.fixable === 1 ? 'finding' : 'findings'}</button>
-                      <label className="opt inline small patch-switch">
-                        <input type="checkbox" checked={autoApply} onChange={() => setAutoApply(!autoApply)} />
-                        Switch to the patched copy automatically
-                      </label>
-                    </>
-                  )}
-              </>
-            )
+        !canPatch
+          ? <p className="muted small">{p.appBlocked || (!p.available && p.plan?.ok ? p.reason : (p.plan?.reason || p.reason))}</p>
+          : (
+            <>
+              <p className="small muted">{description}</p>
+              {readOnly
+                ? <p className="muted small">Read-only mode: patching is off.</p>
+                : (
+                  <>
+                    <button className="small-btn" disabled={busy} onClick={start}>{patchLabel}</button>
+                    <label className="opt inline small patch-switch">
+                      <input type="checkbox" checked={autoApply} onChange={() => setAutoApply(!autoApply)} />
+                      Switch to the patched copy automatically
+                    </label>
+                  </>
+                )}
+            </>
+          )
       )}
       {r?.status === 'done' && !readOnly && detail.imageId && !r.applyDone && !applying && (
         <ApplyPatchedButton
           imageId={detail.imageId}
-          source="os"
+          source={source}
           onLog={onLog}
           label="Switch to patched copy (retag + recreate)"
         />
       )}
-      {r && !['queued', 'running'].includes(r.status) && !scanning && p.available && p.plan.ok && !readOnly && (
+      {r && !['queued', 'running'].includes(r.status) && !scanning && !appBuilding && canPatch && !readOnly && (
         <button className="link small" disabled={busy} onClick={start}>Patch again</button>
       )}
       {error && <p className="banner">{error}</p>}

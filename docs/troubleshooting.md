@@ -17,16 +17,13 @@ volumes:
 
 Restart Captain, then open the image and click **Retry recreate**. Containers started with plain `docker run` have no compose project; recreate them manually with the same options or replace them with a compose project.
 
-## Update all / Update is skipped or disabled
+## Updates are advisory
 
-- Newer **versions** need a compose tag change; **Update all** only pulls rebuilds of the same tag.
-- **Captain itself** cannot rebuild its own container; use the install script or `docker compose up -d --build` on the host.
-- **App-patched** projects must be reverted before updating (app patches need a rebuild). OS-patched projects are updated and re-patched automatically when eligible.
-- If no project is eligible, the button shows **Update all (0)** with a tooltip explaining why.
+Captain no longer has **Update all** or automatic/scheduled updates; apply newer images through your CI/CD pipeline or compose and use **Patch** when no newer image exists. Newer versions (including `latest`) need a compose tag change; Captain only reads registry metadata and compare-scans. **Captain itself** cannot rebuild its own container; use the install script or `docker compose up -d --build` on the host.
 
-## Update pulled over a patch / vulnerability counts changed
+## Image replaced outside Captain / vulnerability counts changed
 
-Updating through `docker compose pull` replaces a patched tag with the upstream image. Captain now skips app-patched projects and automatically re-patches OS-patched projects after pulling/recreating. If a tag is changed outside Captain, stale applied state is cleared automatically and counts follow the image that is actually running.
+Pulling or updating through `docker compose pull` replaces a patched tag with the upstream image. Revert an app patch before replacing its image. If a tag is changed outside Captain, stale applied state is cleared automatically and counts follow the image that is actually running.
 
 ## Patch failed
 
@@ -48,7 +45,7 @@ The generated terminal command builds the single `<tag>-patched` image and adds 
 
 ## "no such job" or log link missing
 
-Captain keeps the newest 20 rebuild/update job logs. After that, old log links are hidden; the action still appears in **Recent actions** on the Updates page with its status/error summary.
+Captain keeps the newest 20 rebuild/update job logs. After that, old log links are hidden; the action still appears in **Recent actions** on the Changes page with its status/error summary.
 
 ## Container restarting after update
 

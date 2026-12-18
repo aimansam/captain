@@ -6,7 +6,8 @@ export const busy = (i) => i.status === 'scanning' || i.status === 'queued';
 export const patchBusy = (i) => {
   const r = i.patch?.result;
   return ['queued', 'running'].includes(r?.status)
-    || (r?.status === 'done' && r.autoApply && !r.applyDone && !r.applyError);
+    || (r?.status === 'done' && r.autoApply && !r.applyDone && !r.applyError)
+    || (r?.status === 'done' && r.appPatch?.status === 'running');
 };
 
 // Images + scanner status with the shared 5s poll, plus the light progress merge used while scans,

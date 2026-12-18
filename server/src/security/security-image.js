@@ -64,10 +64,10 @@ export function createSecurityImage(ctx) {
     return {
       ...rest,
       scanned: Boolean(detail),
-      patch: await ctx.patches.patchInfo(apEntry?.key || imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
+      patch: await ctx.patches.patchInfo(imageId, target?.refs[0] || null, detail ? rest : null, detail ? keys : null),
       // Package fixes are derived from the findings, so recompute them to keep the upgrade commands
       // current (they change as remediation improves) without requiring a rescan.
-      packages: packageFixes(rest.vulns),
+      packages: Array.isArray(detail?.packages) && detail.packages.length ? detail.packages : packageFixes(rest.vulns),
       applied: appliedOut,
       patchedReady: target?.patchedReady || null,
       update,

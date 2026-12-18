@@ -11,7 +11,7 @@ export function createJobs(ctx) {
   const { docker, PROJECT_LABEL } = ctx;
 
   // Start a job and record its lifecycle in the recent-actions history.
-  function trackedJob(project, cmds, { bin = 'docker', kind = 'rebuild', target = project, detail = null, locks = [] } = {}) {
+  function trackedJob(project, cmds, { bin = 'docker', kind = 'rebuild', target = project, detail = null, locks = [], actionKey = null } = {}) {
     let release = null;
     try {
       if (locks.length) release = ctx.projectLocks.acquire(locks, kind);
@@ -19,7 +19,13 @@ export function createJobs(ctx) {
         kind, target, detail,
         project: ['update', 'rebuild', 'promote'].includes(kind) ? project : null,
         status: 'running',
+        key: actionKey || `${kind}:${target}${detail ? `:${detail}` : ''}`,
       });
+      if (action.deduped) {
+        release?.();
+        release = null;
+        throw Object.assign(new Error(`this action is already running (${kind} ${target})`), { status: 409 });
+      }
       const job = startJob(project, cmds, {
         bin,
         onFinish: (finished) => {

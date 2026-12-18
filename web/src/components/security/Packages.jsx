@@ -150,7 +150,7 @@ export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCh
                   ? 'This image runs by digest, so a patched tag cannot be retagged onto it; switch compose to a tag first.'
                   : local
                     ? 'Upgrade them in your image build, or build a patched copy from any terminal with:'
-                    : "App libraries can't be patched in place. A newer image is the supported fix; or build a patched copy from any terminal with:"}
+                    : "A newer image is the supported fix; or build a patched copy with Patch above, or from any terminal with:"}
               </p>
               {appBuild ? (
                 <>

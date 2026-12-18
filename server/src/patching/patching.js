@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { validImageId, validRef } from '../security/scanner.js';
-import { diffScans, packageFixes } from '../security/remedy.js';
+import { diffScans } from '../security/remedy.js';
 import { parseRef } from '../security/updates.js';
 import { explainFailure } from '../core/jobError.js';
-import { copaArgs, createPatcher, patchPlan, patchedTag, tmpdirFix } from './patch.js';
+import {
+  appPatchBlockedReason, appPatchOffer, appPatchPackages, copaArgs, createPatcher, patchPlan, patchedTag, tmpdirFix,
+} from './patch.js';
 import { patchedRefFor } from './refs.js';
 import { patchResultSummary } from '../security/targets.js';
 
@@ -86,14 +88,10 @@ export function createPatch(ctx) {
     }
   }
 
-  // App-library upgrade commands that can be baked into a patched copy.
+  // App-library upgrade commands that can be baked into a patched copy (deduped: nested copies
+  // of the same package share one command).
   function appPatchCommands(detail) {
-    const packages = (Array.isArray(detail?.vulns) && detail.vulns.length)
-      ? packageFixes(detail.vulns)
-      : (detail?.packages || []);
-    return packages
-      .filter((p) => p.kind === 'app' && p.upgrade?.command)
-      .map((p) => p.upgrade.command);
+    return [...new Set(appPatchPackages(detail).map((p) => p.upgrade.command))];
   }
 
   // The docker build command that turns `baseRef` into the app-patched copy, tagged <tag>-patched.
@@ -104,19 +102,37 @@ export function createPatch(ctx) {
 
   function writeAppPatchDockerfile(plan, baseRef, commands) {
     plan.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-app-patch-'));
-    fs.writeFileSync(path.join(plan.dir, 'Dockerfile'), ['FROM ' + baseRef, ...commands.map((c) => `RUN ${c}`)].join('\n'));
+    const user = String(plan.user || '');
+    const safeUser = /^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(user) ? user : '';
+    const lines = ['FROM ' + baseRef];
+    // Package managers need to write to the image's system paths even when the app runs as a
+    // non-root user (e.g. oxblood): do the patch commands as root, then restore the original user.
+    if (safeUser && safeUser !== 'root' && safeUser !== '0') lines.push('USER root');
+    lines.push(...commands.map((c) => `RUN ${c}`));
+    if (safeUser && safeUser !== 'root' && safeUser !== '0') lines.push(`USER ${safeUser}`);
+    fs.writeFileSync(path.join(plan.dir, 'Dockerfile'), lines.join('\n'));
     return plan;
   }
 
-  // After an OS patch switched an image, build the app-patched copy on top of it and switch again.
-  async function chainAppPatch(imageId, entry) {
-    if (!entry.apply || !entry.patchedId) return;
-    const commands = appPatchCommands(ctx.scanner.detail(imageId));
-    if (!commands.length) return;
+  // Stack the app-library upgrades on top of copa's OS-patched output, so one patch fixes both.
+  // Updates entry.patchedId to the combined copy; returns true when the app build succeeded.
+  async function buildAppPatch(imageId, entry) {
+    if (!entry.patchedId) return false;
+    const detail = ctx.scanner.detail(imageId);
+    const blocked = appPatchBlockedReason(detail);
+    if (blocked) {
+      entry.appPatch = { status: 'failed', output: entry.plan?.output || null, applyJobId: null };
+      entry.appPatchError = blocked;
+      return false;
+    }
+    const commands = appPatchCommands(detail);
+    if (!commands.length) return false;
     const baseRef = entry.plan?.output;
-    if (!baseRef) return;
-    const plan = { output: baseRef, baseId: entry.patchedId, dir: null };
+    if (!baseRef) return false;
+    const base = await docker.getImage(baseRef).inspect().catch(() => null);
+    const plan = { output: baseRef, baseId: entry.patchedId, dir: null, user: base?.Config?.User || '' };
     entry.appPatch = { status: 'running', output: baseRef, applyJobId: null };
+    entry.appPatchError = null;
     ctx.patchState.appliedInFlight += 1;
     try {
       writeAppPatchDockerfile(plan, baseRef, commands);
@@ -124,14 +140,14 @@ export function createPatch(ctx) {
         kind: 'patch', target: baseRef, detail: 'app',
       });
       await awaitJob(job.jobId);
-      const applied = await ctx.apply.securityApplyPatch({ imageId: entry.patchedId, source: 'app' });
-      entry.appPatch = {
-        status: 'done', output: baseRef, applyJobId: applied.jobId || null,
-        applyManual: applied.manual || [], applyStandalone: applied.standalone || [], applyBlocked: applied.blocked || [],
-      };
+      const built = await docker.getImage(baseRef).inspect().catch(() => null);
+      if (built?.Id) entry.patchedId = built.Id;
+      entry.appPatch = { status: 'done', output: baseRef, applyJobId: null };
+      return true;
     } catch (e) {
       entry.appPatchError = e.message || 'app patch failed';
       entry.appPatch.status = 'failed';
+      return false;
     } finally {
       ctx.patchState.appliedInFlight -= 1;
       if (plan.dir) fs.rmSync(plan.dir, { recursive: true, force: true });
@@ -141,6 +157,7 @@ export function createPatch(ctx) {
   // An app-only patch plan (no system package fix, but app libraries can be upgraded in a build).
   async function appPatchPlan(imageId) {
     const detail = ctx.scanner.detail(imageId);
+    if (appPatchBlockedReason(detail)) return null;
     const commands = appPatchCommands(detail);
     if (!commands.length) return null;
     const target = (await ctx.targets.imageTargets(true)).find((t) => t.imageId === imageId);
@@ -150,7 +167,7 @@ export function createPatch(ctx) {
     if (!ref || !validRef(ref) || ref.includes('@')) return null;
     const base = await docker.getImage(imageId).inspect().catch(() => null);
     if (!base?.Id) return null;
-    const plan = { output: patchedRefFor(ref), baseId: imageId, dir: null };
+    const plan = { output: patchedRefFor(ref), baseId: imageId, dir: null, user: base.Config?.User || '' };
     writeAppPatchDockerfile(plan, ref, commands);
     return plan;
   }
@@ -166,17 +183,19 @@ export function createPatch(ctx) {
     resolve: async (ref) => (await docker.getImage(ref).inspect()).Id,
     scan: (id) => ctx.scanner.scan(id),
     onDone: async (imageId, entry) => {
-      const r = await ctx.apply.securityApplyPatch({ imageId, source: 'os' });
+      // Build the app-library upgrades on top of copa's output, even without auto-switch, so the
+      // single patched copy contains both the OS and app fixes.
+      const appBuilt = await buildAppPatch(imageId, entry);
+      if (!entry.apply) return;
+      const r = await ctx.apply.securityApplyPatch({ imageId, source: appBuilt ? 'app' : 'os' });
       entry.applyJobId = r.jobId || null;
       entry.applyManual = r.manual || [];
       entry.applyStandalone = r.standalone || [];
       entry.applyBlocked = r.blocked || [];
       // Wait for the recreate so the next image in the same project doesn't hit the project lock.
-      let switched = true;
-      if (entry.apply && entry.applyJobId) {
-        try { await awaitJob(entry.applyJobId); } catch { switched = false; }
+      if (entry.applyJobId) {
+        try { await awaitJob(entry.applyJobId); } catch { /* watchFailedSwitch reverts the tags */ }
       }
-      if (switched) await chainAppPatch(imageId, entry);
     },
     cleanup: async (plan) => { if (plan?.copaInput) await removePrepImage(plan.copaInput); },
     dataDir,
@@ -192,6 +211,7 @@ export function createPatch(ctx) {
     resolve: async (ref) => (await docker.getImage(ref).inspect()).Id,
     scan: (id) => ctx.scanner.scan(id),
     onDone: async (imageId, entry) => {
+      if (!entry.apply) return;
       const r = await ctx.apply.securityApplyPatch({ imageId, source: 'app' });
       entry.applyJobId = r.jobId || null;
       entry.applyManual = r.manual || [];
@@ -203,9 +223,20 @@ export function createPatch(ctx) {
     file: 'app-patches.json',
   });
 
+  function entryForImage(imageId) {
+    let best = null;
+    for (const p of [patcher, appPatcher]) {
+      for (const [key, entry] of p.entries()) {
+        if (key !== imageId && entry.patchedId !== imageId) continue;
+        if (!best || (entry.startedAt || 0) > (best.startedAt || 0)) best = entry;
+      }
+    }
+    return best;
+  }
+
   async function patchInfo(imageId, ref, summary, keys) {
     const tool = await copaStatus();
-    const e = patcher.get(imageId);
+    const e = entryForImage(imageId);
     let patchedId = e?.patchedId || null;
     if (e?.status === 'done' && e.plan?.output) {
       // The single patched tag may have been built again (e.g. an app patch on top); follow the tag.
@@ -226,12 +257,21 @@ export function createPatch(ctx) {
       if (result.jobId) result.jobAvailable = await jobExists(result.jobId);
       if (result.applyJobId) result.applyJobAvailable = await jobExists(result.applyJobId);
     }
-    return { available: tool.available, reason: tool.available ? null : tool.reason, plan: patchPlan({ ref, scan: summary }), result };
+    const detail = ctx.scanner.detail(imageId) || summary;
+    return {
+      available: tool.available,
+      reason: tool.available ? null : tool.reason,
+      plan: patchPlan({ ref, scan: summary }),
+      appPlan: appPatchOffer(ref, detail),
+      appBlocked: appPatchBlockedReason(detail),
+      result,
+    };
   }
 
   /**
-   * Patch an image's system packages with copa into <tag>-patched, then scan the result.
-   * With `all`, queue every scanned image with fixable system packages that isn't patched yet.
+   * Patch an image into <tag>-patched: system packages with copa, then app libraries on top, and
+   * scan the result. App-only images are built without copa. With `all`, queue every scanned image
+   * that has fixable system or app packages and isn't patched yet.
    */
   async function securityPatch({ imageId, all = false, apply = false } = {}) {
     if (all) {
@@ -251,7 +291,7 @@ export function createPatch(ctx) {
           items.push({ imageId: t.imageId, plan, apply });
         } else if (!['queued', 'running', 'done'].includes(appPatcher.get(t.imageId)?.status)) {
           const app = await appPatchPlan(t.imageId);
-          if (app) appItems.push({ imageId: t.imageId, plan: app, apply: true });
+          if (app) appItems.push({ imageId: t.imageId, plan: app, apply });
         }
       }
       const queued = patcher.startAll(items);
@@ -261,23 +301,39 @@ export function createPatch(ctx) {
     if (!validImageId(imageId)) throw httpError(400, 'bad image id');
     const target = (await ctx.targets.imageTargets()).find((t) => t.imageId === imageId);
     if (!target) throw httpError(404, 'image is not used by any container');
-    let plan = patchPlan({ ref: target.refs[0] || null, scan: ctx.scanner.detail(imageId) });
-    if (!plan.ok) throw httpError(409, plan.reason);
-    const tool = await copaStatus();
-    if (!tool.available) throw httpError(409, tool.reason);
-    assertDiskSpace('patch this image');
-    plan = await preparePatchPlan(imageId, plan);
-    try {
-      return await patcher.start(imageId, plan, { apply });
-    } catch (e) {
-      if (plan.copaInput) await removePrepImage(plan.copaInput);
-      throw httpError(e.status || 500, explainFailure(e.message, { action: 'Starting patch', fallback: e.message }));
+    if (target.users.length && target.users.every((u) => u.self)) {
+      throw httpError(409, "Captain can't patch its own image: rebuild it with the install script or docker compose.");
     }
+    const plan = patchPlan({ ref: target.refs[0] || null, scan: ctx.scanner.detail(imageId) });
+    const tool = await copaStatus();
+    if (plan.ok && tool.available) {
+      assertDiskSpace('patch this image');
+      const prepared = await preparePatchPlan(imageId, plan);
+      try {
+        return await patcher.start(imageId, prepared, { apply });
+      } catch (e) {
+        if (prepared.copaInput) await removePrepImage(prepared.copaInput);
+        throw httpError(e.status || 500, explainFailure(e.message, { action: 'Starting patch', fallback: e.message }));
+      }
+    }
+    const app = await appPatchPlan(imageId);
+    if (app) {
+      assertDiskSpace('patch this image');
+      try {
+        return await appPatcher.start(imageId, app, { apply });
+      } catch (e) {
+        throw httpError(e.status || 500, explainFailure(e.message, { action: 'Starting patch', fallback: e.message }));
+      }
+    }
+    const blocked = appPatchBlockedReason(ctx.scanner.detail(imageId));
+    if (blocked) throw httpError(409, blocked);
+    if (plan.ok) throw httpError(409, tool.reason);
+    throw httpError(409, plan.reason);
   }
 
   return {
-    copaStatus, preparePatchPlan, patchInfo, securityPatch,
-    appPatchCommands, appPatchBuild, writeAppPatchDockerfile, awaitJob, chainAppPatch, appPatchPlan,
+    copaStatus, preparePatchPlan, patchInfo, securityPatch, entryForImage,
+    appPatchCommands, appPatchBuild, writeAppPatchDockerfile, awaitJob, buildAppPatch, appPatchPlan,
     patcher, appPatcher,
   };
 }

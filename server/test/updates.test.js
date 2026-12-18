@@ -26,9 +26,10 @@ test('version tags: only comparable families', () => {
 
 test('candidates: newest patch, minor and major of the same family', () => {
   const tags = ['1.25.3', '1.25.4', '1.25.5', '1.26.0', '1.27.3', '2.0.1', '2.0.1-rc1', '1.25', 'latest', '1.25.5-alpine', '1.24.9'];
-  assert.deepEqual(pickCandidates('1.25.3', tags), { patch: '1.25.5', minor: '1.27.3', major: '2.0.1' });
-  assert.deepEqual(pickCandidates('2.0.1', tags), {});
+  assert.deepEqual(pickCandidates('1.25.3', tags), { latest: 'latest', patch: '1.25.5', minor: '1.27.3', major: '2.0.1' });
+  assert.deepEqual(pickCandidates('2.0.1', tags), { latest: 'latest' });
   assert.deepEqual(pickCandidates('latest', tags), {});
+  assert.deepEqual(pickCandidates('1.25.3', ['1.25.4']), { patch: '1.25.4' }, 'no latest candidate when that tag does not exist');
   assert.deepEqual(pickCandidates('16', ['15', '16', '17', '18', '17-alpine']), { major: '18' });
   assert.deepEqual(pickCandidates('1.27-alpine', ['1.27-alpine', '1.29-alpine', '1.29', '2.0-alpine']), { minor: '1.29-alpine', major: '2.0-alpine' });
   // Build suffixes that count up (linuxserver) are newer builds of the same version.

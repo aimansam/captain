@@ -54,7 +54,9 @@ export function ImageRow({ image: i, available, onOpen, onScan }) {
             <span className="status-line small"><span className="spinner" />Patching…</span>
           )}
           {i.patch?.result?.status === 'done' && patchBusy(i) && (
-            <span className="status-line small"><span className="spinner" />Switching…</span>
+            <span className="status-line small">
+              <span className="spinner" />{i.patch.result.appPatch?.status === 'running' ? 'Building app patch…' : 'Switching…'}
+            </span>
           )}
           {i.patch?.result?.status === 'done' && !patchBusy(i) && i.patch.result.applyError && (
             <span className="err-text small" title={i.patch.result.applyError}>Switch failed</span>

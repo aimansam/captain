@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { validImageId, validRef } from './scanner.js';
-import { patchedRefFor } from '../patching/refs.js';
+import { canonicalRef, patchedRefFor } from '../patching/refs.js';
 import { composeSpec, isRebuildable } from '../deploy/rebuild.js';
 
 const isRef = (s) => typeof s === 'string' && s && !s.startsWith('sha256:') && !/^[0-9a-f]{12,64}$/.test(s);
@@ -65,7 +65,7 @@ export function createImageTargets(ctx) {
       let changed = false;
       appliedEntries = [];
       for (const [key, e] of Object.entries(ctx.patchState.applied)) {
-        const active = Object.keys(e?.tags || {}).some((ref) => tagToId.get(ref) === e.patchedId);
+        const active = Object.keys(e?.tags || {}).some((ref) => tagToId.get(canonicalRef(ref)) === e.patchedId);
         if (!active) {
           const ref = Object.keys(e?.tags || {})[0] || key.slice(7, 19);
           console.warn(`[patch] ${ref} no longer points to its patched copy; clearing applied patch state`);

@@ -97,35 +97,11 @@ test('read-only mode allows update checks, comparisons and reviews, but not appl
   assert.equal((await t.call('/api/security/compare', { method: 'POST', body: { imageId: img.imageId, tag: '8-alpine' } })).status, 202);
   assert.equal((await t.call('/api/security/review', { method: 'POST' })).status, 200);
   assert.equal((await t.call('/api/projects/shop/rebuild', { method: 'POST', body: { pull: true } })).status, 403);
-  assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 403);
   assert.equal((await t.call('/api/security/patch', { method: 'POST', body: { imageId: img.imageId } })).status, 403);
   assert.equal((await t.call('/api/security/patch', { method: 'POST', body: { all: true } })).status, 403);
   assert.equal((await t.call('/api/security/score')).status, 200, 'the score is read-only');
-  assert.equal((await t.call('/api/security/auto-update', { method: 'POST', body: { project: 'shop', auto: true } })).status, 403);
-  await t.close();
-});
-
-test('update all recreates the projects with newer builds that Captain can rebuild', async () => {
-  const t = await start();
-  await t.login();
-  const o = await get(t, '/api/security/auto-update');
-  assert.equal(o.allowed, true);
-  const byName = Object.fromEntries(o.projects.map((p) => [p.project, p]));
-  assert.deepEqual(byName.media.updates.sort(), ['linuxserver/radarr:5', 'linuxserver/sonarr:4']);
-  assert.equal(byName.media.auto, true);
-  assert.equal(byName.monitoring.eligible, false, 'its compose files are not reachable');
-
-  const bad = (body) => t.call('/api/security/auto-update', { method: 'POST', body });
-  assert.equal((await bad({ intervalHours: 2 })).status, 400);
-  assert.equal((await bad({ project: 'Bad Name', auto: true })).status, 400);
-  assert.equal((await bad({ project: 'shop', auto: true })).status, 200);
-
-  const r = await t.call('/api/security/update-all', { method: 'POST' });
-  assert.equal(r.status, 202);
-  assert.deepEqual(r.json.projects, ['media', 'shop']);
-  assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 409);
-  const running = await get(t, '/api/security/auto-update');
-  assert.equal(running.batch.items[0].status, 'running');
+  assert.equal((await t.call('/api/security/update-all', { method: 'POST' })).status, 403, 'read-only blocks writes');
+  assert.equal((await t.call('/api/security/auto-update', { method: 'GET' })).status, 404, 'auto-update was removed');
   await t.close();
 });
 
@@ -171,6 +147,31 @@ test('patch: copies the image as <tag>-patched and reports what it fixed', async
   assert.equal(after.patch.result.status, 'done');
   assert.equal(after.patch.result.fixed.total, before.vulns.filter((v) => v.kind === 'os' && v.fixed).length);
   assert.ok(after.patch.result.fixed.total > 0);
+  await t.close();
+});
+
+test('patch: a single patch includes both system and app fixes', async () => {
+  const t = await start();
+  await t.login();
+  const img = await imageOf(t, 'acme/shop-api:2.4.1');
+  const before = await get(t, `/api/security/images/${encodeURIComponent(img.imageId)}`);
+  assert.ok(before.patch.plan.ok, 'system packages are patchable');
+  assert.ok(before.patch.appPlan?.ok, 'app libraries are patchable');
+  const r = await t.call('/api/security/patch', { method: 'POST', body: { imageId: img.imageId } });
+  assert.equal(r.status, 202);
+  let after;
+  for (let i = 0; i < 40; i += 1) {
+    after = await get(t, `/api/security/images/${encodeURIComponent(img.imageId)}`);
+    const res = after.patch.result;
+    if (res?.status === 'done' && (!res.appPatch || res.appPatch.status !== 'running')) break;
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  assert.equal(after.patch.result.status, 'done');
+  assert.equal(after.patch.result.appPatch?.status, 'done');
+  assert.equal(after.patch.result.applyDone, false, 'auto-switch was off');
+  const expected = before.vulns.filter((v) => v.fixed && ((v.kind === 'os' && before.patch.plan.ok) || (v.kind === 'app' && before.patch.appPlan?.ok))).length;
+  assert.equal(after.patch.result.fixed.total, expected);
+  assert.ok(after.patch.result.fixed.total > before.patch.plan.fixable, 'app findings were fixed too');
   await t.close();
 });
 

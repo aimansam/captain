@@ -1,5 +1,5 @@
 import { validImageId, validRef } from '../security/scanner.js';
-import { backupRef, patchedRefFor, tagParts } from './refs.js';
+import { backupRef, canonicalRef, patchedRefFor, tagParts } from './refs.js';
 import { recreateCommand } from '../deploy/rebuild.js';
 import { explainFailure } from '../core/jobError.js';
 
@@ -128,7 +128,8 @@ export function createApply(ctx) {
     const existing = ctx.patchState.entryFor(imageId);
     const key = existing?.key || imageId;
     let patchedId = null;
-    const deployRefs = [...new Set([...target.refs, ...target.tags])].filter((ref) => !isBackupRef(ref));
+    const deployRefs = [...new Set([...target.refs, ...target.tags].map(canonicalRef))]
+      .filter((ref) => !isBackupRef(ref));
     if (source === 'app') {
       for (const ref of deployRefs) {
         if (!validRef(ref)) continue;

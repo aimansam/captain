@@ -153,15 +153,17 @@ test('app libraries get the command that upgrades them, or a note when they cann
     { id: 'E', pkg: 'openssl', installed: '3.0.1', fixed: '3.0.12', severity: 'HIGH' },
     { id: 'F', pkg: 'tar', installed: '6.2.0', fixed: '7.0.0', severity: 'HIGH', kind: 'app', type: 'node-pkg', target: 'Node.js' },
     { id: 'G', pkg: 'requests', installed: '2.31.0', fixed: '2.32.0', severity: 'HIGH', kind: 'app', type: 'python-pkg', target: 'usr/local/lib/python3.11/site-packages' },
+    { id: 'H', pkg: 'glob', installed: '13.0.7', fixed: '14.0.6', severity: 'HIGH', kind: 'app', type: 'node-pkg', target: 'app/node_modules/pacote/node_modules/glob/package.json' },
   ]);
   const by = Object.fromEntries(p.map((x) => [x.pkg, x]));
   assert.equal(by['guzzlehttp/guzzle'].upgrade.command, 'composer update guzzlehttp/guzzle --no-interaction --working-dir=/var/www/MISP/app');
   assert.equal(by.urllib3.upgrade.command, 'pip install --no-cache-dir --upgrade urllib3');
-  assert.equal(by.express.upgrade.command, 'npm update express --depth 9999 --prefix /app');
+  assert.match(by.express.upgrade.command, /^node -e '.*pkg="express".*overrides.*' && npm install express@4\.21\.2 --save-exact --no-audit --no-fund --engine-strict --prefix \/app$/);
   assert.equal(by['golang.org/x/net'].upgrade.command, null);
   assert.match(by['golang.org/x/net'].upgrade.note, /go get golang\.org\/x\/net@latest/);
-  assert.equal(by.tar.upgrade.command, 'npm update tar --depth 9999');
-  assert.equal(by.requests.upgrade.command, 'pip install --no-cache-dir --upgrade requests');
+  assert.equal(by.tar.upgrade.command, 'npm install tar@7.0.0 --save-exact --no-audit --no-fund --engine-strict');
+  assert.match(by.glob.upgrade.command, /^node -e '.*pkg="glob".*ver="14\.0\.6".*' && npm install --prefix \/app --no-audit --no-fund --engine-strict$/);
+  assert.equal(by.requests.upgrade.command, 'PIP=/usr/local/bin/pip; [ -x "$PIP" ] || PIP=pip; "$PIP" install --no-cache-dir --upgrade requests');
   assert.equal(by.openssl.upgrade, undefined, 'system packages are not app upgrades');
 });
 

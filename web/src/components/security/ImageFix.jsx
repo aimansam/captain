@@ -9,7 +9,7 @@ export { Packages } from './Packages.jsx';
 export { RevertButton } from './PatchBox.jsx';
 
 const SEV_SHORT = ['critical', 'high', 'medium', 'low'];
-const LEVEL = { patch: 'patch release', minor: 'minor version', major: 'major version' };
+const LEVEL = { patch: 'patch release', minor: 'minor version', major: 'major version', latest: 'latest tag (newest release)' };
 
 // "4 critical, 3 high" from a tally, worst first, at most two parts.
 const worst = (t) => SEV_SHORT.filter((k) => t[k]).slice(0, 2).map((k) => `${t[k]} ${k}`).join(', ');
@@ -77,16 +77,14 @@ function CompareResult({ c, available, onCompare }) {
   );
 }
 
-// How to get the newer build of the same tag onto the containers.
-function ApplyBuild({ apply, refName, onRebuild, pull = true }) {
+// Advisory commands for applying an update through CI/CD or compose (Captain doesn't update images).
+function UpdateHint({ apply, refName }) {
   return (
     <div className="apply">
       {apply.projects.map((p) => (
         <div key={p.project}>
           {p.self ? (
             <span className="muted small">Captain itself: re-run the install script, or <code>docker compose pull</code> where you started it.</span>
-          ) : p.rebuildable ? (
-            <button className="small-btn" onClick={() => onRebuild(p.project, pull)}>{pull ? 'Update' : 'Recreate'} {p.project}</button>
           ) : (
             <span className="small">
               <code>docker compose pull && docker compose up -d</code> <CopyButton text="docker compose pull && docker compose up -d" />
@@ -97,7 +95,7 @@ function ApplyBuild({ apply, refName, onRebuild, pull = true }) {
       ))}
       {apply.standalone.length > 0 && (
         <div className="small">
-          {pull && <><code>docker pull {refName}</code> <CopyButton text={`docker pull ${refName}`} />, then </>}
+          <code>docker pull {refName}</code> <CopyButton text={`docker pull ${refName}`} />, then{' '}
           <span className="muted">recreate {apply.standalone.join(', ')} with the same options.</span>
         </div>
       )}
@@ -105,7 +103,7 @@ function ApplyBuild({ apply, refName, onRebuild, pull = true }) {
   );
 }
 
-export function UpdateSection({ image, detail, available, readOnly, onCheck, onCompare, onRebuild }) {
+export function UpdateSection({ image, detail, available, onCheck, onCompare }) {
   const u = detail.update;
   if (!image.ref) {
     return <p className="muted small">This image has no tag, so there's nothing to look up. Rebuild it from an updated base image.</p>;
@@ -150,7 +148,7 @@ export function UpdateSection({ image, detail, available, readOnly, onCheck, onC
         <div className="upd-row">
           <div className="upd-what"><b>Newer build already pulled</b><span className="muted small">the containers still run this one</span></div>
           <div />
-          {!readOnly && <ApplyBuild apply={detail.apply} refName={u.ref} onRebuild={onRebuild} pull={false} />}
+          <UpdateHint apply={detail.apply} refName={u.ref} />
         </div>
       )}
       {compares.length === 0 && !u.pulledNotRunning && (
@@ -173,14 +171,15 @@ export function UpdateSection({ image, detail, available, readOnly, onCheck, onC
             <div><CompareResult c={c} available={available} onCompare={onCompare} /></div>
             <div className="apply">
               {sameTag ? (
-                readOnly ? <span className="muted small">Read-only mode</span> : <ApplyBuild apply={detail.apply} refName={u.ref} onRebuild={onRebuild} />
+                <UpdateHint apply={detail.apply} refName={u.ref} />
               ) : detail.apply.projects.length ? (
                 <>
                   <span className="small"><code>{line}</code> <CopyButton text={line} /></span>
                   <span className="muted small">
-                    Change the image line in your compose file, then Rebuild.{level === 'major' && ' Major version: read its release notes first (databases usually need a data migration).'}
+                    Change the image line in your compose file and apply it through your CI/CD pipeline (or recreate the project).
+                    {level === 'major' && ' Major version: read its release notes first (databases usually need a data migration).'}
+                    {level === 'latest' && ' The latest tag can include a major version; read its release notes first.'}
                   </span>
-                  {!readOnly && <ApplyBuild apply={detail.apply} refName={`${u.name}:${c.tag}`} onRebuild={onRebuild} />}
                 </>
               ) : (
                 <>
@@ -218,7 +217,8 @@ export function useImageDetail(imageId, refreshKey) {
   const pr = detail?.patch?.result;
   const patching = pr && (['queued', 'running'].includes(pr.status)
     || (pr.status === 'done' && (!pr.scan || ['queued', 'scanning'].includes(pr.scan.status)))
-    || (pr.status === 'done' && pr.autoApply && !pr.applyDone && !pr.applyError));
+    || (pr.status === 'done' && pr.autoApply && !pr.applyDone && !pr.applyError)
+    || (pr.status === 'done' && pr.appPatch?.status === 'running'));
   const backupScanning = ['queued', 'scanning'].includes(detail?.applied?.original?.status);
   useEffect(() => {
     if (!comparing && !patching && !backupScanning) return undefined;

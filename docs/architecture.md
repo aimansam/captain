@@ -22,7 +22,7 @@ server/src/
   core/                      shared stores/helpers: actions, backup, locks, notify,
                              jobError, policy
   containers/                containers, cleanup, cleanup-rules, ports
-  deploy/                    deployment, deploy, deploys, rebuild, jobs, autoupdate,
+  deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates
   security/                  scanner, security, security-config, security-read,
                              security-image, review, remedy, targets, updates, score
@@ -38,8 +38,16 @@ Rules of thumb:
 - Pure helpers (`cleanup-rules.js`, `refs.js`, `ports.js`, `remedy.js`, `score.js`, `patch.js`)
   have no Docker access and are shared with `demo.js` and the tests.
 - Cross-cutting lifecycle jobs (health gate, rescan, re-patch, rollback) live in `deploy/jobs.js`.
-- State files live in `DATA_DIR` (`/data`): scan results, `patches.json`, `app-patches.json`,
-  `applied-patches.json`, deploy records, action history, backups.
+- State lives in `DATA_DIR` (`/data`). `core/db.js` opens SQLite (`captain.db`, via Node's
+  built-in `node:sqlite`) with `state_docs` for JSON documents and an `actions` table whose active
+  `action_key` is unique. Scan results/history, patch records (`patches.json`,
+  `app-patches.json`, `applied-patches.json`) and action history live there; legacy JSON files are
+  imported once on startup. `core/actions.js` skips corrupt rows on load, falls back to memory if
+  a write fails, and dedupes active repeatable actions by `key`. Deploy records, schedules and
+  review notes are still JSON files, and backups keep the same JSON export/import format.
+- New persisted state should use `createStateDoc(dataDir, name)` (it handles legacy import and
+  database failures). New repeatable actions should pass a stable `key` to `actionLog.add` or
+  `trackedJob({ actionKey })`; `trackedJob` rejects a duplicate active key with 409.
 
 ## Web (`web/src/`)
 

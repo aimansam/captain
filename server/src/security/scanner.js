@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
+import { createStateDoc } from '../core/db.js';
 import { diffScans, packageFixes, vulnKey } from './remedy.js';
 
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
@@ -8,6 +8,113 @@ const SEVERITY_RANK = { CRITICAL: 5, HIGH: 4, MEDIUM: 3, LOW: 2, UNKNOWN: 1 };
 const MAX_VULNS = 500;
 const MAX_STDOUT = 64 * 1024 * 1024;
 const TIMEOUT_MS = 15 * 60 * 1000;
+// Bump when scanner inputs or the parsed result shape change, so cached scans are refreshed.
+const SCAN_VERSION = 7;
+
+// App ecosystems whose upgrade we either support or know cannot be patched in place.
+const KNOWN_APP_TYPES = new Set(['gobinary', 'node-pkg', 'python-pkg', 'composer-vendor', 'npm', 'yarn', 'pnpm', 'gem', 'jar']);
+
+const nodeMajor = (raw) => {
+  const m = /^v?(\d+)/.exec(String(raw || ''));
+  return m ? Number(m[1]) : null;
+};
+
+/** Sum the fixable findings from packages marked actionable. */
+function summarizeFixable(packages = [], totals = null) {
+  const fixableCounts = emptyCounts();
+  const byKind = {
+    os: { total: totals?.os?.total || 0, fixable: 0 },
+    app: { total: totals?.app?.total || 0, fixable: 0 },
+  };
+  let fixable = 0;
+  for (const p of packages) {
+    if (!p.actionable) continue;
+    fixable += p.count || 0;
+    if (byKind[p.kind]) byKind[p.kind].fixable += p.count || 0;
+    for (const [sev, n] of Object.entries(p.severities || {})) {
+      if (fixableCounts[sev] != null) fixableCounts[sev] += n;
+    }
+  }
+  return { fixable, fixableCounts, byKind };
+}
+
+// PyPI release metadata, cached for an hour; used to tell whether a fixed version can actually
+// be installed for the image's Python runtime.
+const pypiCache = new Map();
+const PYPI_TTL = 60 * 60 * 1000;
+const parseVer = (v) => String(v || '').replace(/^v/, '').split(/[.+-]/).map((x) => parseInt(x.replace(/[^\d].*$/, ''), 10) || 0);
+const cmpVerNums = (a, b) => {
+  const x = parseVer(a); const y = parseVer(b);
+  const len = Math.max(x.length, y.length);
+  for (let i = 0; i < len; i += 1) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+};
+const requiresOk = (req, pyVer) => {
+  if (!req || !pyVer) return true;
+  const runtime = parseVer(pyVer);
+  for (const raw of String(req).split(',')) {
+    const m = /^(>=|<=|===|==|!=|~=|>|<)\s*(\d+(?:\.\d+)*)$/.exec(raw.trim());
+    if (!m) continue;
+    const want = parseVer(m[2]);
+    const len = Math.max(runtime.length, want.length);
+    let cmp = 0;
+    for (let i = 0; i < len && !cmp; i += 1) cmp = (runtime[i] || 0) - (want[i] || 0);
+    const op = m[1];
+    if (op === '>=' && cmp < 0) return false;
+    if (op === '>' && cmp <= 0) return false;
+    if (op === '<=' && cmp > 0) return false;
+    if (op === '<' && cmp >= 0) return false;
+    if ((op === '==' || op === '===') && cmp !== 0) return false;
+    if (op === '!=' && cmp === 0) return false;
+    if (op === '~=' && cmp < 0) return false;
+  }
+  return true;
+};
+async function pypiReleases(pkg) {
+  const hit = pypiCache.get(pkg);
+  if (hit && Date.now() - hit.at < PYPI_TTL) return hit.releases;
+  const res = await fetch(`https://pypi.org/pypi/${encodeURIComponent(pkg)}/json`, { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) throw new Error(`PyPI returned ${res.status}`);
+  const data = await res.json();
+  const releases = new Map();
+  for (const [version, files] of Object.entries(data.releases || {})) {
+    const rp = (files || []).map((f) => f.requires_python).find(Boolean) || null;
+    releases.set(version, rp);
+  }
+  pypiCache.set(pkg, { at: Date.now(), releases });
+  return releases;
+}
+async function refineReport(report) {
+  const pyPkgs = (report.packages || []).filter((p) => p.kind === 'app' && p.type === 'python-pkg' && p.actionable);
+  if (!pyPkgs.length) return report;
+  let changed = false;
+  for (const p of pyPkgs) {
+    let releases;
+    try { releases = await pypiReleases(p.pkg); } catch { continue; } // offline: keep the finding fixable
+    const py = report.pythonVersion || (String(p.target || '').match(/lib\/python(\d+\.\d+)/) || [])[1] || '';
+    const versions = [...releases.keys()].filter((v) => cmpVerNums(v, p.fixedIn) >= 0)
+      .sort((a, b) => cmpVerNums(b, a));
+    const installable = versions.some((v) => {
+      const rp = releases.get(v);
+      return !rp || requiresOk(rp, py);
+    });
+    if (!installable) {
+      p.actionable = false;
+      p.note = `No installed-compatible release of ${p.pkg} >= ${p.fixedIn} is available for Python ${py || 'this image'}.`;
+      changed = true;
+    }
+  }
+  if (changed) {
+    const summary = summarizeFixable(report.packages, report.byKind);
+    report.fixable = summary.fixable;
+    report.fixableCounts = summary.fixableCounts;
+    report.byKind = { ...report.byKind, ...summary.byKind };
+  }
+  return report;
+}
 
 export const validImageId = (id) => typeof id === 'string' && IMAGE_ID_RE.test(id);
 // An image reference to scan from its registry: name[:tag][@sha256:…], never an option.
@@ -27,7 +134,8 @@ export function parseTrivy(report) {
     // binaries, jars) only by whoever builds the app.
     const kind = result.Class === 'os-pkgs' ? 'os' : 'app';
     for (const v of result.Vulnerabilities || []) {
-      const key = `${v.VulnerabilityID}|${v.PkgName}|${v.InstalledVersion}`;
+      const where = v.PkgPath || result.Target || '';
+      const key = `${v.VulnerabilityID}|${v.PkgName}|${v.InstalledVersion}|${v.PkgPath || ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
       vulns.push({
@@ -39,36 +147,62 @@ export function parseTrivy(report) {
         title: v.Title || '',
         kind,
         type: result.Type || '',
-        ...(kind === 'app' && result.Target ? { target: String(result.Target).slice(0, 200) } : {}),
+        ...(kind === 'app' && where ? { target: String(where).slice(0, 200) } : {}),
       });
     }
   }
   const counts = emptyCounts();
-  const fixableCounts = emptyCounts();
   const byKind = { os: { total: 0, fixable: 0 }, app: { total: 0, fixable: 0 } };
   for (const v of vulns) {
     counts[v.severity.toLowerCase()] += 1;
     byKind[v.kind].total += 1;
-    if (v.fixed) {
-      fixableCounts[v.severity.toLowerCase()] += 1;
-      byKind[v.kind].fixable += 1;
-    }
   }
   const osInfo = report?.Metadata?.OS;
+  const env = report?.Metadata?.ImageConfig?.config?.Env || report?.Metadata?.ImageConfig?.Env || [];
+  const envValue = (name) => {
+    const line = env.map(String).find((e) => e.startsWith(`${name}=`));
+    return line ? line.slice(name.length + 1).trim() : null;
+  };
+  const nodeVersion = envValue('NODE_VERSION');
+  const pythonVersion = envValue('PYTHON_VERSION');
+  const repoTags = report?.Metadata?.RepoTags;
+  // Unit-test reports have no Metadata; real scans must have at least one RepoTag to name a
+  // patched copy (an untagged local image cannot be patched safely).
+  const tagged = !report?.Metadata ? true : Array.isArray(repoTags) && repoTags.length > 0;
+  const packages = packageFixes(vulns);
+  const nodeMajorVer = nodeMajor(nodeVersion);
+  for (const p of packages) {
+    if (p.kind === 'os') {
+      p.actionable = tagged;
+    } else if (p.type === 'gobinary') {
+      p.actionable = false;
+    } else if (p.type === 'node-pkg' && nodeMajorVer && nodeMajorVer < 20) {
+      p.actionable = false;
+      p.note = `This image runs Node ${nodeVersion}; fixed releases need Node 20 or newer.`;
+    } else if (KNOWN_APP_TYPES.has(p.type)) {
+      p.actionable = Boolean(p.upgrade?.command);
+    } else {
+      p.actionable = true; // unknown/test ecosystems keep Trivy's fixed signal
+    }
+  }
+  const summary = summarizeFixable(packages, byKind);
   vulns.sort((a, b) =>
     SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || Number(Boolean(b.fixed)) - Number(Boolean(a.fixed)));
   return {
+    scanVersion: SCAN_VERSION,
     counts,
     total: vulns.length,
-    fixable: vulns.filter((v) => v.fixed).length,
-    fixableCounts,
-    byKind,
+    fixable: summary.fixable,
+    fixableCounts: summary.fixableCounts,
+    byKind: summary.byKind,
     // Every finding as a short key, to compare scans; the full rows are capped.
     keys: vulns.map(vulnKey),
     os: osInfo?.Family ? { family: osInfo.Family, name: osInfo.Name || '', eosl: Boolean(osInfo.EOSL) } : null,
+    nodeVersion,
+    pythonVersion,
     vulns: vulns.slice(0, MAX_VULNS),
     // Package fixes come from all findings, not the capped list, so big images don't lose fixes.
-    packages: packageFixes(vulns),
+    packages,
   };
 }
 
@@ -81,8 +215,15 @@ export function cleanError(stderr) {
 }
 
 // Local images are read through Docker; candidates for an update straight from their registry.
-const defaultArgs = (target, { remote = false } = {}) => [
+// Skip pip's vendored CycloneDX SBOM: Trivy otherwise reports its pinned setuptools entry as an
+// installed package, so an image whose setuptools was upgraded still shows the old version.
+export const defaultArgs = (target, { remote = false } = {}) => [
   'image', '--format', 'json', '--scanners', 'vuln', '--no-progress',
+  '--skip-files', '**/pip/_vendor/bom.cdx.json',
+  // npm's own bundled dependencies and Cypress's cached test app are not app code and cannot be
+  // updated by app-patch commands.
+  '--skip-dirs', '**/node_modules/npm',
+  '--skip-dirs', '**/.cache/Cypress',
   ...(remote ? ['--image-src', 'remote', ...(PLATFORM ? ['--platform', PLATFORM] : [])] : ['--image-src', 'docker']),
   target,
 ];
@@ -103,15 +244,18 @@ export function createScanner({
   dataDir = process.env.DATA_DIR || '/data',
   timeoutMs = TIMEOUT_MS,
 } = {}) {
-  const resultsFile = path.join(dataDir, 'scan-results.json');
-  const historyFile = path.join(dataDir, 'scan-history.json');
+  const resultsStore = createStateDoc(dataDir, 'scan-results.json');
+  const historyStore = createStateDoc(dataDir, 'scan-history.json');
   const results = new Map(); // imageId -> result of the image Docker has
   const refs = new Map(); // image reference -> result of a registry scan (update candidates)
   const queue = []; // { kind: 'image', id, lineage } | { kind: 'ref', ref }
   const activeJobs = new Map(); // imageId -> the job currently scanning it
   // Run a couple of scans at once, but only one until the vulnerability database is there (after
   // the first scan), so parallel scans don't all try to download it together.
-  const CONCURRENCY = 2;
+  // Trivy's shared fanal cache takes an exclusive lock; concurrent scans hit
+  // "cache may be in use by another process: timeout", so run scans one at a time.
+  const CONCURRENCY = Math.max(1, Number(process.env.SCAN_CONCURRENCY) || 1);
+  const TRANSIENT_SCAN_ERROR = /cache may be in use by another process/i;
   let active = 0;
   let dbReady = false;
   let infoCache = null;
@@ -120,24 +264,21 @@ export function createScanner({
   let history = { containers: {}, snapshots: {} };
 
   try {
-    const saved = JSON.parse(fs.readFileSync(resultsFile, 'utf8'));
-    for (const r of saved) if (validImageId(r.imageId)) results.set(r.imageId, r);
+    const saved = resultsStore.read();
+    if (Array.isArray(saved)) {
+      for (const r of saved) {
+        if (validImageId(r.imageId) && r.scanVersion === SCAN_VERSION) results.set(r.imageId, r);
+      }
+    }
   } catch { /* no saved results yet */ }
   try {
-    const h = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+    const h = historyStore.read();
     if (h && typeof h.containers === 'object' && typeof h.snapshots === 'object') history = h;
   } catch { /* no history yet */ }
   dbReady = [...results.values()].some((r) => r.status === 'done');
 
-  const write = (file, data) => {
-    try {
-      fs.mkdirSync(dataDir, { recursive: true });
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(data));
-      fs.renameSync(`${file}.tmp`, file);
-    } catch { /* read-only or missing volume: results stay in memory */ }
-  };
   const persist = () => {
-    write(resultsFile, [...results.values()].filter((r) => r.status === 'done' || r.status === 'error'));
+    resultsStore.write([...results.values()].filter((r) => r.status === 'done' || r.status === 'error'));
   };
 
   const track = (imageId, lineage, keys, at) => {
@@ -151,7 +292,7 @@ export function createScanner({
     for (const n of lineage) history.containers[n] = imageId;
     const used = new Set(Object.values(history.containers));
     for (const id of Object.keys(history.snapshots)) if (!used.has(id)) delete history.snapshots[id];
-    write(historyFile, history);
+    historyStore.write(history);
     return changes;
   };
 
@@ -180,7 +321,8 @@ export function createScanner({
       }
       if (overflow) return resolve({ error: 'scanner output too large' });
       try {
-        resolve({ report: parseTrivy(JSON.parse(out)) });
+        const report = parseTrivy(JSON.parse(out));
+        refineReport(report).then((fine) => resolve({ report: fine })).catch(() => resolve({ report }));
       } catch {
         resolve({ error: 'could not read scanner output' });
       }
@@ -190,6 +332,12 @@ export function createScanner({
   const finish = (job, entry, { report, error }) => {
     entry.phase = null;
     entry.scannedAt = Date.now();
+    if (error && TRANSIENT_SCAN_ERROR.test(error) && (job.retries || 0) < 2) {
+      job.retries = (job.retries || 0) + 1;
+      Object.assign(entry, { status: 'queued', phase: null, error: null });
+      queue.push(job);
+      return;
+    }
     if (error) {
       Object.assign(entry, { status: 'error', error });
     } else {

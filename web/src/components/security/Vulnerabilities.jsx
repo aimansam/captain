@@ -87,11 +87,12 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
     return r?.status === 'done' && r.autoApply && r.applyDone && !i.patchState;
   };
   const canPatch = images?.some((i) => (
-    (i.patch?.available && i.patch?.plan?.ok && !['queued', 'running', 'done'].includes(i.patch?.result?.status))
+    (((i.patch?.available && i.patch?.plan?.ok) || i.patch?.appPlan?.ok)
+      && !['queued', 'running', 'done'].includes(i.patch?.result?.status))
     || needsSwitch(i)
     || needsRePatch(i)
   ));
-  const patchReason = images?.find((i) => i.patch && !i.patch.available)?.patch.reason || '';
+  const patchReason = images?.find((i) => i.patch && !i.patch.available && !i.patch.appPlan?.ok)?.patch.reason || '';
 
   return (
     <>
@@ -123,7 +124,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
           <button disabled={readOnly || patching || !canPatch} title={
             readOnly ? 'Read-only mode'
               : !canPatch && patchReason ? patchReason
-                : !canPatch && !patching ? 'No scanned image has unpatched system packages with fixes.' : undefined
+                : !canPatch && !patching ? 'No scanned image has unpatched system or app packages with fixes.' : undefined
           } onClick={() => patchAll(autoSwitch)}>
             {patching ? 'Patching…' : 'Patch all'}
           </button>

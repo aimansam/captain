@@ -1,5 +1,5 @@
 import { patchState } from '../core/policy.js';
-import { patchPlan } from '../patching/patch.js';
+import { appPatchBlockedReason, appPatchOffer, patchPlan } from '../patching/patch.js';
 import { changeOver, computeScore, imageExposure, priorityOf } from './score.js';
 import { updateSummary, patchResultSummary } from './targets.js';
 
@@ -46,15 +46,18 @@ export function createSecurityRead(ctx) {
       .map(({ users, digests, refs, staleContainers, ...t }) => {
         const ref = refs[0] || null;
         const scan = ctx.scanner.summary(t.imageId);
-        const e = ctx.patches.patcher.get(t.imageId) || ctx.patches.appPatcher.get(t.imageId);
+        const e = ctx.patches.entryForImage(t.imageId);
         const upd = ctx.updates.get(t.imageId);
         const appliedEntry = ctx.patchState.for(t.imageId);
+        const appDetail = ctx.scanner.detail(t.imageId);
         const i = {
           ...t, ref, ...scan, pendingRecreate: staleContainers, update: updateSummary(upd),
           patchState: patchState(appliedEntry, upd, { maxAgeDays: ctx.PATCH_MAX_AGE_DAYS }),
           patch: {
             available: tool.available, reason: tool.available ? null : tool.reason,
             plan: patchPlan({ ref, scan }),
+            appPlan: appPatchOffer(ref, appDetail),
+            appBlocked: appPatchBlockedReason(appDetail),
             result: patchResultSummary(e),
           },
           backup: Boolean(ctx.patchState.applied[t.imageId] && ctx.patchState.applied[t.imageId].patchedId !== t.imageId),

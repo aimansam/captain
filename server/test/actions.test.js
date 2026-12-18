@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createActionLog } from '../src/core/actions.js';
+import { getDb } from '../src/core/db.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'captain-actions-'));
 
@@ -43,4 +44,34 @@ test('old actions expire by retention days', () => {
   log.add({ kind: 'cleanup', target: 'host', status: 'done' });
   t = 3 * 86_400_000;
   assert.equal(log.list().length, 0);
+});
+
+test('repeatable actions with the same key are deduped while active, and persist in SQLite', () => {
+  const dir = tmp();
+  let t = 1_000;
+  const log = createActionLog({ dataDir: dir, max: 10, maxAgeDays: 30, now: () => t });
+  const first = log.add({ kind: 'patch', target: 'redis:7-patched', status: 'running', key: 'patch:redis:7' });
+  const second = log.add({ kind: 'patch', target: 'redis:7-patched', status: 'running', key: 'patch:redis:7' });
+  assert.equal(second.id, first.id);
+  assert.equal(second.deduped, true);
+  log.update(first.id, { status: 'done', endedAt: t });
+  const third = log.add({ kind: 'patch', target: 'redis:7-patched', status: 'running', key: 'patch:redis:7' });
+  assert.notEqual(third.id, first.id, 'a finished action does not block a later repeat');
+  assert.equal(log.list().length, 2);
+  assert.ok(fs.existsSync(path.join(dir, 'captain.db')));
+
+  const reloaded = createActionLog({ dataDir: dir, max: 10, maxAgeDays: 30, now: () => t });
+  assert.equal(reloaded.list().length, 2);
+  assert.equal(reloaded.list()[0].status, 'interrupted');
+});
+
+test('action loading tolerates corrupt rows instead of dropping the history', () => {
+  const dir = tmp();
+  const log = createActionLog({ dataDir: dir, max: 10, maxAgeDays: 30, now: () => 5000 });
+  log.add({ kind: 'patch', target: 'nginx:latest', status: 'done' });
+  const db = getDb(dir);
+  db.prepare(`INSERT INTO actions (id, kind, target, status, at, data) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run('bad-row', 'patch', '', 'done', 4000, '{not-json');
+  const reloaded = createActionLog({ dataDir: dir, max: 10, maxAgeDays: 30, now: () => 6000 });
+  assert.deepEqual(reloaded.list().map((i) => i.target), ['nginx:latest']);
 });

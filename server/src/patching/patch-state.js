@@ -1,20 +1,13 @@
-import fs from 'node:fs';
 import { validImageId } from '../security/scanner.js';
+import { createStateDoc } from '../core/db.js';
 
 // The applied-patch switch records: which tag was retagged to which patched copy, and what the
-// original image was, so switches can be reverted. Persisted across restarts.
+// original image was, so switches can be reverted. Persisted across restarts in SQLite.
 export function createPatchState({ dataDir }) {
-  const file = `${dataDir}/applied-patches.json`;
-  let applied = {};
-  try { applied = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { applied = {}; }
+  const doc = createStateDoc(dataDir, 'applied-patches.json');
+  let applied = doc.read() || {};
 
-  const save = () => {
-    try {
-      fs.mkdirSync(dataDir, { recursive: true });
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(applied));
-      fs.renameSync(`${file}.tmp`, file);
-    } catch { /* read-only volume: the record lasts until restart */ }
-  };
+  const save = () => { doc.write(applied); };
 
   let appliedInFlight = 0;
 

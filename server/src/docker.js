@@ -6,13 +6,11 @@ import { createReviewStore } from './security/review.js';
 import { createUpdateChecker } from './security/updates.js';
 import { createActionLog } from './core/actions.js';
 import { createBackupStore } from './core/backup.js';
-import { createAutoUpdater } from './deploy/autoupdate.js';
 import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
-import { deployPolicy } from './core/policy.js';
 import { createScoreHistory } from './security/score.js';
-import { configureJobs, isRebuildable } from './deploy/rebuild.js';
+import { configureJobs } from './deploy/rebuild.js';
 import { createPatchState } from './patching/patch-state.js';
 import { createContainers, detectSelfId } from './containers/containers.js';
 import { createCleanup } from './containers/cleanup.js';
@@ -122,20 +120,6 @@ ctx.securityImage = createSecurityImage(ctx);
 ctx.catalog = createCatalog(ctx);
 ctx.audit = createAudit(ctx);
 
-ctx.autoUpdater = createAutoUpdater({
-  dataDir,
-  listTargets: async () => (await ctx.targets.imageTargets()).map((t) => ({
-    ...t, users: t.users.map((u) => ({ ...u, rebuildable: isRebuildable(u.spec) })),
-  })),
-  updateOf: (id) => ctx.updates.get(id),
-  checkAll: ctx.catalog.checkAllUpdates,
-  rebuild: async (project) => (await ctx.deploy.startRebuild(project, { pull: true })).jobId,
-  jobStatus: (id) => ctx.jobs.jobStatus(id),
-  allowed: process.env.READ_ONLY !== 'true',
-  requireDigestPin: deployPolicy().requireDigestPin,
-  canAutoRun: () => !deployPolicy().requireApproval,
-});
-
 // ---- startup side effects -------------------------------------------------
 
 // Existing installs stored replaced images as dangling IDs; give them their backup tags on start.
@@ -145,8 +129,6 @@ ctx.apply.backfillBackups().catch(() => {});
 const SCORE_RECORD_MS = 4 * 3_600_000;
 const recordScoreNow = () => ctx.securityRead.computeCurrentScore().then((s) => ctx.scoreHistory.record(s.score)).catch(() => {});
 setInterval(recordScoreNow, SCORE_RECORD_MS).unref();
-
-ctx.autoUpdater.start();
 
 // A labelled app-patch image built from a terminal is detected and retagged/recreated even if no
 // browser tab is open. One attempt per image/tag pair; failures stay visible for manual retry.
@@ -235,7 +217,6 @@ export const securityApplyPatch = ctx.apply.securityApplyPatch;
 export const securityRevert = ctx.apply.securityRevert;
 
 // catalog / audit / backup / webhook
-export const securityCatalog = ctx.catalog.securityCatalog;
 export const securityBackup = ctx.audit.securityBackup;
 export const securityRestore = ctx.audit.securityRestore;
 export const securityAudit = ctx.audit.securityAudit;
@@ -244,12 +225,4 @@ export const securityReport = ctx.audit.securityReport;
 export const securityActions = ctx.audit.securityActions;
 export const securityWebhook = ctx.audit.securityWebhook;
 
-// auto-update (thin wrappers over the scheduler)
-export async function securityAutoUpdate() {
-  const o = await ctx.autoUpdater.overview();
-  return { ...o, policy: deployPolicy() };
-}
-export const securityAutoUpdateConfigure = async (body) => ctx.autoUpdater.configure(body);
-export const securityAutoUpdateApprove = (id) => ctx.autoUpdater.approve(id);
-export const securityAutoUpdateDismiss = (id) => ctx.autoUpdater.dismiss(id);
-export const securityUpdateAll = () => ctx.autoUpdater.updateAll();
+

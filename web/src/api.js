@@ -34,8 +34,6 @@ export const api = {
     json(`/projects/${encodeURIComponent(name)}/rebuild`, { method: 'POST', body: JSON.stringify({ pull }) }),
   rollbackProject: (name) =>
     json(`/projects/${encodeURIComponent(name)}/rollback`, { method: 'POST', body: '{}' }),
-  promoteProject: (name, to) =>
-    json(`/projects/${encodeURIComponent(name)}/promote`, { method: 'POST', body: JSON.stringify({ to }) }),
   job: (id) => json(`/jobs/${id}`),
   securityChecks: () => json('/security/checks'),
   securityStatus: () => json('/security/status'),
@@ -47,11 +45,6 @@ export const api = {
   securityReview: () => json('/security/review', { method: 'POST' }),
   securityUpdates: (body) => json('/security/updates', { method: 'POST', body: JSON.stringify(body) }),
   securityCompare: (imageId, tag) => json('/security/compare', { method: 'POST', body: JSON.stringify({ imageId, tag }) }),
-  autoUpdate: () => json('/security/auto-update'),
-  autoUpdateSet: (body) => json('/security/auto-update', { method: 'POST', body: JSON.stringify(body) }),
-  autoUpdateApprove: (id) => json('/security/auto-update/approve', { method: 'POST', body: JSON.stringify({ id }) }),
-  autoUpdateDismiss: (id) => json('/security/auto-update/dismiss', { method: 'POST', body: JSON.stringify({ id }) }),
-  updateAll: () => json('/security/update-all', { method: 'POST' }),
   securityScore: () => json('/security/score'),
   securityPatch: (imageId, apply = false) => json('/security/patch', { method: 'POST', body: JSON.stringify({ imageId, apply }) }),
   securityPatchAll: (apply = false) => json('/security/patch', { method: 'POST', body: JSON.stringify({ all: true, apply }) }),
@@ -59,7 +52,6 @@ export const api = {
     json('/security/apply', { method: 'POST', body: JSON.stringify({ imageId, source }) }),
   securityRevert: (imageId) => json('/security/revert', { method: 'POST', body: JSON.stringify({ imageId }) }),
   securityActions: () => json('/security/actions'),
-  securityCatalog: () => json('/security/catalog'),
   projectAction: (name, action) =>
     json(`/projects/${encodeURIComponent(name)}/${action}`, { method: 'POST' }),
   logs: async (id, tail = 200) => (await request(`/containers/${id}/logs?tail=${tail}`)).text(),

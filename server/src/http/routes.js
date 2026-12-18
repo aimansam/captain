@@ -60,7 +60,6 @@ export function createRoutes(d) {
     res.status(202).json(await d.securityRevert({ imageId: req.body?.imageId }));
   }));
   r.get('/security/actions', wrap(async (_q, res) => res.json(await d.securityActions())));
-  r.get('/security/catalog', wrap(async (_q, res) => res.json(await d.securityCatalog())));
   r.get('/system/backup', wrap(async (_q, res) => res.json(await d.securityBackup())));
   r.post('/system/restore', wrap(async (req, res) => res.json(await d.securityRestore(req.body))));
   r.get('/security/audit', wrap(async (_q, res) => res.json(await d.securityAudit())));
@@ -69,22 +68,6 @@ export function createRoutes(d) {
   }));
   r.get('/security/report', wrap(async (_q, res) => res.json(await d.securityReport())));
   r.get('/security/score', wrap(async (_q, res) => res.json(await d.securityScore())));
-  r.get('/security/auto-update', wrap(async (_q, res) => res.json(await d.securityAutoUpdate())));
-  r.post('/security/auto-update', wrap(async (req, res) => {
-    const { project, auto, intervalHours } = req.body || {};
-    res.json(await d.securityAutoUpdateConfigure({ project, auto, intervalHours }));
-  }));
-  r.post('/security/auto-update/approve', wrap(async (req, res) => {
-    const id = String(req.body?.id || '');
-    if (!id) throw badRequest('missing approval id');
-    res.json(await d.securityAutoUpdateApprove(id));
-  }));
-  r.post('/security/auto-update/dismiss', wrap(async (req, res) => {
-    const id = String(req.body?.id || '');
-    if (!id) throw badRequest('missing approval id');
-    res.json(await d.securityAutoUpdateDismiss(id));
-  }));
-  r.post('/security/update-all', wrap(async (_q, res) => res.status(202).json(await d.securityUpdateAll())));
   r.post('/security/compare', wrap(async (req, res) => {
     const tag = req.body?.tag;
     if (typeof tag !== 'string' || !/^[\w][\w.-]{0,127}$/.test(tag)) throw badRequest('bad tag');

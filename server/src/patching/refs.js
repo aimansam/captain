@@ -10,6 +10,13 @@ export const tagParts = (ref) => {
   return { repo: ref.slice(0, colon), tag: ref.slice(colon + 1) };
 };
 
+// Docker lists an implicit latest tag as repo:latest, while a container's image may be just repo.
+// Normalize so tag comparisons and recorded patch tags match Docker's RepoTags.
+export const canonicalRef = (ref) => {
+  const parts = tagParts(ref);
+  return parts ? `${parts.repo}:${parts.tag}` : ref;
+};
+
 // Matches the tag the web UI builds for the one patched copy: <name>:<tag>-patched (same tag as
 // copa's system patch). Patching again replaces/updates this single patched version.
 export const patchedRefFor = patchedRef;

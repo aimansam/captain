@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 
-// With `existingJob`, shows the log of a rebuild that already started (e.g. from Update all).
+// With `existingJob`, shows the log of a rebuild that already started.
 export default function RebuildModal({ project, onClose, initialPull = false, existingJob = null, title = null }) {
   const [pull, setPull] = useState(initialPull);
   const [jobId, setJobId] = useState(existingJob);

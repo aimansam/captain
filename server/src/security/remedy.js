@@ -336,20 +336,58 @@ const appDir = (target, fileRe) => {
  * `command` is null when it can't be done in place (compiled binaries), with `note` saying what
  * to do instead.
  */
-export function appUpgrade({ pkg, type = '', target = null } = {}) {
+export function appUpgrade({ pkg, type = '', target = null, fixedIn = null } = {}) {
   if (!pkg) return null;
   const manager = appManager(type);
   if (manager === 'composer') {
     const dir = appDir(target, /\/?vendor\/composer\/installed\.json$/i);
     return { manager, command: `composer update ${pkg} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
   }
-  if (manager === 'pip') return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
+  if (manager === 'pip') {
+    const t = String(target || '');
+    const m = /^(?:\/)?(.+?)\/lib\/python\d+(?:\.\d+)?\/site-packages(?:\/|$)/.exec(t);
+    const prefix = m ? `/${m[1]}` : null;
+    if (prefix && /^[A-Za-z0-9@/._-]+$/.test(prefix) && /^[A-Za-z0-9@/._-]+$/.test(pkg)) {
+      // Use the Python environment that owns the vulnerable package when it is a virtualenv/prefix
+      // (e.g. /opt/certbot, /lsiopy); fall back to PATH otherwise.
+      return { manager, command: `PIP=${prefix}/bin/pip; [ -x "$PIP" ] || PIP=pip; "$PIP" install --no-cache-dir --upgrade ${pkg}` };
+    }
+    return { manager, command: `pip install --no-cache-dir --upgrade ${pkg}` };
+  }
   if (manager === 'npm') {
     const t = String(target || '');
-    const dir = /\/?node_modules\//i.test(t)
-      ? appDir(t, /\/?node_modules\//i)
+    if (/(^|\/)node_modules\/npm\//.test(t)) {
+      return { manager, command: null, note: "Bundled inside npm itself; update npm or use a newer image." };
+    }
+    if (/(^|\/)node_modules\/\.pnpm\//.test(t) || /(^|\/)\.pnpm\//.test(t)) {
+      return { manager, command: null, note: 'Installed in a pnpm tree; update the app with pnpm or use a newer image.' };
+    }
+    const nm = t.search(/(^|\/)node_modules\//);
+    const dir = nm >= 0
+      ? (() => {
+        const prefix = t.slice(0, nm).replace(/\/+$/, '');
+        return prefix ? (prefix.startsWith('/') ? prefix : `/${prefix}`) : '/';
+      })()
       : appDir(t, /\/?(package-lock\.json|package\.json)$/i);
-    return { manager, command: `npm update ${pkg} --depth 9999${dir ? ` --prefix ${dir}` : ''}` };
+    const safe = (s) => /^[A-Za-z0-9@/._-]+$/.test(s);
+    const nested = (t.match(/node_modules\//g) || []).length >= 2;
+    if (nested) {
+      const version = fixedIn || 'latest';
+      if (!dir || !safe(dir) || !safe(pkg) || !/^[A-Za-z0-9.+_-]+$/.test(version)) {
+        return { manager, command: null, note: `Update ${pkg} to ${version} in the app's nested dependency tree (for example with an npm override).` };
+      }
+      // If the package is already a direct dependency, override it with "$pkg" (npm's reference
+      // to the dependency spec) so npm does not reject the override as conflicting.
+      const script = `const fs=require("fs"),p=${JSON.stringify(`${dir}/package.json`)},pkg=${JSON.stringify(pkg)},ver=${JSON.stringify(version)},j=JSON.parse(fs.readFileSync(p));const d=(j.dependencies&&j.dependencies[pkg])||(j.devDependencies&&j.devDependencies[pkg])||(j.optionalDependencies&&j.optionalDependencies[pkg]);j.overrides={...(j.overrides||{}),[pkg]:d?"$"+pkg:ver};fs.writeFileSync(p,JSON.stringify(j,null,2))`;
+      return { manager, command: `node -e '${script}' && npm install --prefix ${dir} --no-audit --no-fund --engine-strict` };
+    }
+    const spec = fixedIn ? `${pkg}@${fixedIn}` : `${pkg}@latest`;
+    const install = `npm install ${spec} --save-exact --no-audit --no-fund --engine-strict${dir ? ` --prefix ${dir}` : ''}`;
+    if (!dir || !safe(dir) || !safe(pkg)) return { manager, command: install };
+    // Clear an existing override/direct-dependency conflict (EOVERRIDE) before installing: a
+    // direct dependency uses "$pkg", otherwise the stale override is removed.
+    const script = `const fs=require("fs"),p=${JSON.stringify(`${dir}/package.json`)},pkg=${JSON.stringify(pkg)},j=JSON.parse(fs.readFileSync(p));const d=(j.dependencies&&j.dependencies[pkg])||(j.devDependencies&&j.devDependencies[pkg])||(j.optionalDependencies&&j.optionalDependencies[pkg]);if(j.overrides&&Object.prototype.hasOwnProperty.call(j.overrides,pkg)){if(d)j.overrides[pkg]="$"+pkg;else delete j.overrides[pkg];fs.writeFileSync(p,JSON.stringify(j,null,2));}`;
+    return { manager, command: `node -e '${script}' && ${install}` };
   }
   if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@latest` };
   if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@latest` };
@@ -387,9 +425,11 @@ export function packageFixes(vulns = []) {
     const p = byPkg.get(key) || {
       pkg: v.pkg, kind, type: v.type || '', target: v.target || null,
       installed: v.installed, fixedIn: fixed, count: 0, worst: 'UNKNOWN', ids: [],
+      severities: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
     };
     if (compareVersions(fixed, p.fixedIn) > 0) p.fixedIn = fixed;
     if (SEV_RANK[v.severity] > SEV_RANK[p.worst]) p.worst = v.severity;
+    p.severities[String(v.severity || 'UNKNOWN').toLowerCase()] += 1;
     p.count += 1;
     if (p.ids.length < 5) p.ids.push(v.id);
     byPkg.set(key, p);

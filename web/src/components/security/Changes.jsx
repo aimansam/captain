@@ -5,6 +5,8 @@ import { Chevron } from '../layout/Icons.jsx';
 import { ScanChanges } from './ImageFix.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 import { imageName } from './Vulnerabilities.jsx';
+import { RecentActions } from '../deploy/UpdateHistory.jsx';
+import RebuildModal from '../containers/RebuildModal.jsx';
 
 function FindingList({ title, items, tone }) {
   if (!items.length) return null;
@@ -73,10 +75,15 @@ function ImageChange({ image, onOpenImage }) {
   );
 }
 
-export default function Changes({ onOpenImage }) {
+export default function Changes({ onOpenImage, readOnly }) {
   const [checks, setChecks] = useState(null);
   const [images, setImages] = useState(null);
   const [error, setError] = useState('');
+  const [actions, setActions] = useState(null);
+  const [actionsLoading, setActionsLoading] = useState(true);
+  const [actionsError, setActionsError] = useState('');
+  const [rolling, setRolling] = useState('');
+  const [rebuild, setRebuild] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -89,9 +96,39 @@ export default function Changes({ onOpenImage }) {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const loadActions = useCallback(async () => {
+    setActionsLoading(true);
+    try {
+      setActions(await api.securityActions());
+      setActionsError('');
+    } catch (e) {
+      setActionsError(e.message);
+    } finally {
+      setActionsLoading(false);
+    }
+  }, []);
 
-  if (error) return <p className="banner">{error}</p>;
+  useEffect(() => { load(); loadActions(); }, [load, loadActions]);
+
+  const actionsBusy = (actions?.items || []).some((a) => a.status === 'running' || a.status === 'queued');
+  useEffect(() => {
+    if (!actionsBusy) return undefined;
+    const t = setInterval(loadActions, 3000);
+    return () => clearInterval(t);
+  }, [actionsBusy, loadActions]);
+
+  const rollback = async (project) => {
+    setRolling(project);
+    setError('');
+    try {
+      const r = await api.rollbackProject(project);
+      if (r.jobId) setRebuild({ project, jobId: r.jobId, title: `Rollback ${project}` });
+      await Promise.all([load(), loadActions()]);
+    } catch (e) { setError(e.message); }
+    setRolling('');
+  };
+
+  if (error && !checks && !images) return <p className="banner">{error}</p>;
   if (!checks || !images) return <p className="muted">Loading…</p>;
 
   const changed = images.filter((i) => i.changes && (i.changes.fixed.total || i.changes.added.total));
@@ -99,7 +136,11 @@ export default function Changes({ onOpenImage }) {
 
   return (
     <>
+      {error && <p className="banner">{error}</p>}
       {checks.changes && <ReviewPanel changes={checks.changes} onReviewed={load} />}
+
+      <RecentActions actions={actions} loading={actionsLoading} error={actionsError} onRetry={loadActions}
+        rolling={rolling} readOnly={readOnly} onRollback={rollback} onLog={setRebuild} />
 
       <section className="panel">
         <div className="panel-head">
@@ -117,6 +158,11 @@ export default function Changes({ onOpenImage }) {
           </p>
         ) : changed.map((i) => <ImageChange key={i.imageId} image={i} onOpenImage={onOpenImage} />)}
       </section>
+
+      {rebuild && (
+        <RebuildModal project={rebuild.project} existingJob={rebuild.jobId || null}
+          title={rebuild.title || null} onClose={() => { setRebuild(null); Promise.all([load(), loadActions()]); }} />
+      )}
     </>
   );
 }

@@ -1,14 +1,12 @@
 # Backup and restore
 
-Captain keeps its state in `/data` on the host (by default the `docker-captain_captain-data` volume):
+Captain keeps its state in `/data` on the host (by default the `docker-captain_captain-data` volume).
 
-| File | Contents |
+| Store | Contents |
 |---|---|
-| `applied-patches.json` | Applied patches, backup tags and original image digests |
-| `patches.json` | Copa patch use/cache records |
+| `captain.db` | SQLite state (via Node's built-in `node:sqlite`): applied patches, OS/app patch records, scan results, scan history and action history. Legacy `applied-patches.json`, `patches.json`, `app-patches.json`, `scan-results.json`, `scan-history.json` and `action-history.json` files are imported once on startup. |
 | `deploys.json` | Latest deploy record per project (previous/current images and digests) |
-| `action-history.json` | Recent actions and retention history |
-| `auto-update.json`, `rebuild-jobs.json`, `scan-results.json`, `scan-history.json`, `score-history.json`, `config-review.json` | Schedules, jobs, scans, scores and review notes |
+| `rebuild-jobs.json`, `score-history.json`, `config-review.json` | Jobs, scores and review notes |
 
 ## API export/import
 
@@ -21,8 +19,10 @@ curl -b cookies.txt -X POST -H 'Content-Type: application/json' \
   --data @captain-backup.json http://captain:8787/api/system/restore
 ```
 
-The backup format is versioned (`format: "captain-backup"`, `version: 1`). Only the allow-listed state files above are included; login attempts, credentials and Trivy data are never exported. Restore validates the format/version, writes allow-listed files atomically, and returns `restartRequired: true`.
+The backup format is versioned (`format: "captain-backup"`, `version: 1`) and keeps the JSON file names: SQLite-backed documents are exported as `applied-patches.json`, `patches.json`, `app-patches.json`, `scan-results.json`, `scan-history.json` and `action-history.json`. Only the allow-listed state above is included; login attempts, credentials and Trivy data are never exported. Restore validates the format/version, writes allow-listed files atomically, updates the SQLite documents, and returns `restartRequired: true`.
+
+Action history keeps only active (`queued`/`running`) actions deduplicated by action key; corrupt rows in `captain.db` are skipped when loading so the rest of the history and the console still load.
 
 ## Host-level backup
 
-For a full backup including Docker metadata and the Trivy database, back up the host data directory/volume (for example `/var/lib/docker/volumes/docker-captain_captain-data/_data`) while Captain is stopped, then restore it at the same path and start Captain. This is also the migration path between hosts.
+For a full backup including Docker metadata and the Trivy database, back up the host data directory/volume (for example `/var/lib/docker/volumes/docker-captain_captain-data/_data`) while Captain is stopped, then restore it at the same path and start Captain. Stop Captain before copying `captain.db` so its WAL (`captain.db-wal`/`-shm`) is checkpointed. This is also the migration path between hosts.

@@ -8,8 +8,8 @@ import SecurityView from './components/security/SecurityView.jsx';
 import PortsView from './components/containers/PortsView.jsx';
 import { portMatches } from './ports.js';
 import Sidebar from './components/layout/Sidebar.jsx';
+import Login from './components/layout/Login.jsx';
 import { ScoreCard } from './components/security/SecurityOverview.jsx';
-import ThemeToggle from './components/layout/ThemeToggle.jsx';
 import { Anchor, Broom, Menu, Search } from './components/layout/Icons.jsx';
 import { go, pageOf, useRoute } from './router.js';
 
@@ -19,43 +19,6 @@ const TITLES = {
 };
 
 const POLL_MS = 3000;
-
-function Login({ onDone, demo }) {
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await api.login(password);
-      onDone();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  return (
-    <>
-    <div className="corner"><ThemeToggle /></div>
-    <form className="login" onSubmit={submit}>
-      <div className="logo"><Anchor /></div>
-      <h1>Captain</h1>
-      <p className="muted">Sign in to secure and manage your containers</p>
-      {demo && <p className="demo-hint">Demo mode with fake data. Password: <b>demo</b></p>}
-      <input
-        type="password"
-        placeholder="Password"
-        autoFocus
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      <button type="submit">Sign in</button>
-      {error && <p className="error">{error}</p>}
-    </form>
-    </>
-  );
-}
 
 function Dashboard({ onLogout, readOnly, demo }) {
   const [containers, setContainers] = useState([]);

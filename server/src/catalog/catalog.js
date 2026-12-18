@@ -1,74 +1,10 @@
 import { composeSpec, isRebuildable, recreateCommand, validProjectName } from '../deploy/rebuild.js';
-import { environmentOf, parseEnvironments } from '../deploy/environments.js';
-import { deployPolicy } from '../core/policy.js';
-import { updateSummary } from '../security/targets.js';
+import { environmentOf } from '../deploy/environments.js';
 import { tagParts } from '../patching/refs.js';
-import { validRef } from '../security/scanner.js';
 
-// Deploy catalog, environment promotion/rollback, and the auto-update scheduler.
+// Environment promotion and manual rollback.
 export function createCatalog(ctx) {
   const { docker, httpError, isSelf, assertDiskSpace, PROJECT_LABEL } = ctx;
-
-  async function checkAllUpdates() {
-    for (const t of await ctx.targets.imageTargets()) {
-      const ref = t.refs[0];
-      if (ref && validRef(ref)) ctx.updates.check(t.imageId, { ref, localDigests: t.digests }, { force: true });
-    }
-    await ctx.updates.idle();
-  }
-
-  async function securityCatalog() {
-    const [targets, auto] = await Promise.all([ctx.targets.imageTargets(), ctx.autoUpdater.overview()]);
-    const autoOf = new Map((auto.projects || []).map((p) => [p.project, p]));
-    const projects = new Map();
-    for (const t of targets) {
-      const ref = t.refs[0] || t.tags[0] || null;
-      const update = updateSummary(ctx.updates.get(t.imageId));
-      const ap = ctx.patchState.for(t.imageId);
-      const scan = ctx.scanner.summary(t.imageId);
-      for (const u of t.users) {
-        if (!u.project) continue;
-        const p = projects.get(u.project) || { project: u.project, images: [], services: [] };
-        if (ref && !p.images.includes(ref)) p.images.push(ref);
-        const service = u.service || '(no service label)';
-        if (!p.services.some((s) => s.service === service && s.container === u.name)) {
-          p.services.push({
-            service: u.service || null,
-            container: u.name,
-            ref,
-            imageId: t.imageId,
-            digest: t.digests?.[0] || null,
-            update: update && update.status === 'done'
-              ? { newerBuild: Boolean(update.newerBuild), candidates: update.candidates || {} }
-              : null,
-            patch: ap ? { source: ap.source || 'os', patchedId: ap.patchedId } : null,
-            scan: scan.status === 'done' ? { total: scan.total ?? 0, fixable: scan.fixable ?? 0 } : null,
-          });
-        }
-        projects.set(u.project, p);
-      }
-    }
-    return {
-      projects: [...projects.values()].map((p) => ({
-        ...p,
-        auto: Boolean(autoOf.get(p.project)?.auto),
-        eligible: autoOf.get(p.project)?.eligible ?? false,
-        patched: p.services.some((s) => s.patch),
-        rolling: process.env.ROLLOUT_ONE_BY_ONE === 'true',
-        environment: environmentOf(p.project),
-        deploy: ctx.deployStore.get(p.project),
-      })).sort((a, b) => a.project.localeCompare(b.project)),
-      policies: {
-        ...deployPolicy(),
-        maintenanceWindow: auto.maintenanceWindow || null,
-        healthCheck: process.env.POLICY_REQUIRE_HEALTH_CHECK === 'true' || process.env.DEPLOY_HEALTH_CHECK !== 'false',
-        healthTimeoutSec: Number(process.env.DEPLOY_HEALTH_TIMEOUT_SEC ?? 90),
-        rolloutOneByOne: process.env.ROLLOUT_ONE_BY_ONE === 'true',
-        rolloutWaitSec: Number(process.env.ROLLOUT_WAIT_TIMEOUT_SEC || 120),
-        environments: Object.fromEntries(parseEnvironments()),
-      },
-    };
-  }
 
   /** Promote a healthy staging project deploy to a project in another environment. */
   async function promoteProject(project, { to } = {}) {
@@ -124,5 +60,5 @@ export function createCatalog(ctx) {
     return { jobId: job.jobId, restored };
   }
 
-  return { securityCatalog, promoteProject, rollbackProject, checkAllUpdates };
+  return { promoteProject, rollbackProject };
 }

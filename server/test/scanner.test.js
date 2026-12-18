@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanError, createScanner, parseTrivy, validImageId, validRef } from '../src/security/scanner.js';
+import { cleanError, createScanner, defaultArgs, parseTrivy, validImageId, validRef } from '../src/security/scanner.js';
+import { readState, writeState } from '../src/core/db.js';
 
 const ID = `sha256:${'a'.repeat(64)}`;
 const ID2 = `sha256:${'b'.repeat(64)}`;
@@ -28,6 +29,83 @@ const fake = (script, dataDir = tmp()) => createScanner({
   bin: process.execPath, buildArgs: () => ['-e', script], dataDir, timeoutMs: 5000,
 });
 const json = (o) => `console.log(${JSON.stringify(JSON.stringify(o))})`;
+
+test('scanner skips pip vendor SBOM and npm bundled dependencies', () => {
+  const args = defaultArgs('acme/app:1');
+  const i = args.indexOf('--skip-files');
+  assert.ok(i >= 0);
+  assert.equal(args[i + 1], '**/pip/_vendor/bom.cdx.json');
+  const j = args.indexOf('--skip-dirs');
+  assert.ok(j >= 0);
+  assert.equal(args[j + 1], '**/node_modules/npm');
+  assert.ok(args.includes('**/.cache/Cypress'));
+  assert.equal(args.at(-1), 'acme/app:1');
+});
+
+test('cached scans from an older scanner version are discarded so images rescan', async () => {
+  const dir = tmp();
+  const s = fake(json(trivyReport), dir);
+  s.scan(ID);
+  await s.idle();
+  const saved = readState(dir, 'scan-results.json');
+  assert.equal(saved.length, 1);
+  delete saved[0].scanVersion;
+  writeState(dir, 'scan-results.json', saved);
+  const s2 = fake(json(trivyReport), dir);
+  assert.equal(s2.summary(ID).status, 'never');
+});
+
+test('parseTrivy reads the image Node runtime version from Trivy metadata', () => {
+  const r = parseTrivy({
+    Metadata: { ImageConfig: { config: { Env: ['PATH=/usr/bin', 'NODE_VERSION=16.13.1'] } } },
+    Results: [],
+  });
+  assert.equal(r.nodeVersion, '16.13.1');
+});
+
+test('parseTrivy only counts actionable fixes (not Go binaries or old Node apps)', () => {
+  const go = parseTrivy({
+    Results: [{ Class: 'lang-pkgs', Type: 'gobinary', Target: 'usr/local/bin/app', Vulnerabilities: [
+      { VulnerabilityID: 'CVE-1', PkgName: 'stdlib', InstalledVersion: '1.20', FixedVersion: '1.27', Severity: 'HIGH' },
+    ] }],
+  });
+  assert.equal(go.packages[0].actionable, false);
+  assert.equal(go.fixable, 0);
+  const oldNode = parseTrivy({
+    Metadata: { ImageConfig: { config: { Env: ['NODE_VERSION=16.13.1'] } } },
+    Results: [{ Class: 'lang-pkgs', Type: 'node-pkg', Target: 'Node.js', Vulnerabilities: [
+      { VulnerabilityID: 'CVE-2', PkgName: 'tar', InstalledVersion: '6.2.1', FixedVersion: '8.0.2', Severity: 'HIGH', PkgPath: 'app/node_modules/tar/package.json' },
+    ] }],
+  });
+  assert.equal(oldNode.packages[0].actionable, false);
+  assert.equal(oldNode.fixable, 0);
+  const modern = parseTrivy({
+    Metadata: { ImageConfig: { config: { Env: ['NODE_VERSION=22.23.5'] } } },
+    Results: [{ Class: 'lang-pkgs', Type: 'node-pkg', Target: 'Node.js', Vulnerabilities: [
+      { VulnerabilityID: 'CVE-3', PkgName: 'tar', InstalledVersion: '7.5.24', FixedVersion: '8.0.2', Severity: 'HIGH', PkgPath: 'app/node_modules/tar/package.json' },
+    ] }],
+  });
+  assert.equal(modern.packages[0].actionable, true);
+  assert.equal(modern.fixable, 1);
+});
+
+test('parseTrivy keeps the package path for app findings', () => {
+  const r = parseTrivy({
+    Results: [
+      { Target: 'Node.js', Class: 'lang-pkgs', Type: 'node-pkg', Vulnerabilities: [
+        { VulnerabilityID: 'CVE-1', PkgName: 'tar', InstalledVersion: '7.5.22', FixedVersion: '8.0.2', Severity: 'HIGH', PkgPath: 'usr/local/lib/node_modules/npm/node_modules/tar/package.json' },
+      ] },
+      { Target: 'Node.js', Class: 'lang-pkgs', Type: 'node-pkg', Vulnerabilities: [
+        { VulnerabilityID: 'CVE-2', PkgName: 'tar', InstalledVersion: '7.5.24', FixedVersion: '8.0.2', Severity: 'HIGH', PkgPath: 'app/node_modules/pacote/node_modules/tar/package.json' },
+      ] },
+    ],
+  });
+  assert.deepEqual(r.vulns.map((v) => v.target), [
+    'usr/local/lib/node_modules/npm/node_modules/tar/package.json',
+    'app/node_modules/pacote/node_modules/tar/package.json',
+  ]);
+  assert.equal(r.total, 2, 'different install paths are separate findings');
+});
 
 test('image ids must be full sha256 digests', () => {
   assert.ok(validImageId(ID));
@@ -106,7 +184,7 @@ test('the first scan runs alone until the database is ready', async () => {
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['start a', 'end a', 'start b', 'end b']);
 });
 
-test('after the first scan, scans run two at a time', async () => {
+test('scans run one at a time so Trivy cache locks do not collide', async () => {
   const dir = tmp();
   const log = path.join(dir, 'order.log');
   const script = (id) => `const f=require('fs');f.appendFileSync(${JSON.stringify(log)},'start ${id.slice(7, 8)}\\n');setTimeout(()=>{f.appendFileSync(${JSON.stringify(log)},'end ${id.slice(7, 8)}\\n');console.log('{}')},120)`;
@@ -120,10 +198,19 @@ test('after the first scan, scans run two at a time', async () => {
   s.scan(ID);
   s.scan(ID2);
   assert.equal(s.summary(ID).status, 'scanning');
-  assert.equal(s.summary(ID2).status, 'scanning', 'both run at once once the database is ready');
+  assert.equal(s.summary(ID2).status, 'queued', 'the second waits for the first scan to release the cache');
   await s.idle();
-  const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
-  assert.ok(lines.findLastIndex((l) => l.startsWith('start')) < lines.findIndex((l) => l.startsWith('end')), `scans overlapped: ${lines.join(', ')}`);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['start a', 'end a', 'start b', 'end b']);
+});
+
+test('cache lock errors are retried instead of becoming scan errors', async () => {
+  const dir = tmp();
+  const marker = path.join(dir, 'tried');
+  const script = `const fs=require('fs'); if (!fs.existsSync(${JSON.stringify(marker)})) { fs.writeFileSync(${JSON.stringify(marker)},'1'); console.error('FATAL image scan error: unable to initialize cache: cache may be in use by another process: timeout'); process.exit(2); } ${json(trivyReport)}`;
+  const s = fake(script, dir);
+  s.scan(ID);
+  await s.idle();
+  assert.equal(s.summary(ID).status, 'done');
 });
 
 test('failures become an error with the scanner message', async () => {
@@ -234,7 +321,7 @@ test('a later scan of the same containers says what was fixed and what is new, a
   assert.equal(ch.previousImageId, ID);
   assert.equal(ch.sameImage, false);
   assert.deepEqual([ch.fixed.total, ch.fixed.critical, ch.added.total, ch.added.low, ch.remaining], [1, 1, 1, 1, 1]);
-  const history = JSON.parse(fs.readFileSync(path.join(dir, 'scan-history.json'), 'utf8'));
+  const history = readState(dir, 'scan-history.json');
   assert.deepEqual(Object.keys(history.snapshots), [ID2], 'snapshots no container uses are pruned');
 
   // Images scanned without containers are not tracked.

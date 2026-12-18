@@ -56,9 +56,11 @@ const cmpVersion = (a, b) => cmpArr(a.nums, b.nums) || cmpArr(a.suffixNums, b.su
  * patch (same major and minor, or only the build suffix moved), minor (same major), major.
  */
 export function pickCandidates(current, tags = []) {
-  const cur = parseVersion(current);
-  if (!cur) return {};
   const out = {};
+  // Offer the floating latest tag as a direct option too (when the image isn't already on it).
+  if (current !== 'latest' && tags.includes('latest')) out.latest = 'latest';
+  const cur = parseVersion(current);
+  if (!cur) return out;
   for (const t of tags) {
     const v = parseVersion(t);
     if (!v || v.family !== cur.family || cmpVersion(v, cur) <= 0) continue;

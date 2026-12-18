@@ -28,7 +28,7 @@ test('integration: patch+apply, revert, and action history endpoints work togeth
     }
     assert.equal(detail.patch.result.status, 'done');
     assert.equal(detail.patch.result.applyDone, true);
-    assert.equal(detail.applied?.source, 'os');
+    assert.equal(detail.applied?.source, detail.patch.result.appPatch?.status === 'done' ? 'app' : 'os');
     assert.ok(detail.applied?.patchedId);
 
     const reverted = await t.call('/api/security/revert', { method: 'POST', body: { imageId: img.imageId } });
