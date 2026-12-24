@@ -3,6 +3,7 @@ import { ago, api } from '../../api.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { SevDot } from './ImageBits.jsx';
 import { CopyButton } from './Remedy.jsx';
+import { composeHref } from '../../router.js';
 
 // Re-exported so existing imports from './ImageFix.jsx' keep working after the split.
 export { Packages } from './Packages.jsx';
@@ -175,6 +176,13 @@ export function UpdateSection({ image, detail, available, onCheck, onCompare }) 
               ) : detail.apply.projects.length ? (
                 <>
                   <span className="small"><code>{line}</code> <CopyButton text={line} /></span>
+                  <span className="small compose-links">
+                    {detail.apply.projects.filter((p) => !p.self).map((p) => (
+                      <a key={p.project} className="btn-link ghost small-btn" href={composeHref(p.project, { image: { from: u.ref, to: `${u.name}:${c.tag}` } })}>
+                        Edit in {p.project}’s compose
+                      </a>
+                    ))}
+                  </span>
                   <span className="muted small">
                     Change the image line in your compose file and apply it through your CI/CD pipeline (or recreate the project).
                     {level === 'major' && ' Major version: read its release notes first (databases usually need a data migration).'}

@@ -27,8 +27,25 @@ export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'change
 export function pageOf(route) {
   const [section, sub, id] = route;
   if (section === 'ports') return { section: 'ports' };
+  // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]
+  if (section === 'projects' && sub && id === 'compose') {
+    const [, , , kind, x, y, z] = route;
+    return {
+      section: 'compose',
+      project: sub,
+      fix: kind === 'fix' && x && y ? { container: x, check: y, accept: z === 'accept' } : null,
+      image: kind === 'image' && x && y ? { from: x, to: y } : null,
+    };
+  }
   if (section === 'security') {
     return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: sub === 'vulns' ? id || null : null };
   }
   return { section: 'containers' };
 }
+
+/** Link to a project's compose editor, optionally with a proposal to review. */
+export const composeHref = (project, proposal = null) => {
+  if (proposal?.fix) return href('projects', project, 'compose', 'fix', proposal.fix.container, proposal.fix.check, proposal.fix.accept && 'accept');
+  if (proposal?.image) return href('projects', project, 'compose', 'image', proposal.image.from, proposal.image.to);
+  return href('projects', project, 'compose');
+};

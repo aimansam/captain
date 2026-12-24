@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { start } from './helpers.js';
+
+// The demo backend keeps compose files in memory; these tests run in order and share them.
+
+test('compose files, a Show fix proposal, save and restore through the API', async () => {
+  const app = await start();
+  try {
+    await app.login();
+    const v = await app.call('/api/projects/shop/compose');
+    assert.equal(v.status, 200);
+    assert.equal(v.json.editable, true);
+    assert.equal(v.json.git, true);
+    const file = v.json.files[0];
+    assert.match(file.content, /- "5432:5432"/);
+
+    const pg = (await app.call('/api/containers')).json.find((c) => c.name === 'shop-postgres');
+    const p = await app.call(`/api/projects/shop/compose?container=${pg.id}&check=db-port-exposed`);
+    assert.equal(p.json.proposal.ok, true);
+    assert.match(p.json.proposal.content, /- "127\.0\.0\.1:5432:5432"/);
+
+    const img = await app.call('/api/projects/shop/compose?from=redis:7-alpine&to=redis:8-alpine');
+    assert.match(img.json.proposal.content, /image: redis:8-alpine/);
+
+    // A broken file is refused with the line to look at, and nothing is written.
+    const bad = await app.call('/api/projects/shop/compose', {
+      method: 'PUT', body: { file: file.path, content: `${file.content}\tbroken: "\n`, baseHash: file.hash },
+    });
+    assert.equal(bad.status, 422);
+    assert.ok(bad.json.line > 0);
+
+    // Bodies above the 10 KB default limit are accepted here.
+    const padded = `${p.json.proposal.content}${'# padding\n'.repeat(2000)}`;
+    const saved = await app.call('/api/projects/shop/compose', {
+      method: 'PUT', body: { file: file.path, content: padded, baseHash: file.hash },
+    });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.json.saved.kind, 'save');
+
+    const stale = await app.call('/api/projects/shop/compose', {
+      method: 'PUT', body: { file: file.path, content: file.content, baseHash: file.hash },
+    });
+    assert.equal(stale.status, 409);
+
+    const version = await app.call(`/api/projects/shop/compose/versions/${saved.json.saved.id}`);
+    assert.equal(version.json.content, file.content);
+
+    const restored = await app.call('/api/projects/shop/compose/restore', { method: 'POST', body: { id: saved.json.saved.id } });
+    assert.equal(restored.status, 200);
+    assert.equal((await app.call('/api/projects/shop/compose')).json.files[0].content, file.content);
+
+    const actions = (await app.call('/api/security/actions')).json.items.map((a) => a.kind);
+    assert.deepEqual(actions.slice(0, 2), ['compose-restore', 'compose-edit']);
+
+    assert.equal((await app.call('/api/projects/nope/compose')).status, 404);
+    assert.equal((await app.call('/api/projects/..%2Fetc/compose')).status, 400);
+  } finally {
+    await app.close();
+  }
+});
+
+test('read-only mode shows the files but refuses to save', async () => {
+  const app = await start({ readOnly: true });
+  try {
+    await app.login();
+    const v = await app.call('/api/projects/shop/compose');
+    assert.equal(v.status, 200);
+    const f = v.json.files[0];
+    const put = await app.call('/api/projects/shop/compose', { method: 'PUT', body: { file: f.path, content: `${f.content}#\n`, baseHash: f.hash } });
+    assert.equal(put.status, 403);
+  } finally {
+    await app.close();
+  }
+});
+
+test('compose files are for admins only, reading included', async () => {
+  process.env.CAPTAIN_VIEWER_TOKEN = 'viewer-token';
+  process.env.CAPTAIN_OPERATOR_TOKEN = 'operator-token';
+  process.env.CAPTAIN_ADMIN_TOKEN = 'admin-token';
+  const app = await start();
+  try {
+    const get = (token, path = '/api/projects/shop/compose') =>
+      fetch(app.base + path, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.status);
+    assert.equal(await get('viewer-token'), 403);
+    assert.equal(await get('operator-token'), 403);
+    assert.equal(await get('operator-token', '/api/projects/shop/compose/versions/x'), 403);
+    assert.equal(await get('admin-token'), 200);
+    assert.equal(await get('operator-token', '/api/containers'), 200, 'other reads are unchanged');
+  } finally {
+    delete process.env.CAPTAIN_VIEWER_TOKEN;
+    delete process.env.CAPTAIN_OPERATOR_TOKEN;
+    delete process.env.CAPTAIN_ADMIN_TOKEN;
+    await app.close();
+  }
+});

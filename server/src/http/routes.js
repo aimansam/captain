@@ -13,7 +13,7 @@ const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((e) => {
     const status = e.status || e.statusCode || 500;
     if (status >= 500) console.error(`${req.method} ${req.originalUrl} failed:`, e);
-    res.status(status).json({ error: e.message || 'error' });
+    res.status(status).json({ error: e.message || 'error', ...(e.line ? { line: e.line } : {}) });
   });
 
 const containerId = (req) => {
@@ -117,6 +117,35 @@ export function createRoutes(d) {
     res.json(await d.startRebuild(req.params.name, { pull: req.body?.pull === true }));
   }));
   r.get('/jobs/:id', wrap(async (req, res) => res.json(await d.getJob(req.params.id))));
+
+  // Compose editor. Optional proposal: ?container=<id>&check=<check>[&accept=1] (Show fix) or
+  // ?from=<ref>&to=<ref> (a new image tag).
+  const project = (req) => {
+    if (!validName(req.params.name)) throw badRequest('bad project name');
+    return req.params.name;
+  };
+  r.get('/projects/:name/compose', wrap(async (req, res) => {
+    const q = req.query;
+    const str = (v) => (typeof v === 'string' ? v : undefined);
+    const fix = str(q.container) || str(q.check)
+      ? { container: str(q.container), check: str(q.check), accept: q.accept === '1' } : null;
+    const image = !fix && (str(q.from) || str(q.to)) ? { from: str(q.from), to: str(q.to) } : null;
+    res.json(await d.composeFiles(project(req), { fix, image }));
+  }));
+  r.get('/projects/:name/compose/versions/:id', wrap(async (req, res) => {
+    if (!/^[\w-]{1,64}$/.test(req.params.id)) throw badRequest('bad version id');
+    res.json(await d.composeVersion(project(req), req.params.id));
+  }));
+  r.put('/projects/:name/compose', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await d.composeSave(project(req), {
+      file: b.file, content: b.content, baseHash: b.baseHash, dryRun: b.dryRun === true, rebuild: b.rebuild === true,
+    }));
+  }));
+  r.post('/projects/:name/compose/restore', wrap(async (req, res) => {
+    if (typeof req.body?.id !== 'string') throw badRequest('id is required');
+    res.json(await d.composeRestore(project(req), { id: req.body.id, rebuild: req.body?.rebuild === true }));
+  }));
 
   r.post('/projects/:name/:action', wrap(async (req, res) => {
     res.json(await d.projectAction(req.params.name, req.params.action));

@@ -7,6 +7,9 @@ import { appPatchOffer, appPatchPackages, copaArgs, createPatcher, patchPlan } f
 import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './security/score.js';
 import { summarizeInternal, summarizePorts } from './containers/ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './containers/cleanup-rules.js';
+import { createComposeEdits } from './deploy/compose-editor.js';
+import { createProjectLocks } from './core/locks.js';
+import { createActionLog } from './core/actions.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -780,6 +783,7 @@ export async function securityActions() {
   const now = Date.now();
   return {
     items: [
+      ...composeLog.list({ limit: 20 }).map((a) => ({ ...a, jobAvailable: false })),
       { id: 'demo-1', kind: 'patch', target: 'redis:7-alpine-patched', project: null, status: 'done', jobId: null, detail: null, error: null, at: now - 3_600_000, endedAt: now - 3_540_000, jobAvailable: false },
       { id: 'demo-2', kind: 'update', target: 'monitoring', project: 'monitoring', status: 'done', jobId: null, detail: null, error: null, at: now - 86_400_000, endedAt: now - 86_390_000, jobAvailable: false },
       { id: 'demo-3', kind: 'cleanup', target: 'host', project: null, status: 'done', jobId: null, detail: 'reclaimed 1.2 GB; containers 2, images 1, volumes 1', error: null, at: now - 172_800_000, endedAt: now - 172_800_000, jobAvailable: false },
@@ -898,3 +902,74 @@ export async function securityCompare({ imageId: id, tag } = {}) {
   refScans.set(`${t.image}|${tag}`, Date.now());
   return { queued: 1, ref: `${t.image.split(':')[0]}:${tag}` };
 }
+
+// ---- compose editor (in-memory files, shared editor logic) ---------------
+
+const composeLog = createActionLog({ dataDir: null });
+const demoFiles = new Map();
+const MEM = (bytes) => `${Math.round(bytes / MB)}m`;
+
+// A plausible compose file for a demo project, built from its containers so Show fix and image
+// proposals line up with what the checks report.
+function demoComposeText(project) {
+  const members = state.filter((c) => c.project === project);
+  const out = [`# ${project} stack (demo data: edits live in memory until the demo restarts)`, 'services:'];
+  for (const c of members) {
+    const o = SEC[c.name] || {};
+    out.push(`  ${c.name.replace(`${project}-`, '')}:`, `    image: ${c.image}`, `    restart: ${c.restart}`);
+    if (o.user && !c.image.startsWith('linuxserver/')) out.push(`    user: "${o.user}"`);
+    if (c.image.startsWith('linuxserver/')) out.push('    environment:', '      - PUID=1000', '      - PGID=1000', '      - TZ=Etc/UTC');
+    if (c.image.startsWith('postgres')) out.push('    environment:', '      POSTGRES_USER: shop', '      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}');
+    if (c.ports.length) out.push('    ports:', ...c.ports.map((p) => `      - "${p}"`));
+    if (c.expose.length) out.push('    expose:', ...c.expose.map((p) => `      - "${p}"`));
+    if (o.memory) out.push(`    mem_limit: ${MEM(o.memory)}`);
+    if (o.hc) out.push('    healthcheck:', '      test: ["CMD", "true"]', '      interval: 30s');
+    out.push('');
+  }
+  return out.join('\n');
+}
+
+const composeIo = {
+  // Only projects whose folder is "mounted" (rebuildable demo containers) have reachable files.
+  exists: (file) => state.some((c) => c.rebuildable && file === `${stackDir(c.project)}/docker-compose.yml`),
+  read: (file) => {
+    if (!demoFiles.has(file)) demoFiles.set(file, demoComposeText(file.split('/').at(-2)));
+    return demoFiles.get(file);
+  },
+  write: (file, text) => { demoFiles.set(file, text); },
+  writable: () => true,
+  isGitRepo: (dir) => dir === stackDir('shop'),
+};
+
+// Stand-in for `docker compose config`: catches the mistakes people make most often.
+function demoValidate(_project, _spec, file, text) {
+  const lines = text.split(/\r?\n/);
+  const at = (i, msg) => ({ ok: false, error: `${file}: yaml: line ${i + 1}: ${msg}`, line: i + 1 });
+  for (const [i, l] of lines.entries()) {
+    if (/^\s*\t/.test(l)) return at(i, "found character that cannot start any token (a tab; use spaces)");
+    const quotes = (l.replace(/#.*$/, '').match(/"/g) || []).length;
+    if (quotes % 2) return at(i, 'found unexpected end of stream (an unclosed quote)');
+    if (/^\S/.test(l) && !/^[\w-]+\s*:|^#/.test(l)) return at(i, 'could not find expected \':\'');
+  }
+  if (!/^services\s*:/m.test(text)) return { ok: false, error: `${file}: services must be a mapping`, line: null };
+  return { ok: true, warnings: [] };
+}
+
+const composeEdits = createComposeEdits({
+  io: composeIo,
+  validate: async (...a) => demoValidate(...a),
+  resolveProject: async (name) => {
+    if (!state.some((c) => c.project === name)) throw err(404, 'project not found');
+    return { spec: { dir: stackDir(name), files: [`${stackDir(name)}/docker-compose.yml`] }, self: false };
+  },
+  fixFor: (id, check) => securityFix(id, check),
+  startRebuild: (project) => startRebuild(project),
+  locks: createProjectLocks(),
+  actionLog: composeLog,
+  enabled: () => process.env.COMPOSE_EDIT !== 'false',
+});
+
+export const composeFiles = composeEdits.composeFiles;
+export const composeVersion = composeEdits.composeVersion;
+export const composeSave = composeEdits.composeSave;
+export const composeRestore = composeEdits.composeRestore;

@@ -31,6 +31,9 @@ Options:
   --read-only       View-only dashboard: every action is disabled
   --stacks DIR      Mount a folder holding compose projects read-only, to enable
                     Rebuild. Repeat for more folders.
+  --compose-edit    Mount the --stacks folders writable and turn on the compose
+                    editor (COMPOSE_EDIT=true). Turn it off again by setting
+                    COMPOSE_EDIT='false' in .env and re-running this script.
   -h, --help        Show this help
 
 Run it again to upgrade or to change an option; options you leave out keep their value.
@@ -58,12 +61,13 @@ random() { # N: N random letters and digits
 }
 
 main() {
-  dir='' port='' bind='' password='' version='' read_only='' stacks='' stacks_set=''
+  dir='' port='' bind='' password='' version='' read_only='' compose_edit='' stacks='' stacks_set=''
   while [ $# -gt 0 ]; do
     case $1 in --*=*) opt=${1%%=*} val=${1#*=}; shift; set -- "$opt" "$val" "$@" ;; esac
     case $1 in
       -h | --help) usage; exit 0 ;;
       --read-only) read_only=true; shift; continue ;;
+      --compose-edit) compose_edit=true; shift; continue ;;
       --dir | --port | --bind | --password | --version | --stacks)
         [ $# -ge 2 ] || die "$1 needs a value" ;;
       *) die "unknown option: $1 (see --help)" ;;
@@ -157,6 +161,8 @@ SECURE_COOKIE='false'
 # Behind a reverse proxy: 1 (one hop), loopback, or the proxy's address or subnet.
 TRUST_PROXY=''
 READ_ONLY='false'
+# true: the --stacks folders are mounted writable and admins can edit compose files in Captain.
+COMPOSE_EDIT='false'
 # Re-scan images for vulnerabilities every N hours (0 = only when you press Scan).
 SCAN_INTERVAL_HOURS='0'
 # Optional mirror for the vulnerability database, e.g. public.ecr.aws/aquasecurity/trivy-db
@@ -170,6 +176,7 @@ EOF
   [ -z "$bind" ] || env_set BIND "$( [ "$bind" = 0.0.0.0 ] || printf %s "$bind")"
   [ -z "$version" ] || env_set CAPTAIN_VERSION "$version"
   [ -z "$read_only" ] || env_set READ_ONLY true
+  [ -z "$compose_edit" ] || env_set COMPOSE_EDIT true
   [ -z "$stacks_set" ] || env_set STACKS "$stacks"
   echo "Installed by Captain's install.sh. uninstall.sh deletes this folder only when this file is here." >"$dir/$MARKER"
 
@@ -194,6 +201,7 @@ services:
       SECURE_COOKIE: \${SECURE_COOKIE:-false}
       TRUST_PROXY: \${TRUST_PROXY:-}
       READ_ONLY: \${READ_ONLY:-false}
+      COMPOSE_EDIT: \${COMPOSE_EDIT:-false}
       SCAN_INTERVAL_HOURS: \${SCAN_INTERVAL_HOURS:-0}
       TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: \${COPA_BUILDKIT_ADDR:-}
@@ -201,8 +209,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data
 EOF
+    if [ "$(env_get COMPOSE_EDIT)" = true ]; then mode=''; else mode=':ro'; fi
     old_ifs=$IFS; IFS=,
-    for s in $(env_get STACKS); do printf '      - %s:%s:ro\n' "$s" "$s"; done
+    for s in $(env_get STACKS); do printf '      - %s:%s%s\n' "$s" "$s" "$mode"; done
     IFS=$old_ifs
     printf '\nvolumes:\n  captain-data:\n'
   } >"$dir/docker-compose.yml"

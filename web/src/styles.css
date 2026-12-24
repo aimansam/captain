@@ -533,3 +533,63 @@ button.link.small { font-size: 12px; font-weight: 500; color: var(--accent); }
 .debug-box { margin-bottom: 8px; }
 .debug-box pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel-2); padding: 8px 10px; border-radius: 8px; margin: 6px 0; }
 .use-patched p { margin: 4px 0; }
+
+/* ---- links styled as buttons, compose editor ---- */
+a.btn-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
+  border: 1px solid var(--line); color: var(--text); background: transparent; font-weight: 500; text-decoration: none;
+}
+a.btn-link:hover { background: var(--panel-2); }
+a.btn-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a.btn-link.small-btn { padding: 2px 9px; font-size: 12px; border-radius: 6px; }
+a.btn-link:not(.ghost) { background: var(--accent); border-color: transparent; color: #fff; }
+a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
+.compose-links { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.compose-where { margin: -6px 0 12px; }
+.compose-where a { color: var(--accent); }
+.compose-msg { margin-top: 0; }
+.compose-note {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; margin: 0 0 14px;
+  border-radius: 8px; background: var(--idle-bg); border: 1px solid var(--line);
+}
+.compose-note.ok { background: var(--ok-bg); border-color: transparent; }
+.compose-note.ok b { color: var(--ok); }
+.compose-note.warn { background: var(--warn-bg); border-color: transparent; }
+.compose-note.warn b { color: var(--warn); }
+.compose-panel .panel-head h2 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+.compose-state { margin-left: auto; }
+.code-area {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px;
+  overflow: hidden; background: var(--panel-2); height: min(68vh, 760px); min-height: 280px;
+}
+.code-area:focus-within { border-color: var(--accent); }
+.code-gutter, .code-area textarea { font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 10px 0; margin: 0; }
+.code-gutter {
+  overflow: hidden; text-align: right; color: var(--muted); background: var(--panel); border-right: 1px solid var(--line);
+  user-select: none; min-width: 3.2em;
+}
+.code-gutter div { padding: 0 10px 0 8px; height: 20px; }
+.code-gutter div.mark { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+.code-area textarea {
+  width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 0; outline: none; padding-left: 12px; padding-right: 12px;
+  background: transparent; color: var(--text); white-space: pre; overflow: auto; tab-size: 2;
+}
+.code-area.readonly textarea { color: var(--muted); }
+.compose-git { margin: 8px 0 0; }
+.compose-err pre { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.compose-warn { white-space: pre-wrap; margin: 0 0 8px; }
+.compose-actions { justify-content: flex-end; margin: 10px 0 4px; }
+.compose-diff pre { max-height: 50vh; overflow: auto; }
+.compose-diff .ln { display: inline-block; width: 3.2em; padding-right: 6px; text-align: right; color: var(--muted); opacity: .7; user-select: none; }
+.dl.gap { color: var(--muted); background: var(--idle-bg); font-style: italic; }
+.compose-history { list-style: none; margin: 0; padding: 0; }
+.compose-history li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px;
+  padding: 8px 0; border-top: 1px solid var(--line);
+}
+.compose-history li:first-child { border-top: 0; }
+@media (max-width: 860px) {
+  .code-area { height: 60vh; }
+  .compose-state { margin-left: 0; width: 100%; order: 3; }
+}

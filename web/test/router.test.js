@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageOf, href, SECURITY_PAGES } from '../src/router.js';
+import { composeHref, pageOf, href, SECURITY_PAGES } from '../src/router.js';
 
 test('pageOf defaults to containers', () => {
   assert.deepEqual(pageOf([]), { section: 'containers' });
@@ -36,4 +36,16 @@ test('href builds hash paths', () => {
 
 test('SECURITY_PAGES lists the five pages', () => {
   assert.deepEqual(SECURITY_PAGES, ['overview', 'config', 'vulns', 'updates', 'changes']);
+});
+
+test('compose editor routes carry an optional proposal and round-trip through composeHref', () => {
+  const parse = (h) => h.replace(/^#\//, '').split('/').map(decodeURIComponent);
+  assert.deepEqual(pageOf(['projects', 'shop', 'compose']), { section: 'compose', project: 'shop', fix: null, image: null });
+  assert.deepEqual(pageOf(['projects', 'shop']), { section: 'containers' });
+  const fix = { container: 'abc123', check: 'db-port-exposed', accept: true };
+  assert.deepEqual(pageOf(parse(composeHref('shop', { fix }))).fix, fix);
+  assert.equal(pageOf(parse(composeHref('shop', { fix: { ...fix, accept: false } }))).fix.accept, false);
+  const image = { from: 'ghcr.io/acme/api:1.2', to: 'ghcr.io/acme/api:1.3' };
+  assert.deepEqual(pageOf(parse(composeHref('shop', { image }))).image, image);
+  assert.equal(composeHref('shop'), '#/projects/shop/compose');
 });

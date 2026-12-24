@@ -23,7 +23,9 @@ server/src/
                              notify, jobError, policy
   containers/                containers, cleanup, cleanup-rules, ports
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
-                             environments, templates
+                             environments, templates, compose-editor
+                             (view/save/history/restore), compose-text (pure
+                             line edits for fix and image proposals)
   security/                  scanner, security, security-config, security-read,
                              security-image, review, remedy, targets, updates, score
   patching/                  patching, patch, patch-state, apply, refs
@@ -57,7 +59,7 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 ```
 web/src/
   main.jsx / App.jsx         entry + shell
-  api.js, router.js, ports.js, patchedRef.js
+  api.js, router.js, ports.js, patchedRef.js, lineDiff.js
   hooks/                     usePolling, useSecurity, usePatchAll, useFocusTrap
   components/
     layout/                  Icons, Login, Sidebar, ThemeToggle
@@ -70,6 +72,7 @@ web/src/
     deploy/                  Updates (advisory update list), UpdateHistory
                              (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
+    compose/                 ComposeEditor (view, edit, review diff, history/restore)
 ```
 
 `usePolling` centralises the interval + focus/visibility refresh loop; `useSecurity` owns the

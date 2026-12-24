@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import ContainerRow from './ContainerRow.jsx';
 import { Chevron, Layers, Play, Stop } from '../layout/Icons.jsx';
+import { composeHref } from '../../router.js';
 
 export default function ProjectGroup({
   name, isProject, readOnly, containers, stats, pending, onProject, onRebuild, onAction, onLogs, onAutoStart, onRisk,
@@ -18,8 +19,10 @@ export default function ProjectGroup({
         <span className={`pill ${running === containers.length ? 'ok' : running ? 'warn' : ''}`}>
           {running}/{containers.length} running
         </span>
-        {isProject && !readOnly && (
+        {isProject && (
           <div className="actions" onClick={(e) => e.stopPropagation()}>
+            <a className="btn-link ghost" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>
+            {!readOnly && <>
             {canRebuild && (
               <button className="ghost" disabled={busy} onClick={() => onRebuild(name)} title="Run docker compose up -d --build for this project">
                 <Layers /> Rebuild
@@ -31,6 +34,7 @@ export default function ProjectGroup({
             <button className="danger-btn" disabled={busy || running === 0} onClick={() => onProject('down')}>
               <Stop /> Down
             </button>
+            </>}
           </div>
         )}
       </div>

@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { countChanges, diffLines, hunks } from '../src/lineDiff.js';
+
+const kinds = (lines) => lines.map((l) => `${l.t === 'add' ? '+' : l.t === 'rem' ? '-' : ' '}${l.s}`);
+
+test('a changed line shows as removed then added, with line numbers', () => {
+  const d = diffLines('a\nb\nc', 'a\nB\nc');
+  assert.deepEqual(kinds(d), [' a', '-b', '+B', ' c']);
+  assert.deepEqual(d[1], { t: 'rem', s: 'b', a: 2 });
+  assert.deepEqual(d[2], { t: 'add', s: 'B', b: 2 });
+  assert.deepEqual(d[3], { t: 'ctx', s: 'c', a: 3, b: 3 });
+});
+
+test('insertions and deletions in the middle keep the common lines', () => {
+  assert.deepEqual(kinds(diffLines('a\nb\nc\nd', 'a\nc\nx\nd')), [' a', '-b', ' c', '+x', ' d']);
+  assert.deepEqual(countChanges(diffLines('', 'a\nb')), { added: 2, removed: 1 });
+  assert.deepEqual(diffLines('same\n', 'same\n').every((l) => l.t === 'ctx'), true);
+  assert.deepEqual(kinds(diffLines('a\r\nb', 'a\nb')), [' a', ' b'], 'line endings are not a change');
+});
+
+test('hunks keep context around changes and collapse the rest', () => {
+  const before = Array.from({ length: 20 }, (_, i) => `l${i}`).join('\n');
+  const after = before.replace('l10', 'L10');
+  const h = hunks(diffLines(before, after), 2);
+  assert.deepEqual(h[0], { t: 'gap', skipped: 8 });
+  assert.deepEqual(kinds(h.slice(1, 7)), [' l8', ' l9', '-l10', '+L10', ' l11', ' l12']);
+  assert.deepEqual(h.at(-1), { t: 'gap', skipped: 7 });
+  assert.deepEqual(hunks(diffLines('a', 'a')), [], 'no changes, no hunks');
+});

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { explainFailure } from '../core/jobError.js';
 
@@ -115,6 +116,42 @@ export async function rolloutCommandsFor(project, spec, { pull = false, waitSec 
     cmds.push([...base, 'up', '-d', '--wait', '--wait-timeout', String(waitSec), '--force-recreate', '--no-deps', service]);
   }
   return { cmds, services };
+}
+
+/**
+ * Check a proposed version of one compose file with `docker compose config`, without touching the
+ * file: the text goes to a temporary file next to it (so `include:`/`extends:` paths still
+ * resolve; the system temp folder when the folder isn't writable) and replaces it on the command
+ * line. Returns { ok } or { ok: false, error, line } with the temporary name replaced by the real one.
+ */
+export async function checkComposeConfig(project, spec, file, content, { timeoutMs = 30_000 } = {}) {
+  const name = `.${path.basename(file)}.captain-check-${crypto.randomBytes(4).toString('hex')}.yml`;
+  let tmp = path.join(path.dirname(file), name);
+  try {
+    fs.writeFileSync(tmp, content, { mode: 0o600 });
+  } catch {
+    tmp = path.join(os.tmpdir(), name);
+    fs.writeFileSync(tmp, content, { mode: 0o600 });
+  }
+  try {
+    const files = spec.files.map((f) => (f === file ? tmp : f));
+    const args = ['compose', '-p', project, '--project-directory', spec.dir, ...files.flatMap((f) => ['-f', f]), 'config', '-q'];
+    const { code, output } = await new Promise((resolve) => {
+      const child = spawn('docker', args, { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+      let text = '';
+      const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+      child.stdout.on('data', (d) => { text += d.toString(); });
+      child.stderr.on('data', (d) => { text += d.toString(); });
+      child.on('error', (e) => { clearTimeout(timer); resolve({ code: 127, output: e.message }); });
+      child.on('close', (c) => { clearTimeout(timer); resolve({ code: c ?? 1, output: text }); });
+    });
+    const clean = output.split(tmp).join(file).trim();
+    if (code === 0) return { ok: true, warnings: clean ? clean.split('\n').slice(0, 10) : [] };
+    const line = /line (\d+)/i.exec(clean)?.[1];
+    return { ok: false, error: clean.slice(0, 2000) || `docker compose config exited with ${code}`, line: line ? Number(line) : null };
+  } finally {
+    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+  }
 }
 
 // Recreate specific services after an image tag was repointed (e.g. to a patched copy).

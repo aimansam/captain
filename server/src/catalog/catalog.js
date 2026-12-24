@@ -50,11 +50,13 @@ export function createCatalog(ctx) {
       if (!img?.Id) continue;
       await docker.getImage(imageId).tag({ repo: parts.repo, tag: parts.tag }).then(() => { restored += 1; }).catch(() => {});
     }
-    if (!restored) throw httpError(409, 'The previous images are no longer in Docker; recreate this project manually.');
+    // A deploy started by Save and rebuild also gets its previous compose file back.
+    const composeRestored = Boolean(ctx.compose?.restoreForRollback(project, rec.composeEdit));
+    if (!restored && !composeRestored) throw httpError(409, 'The previous images are no longer in Docker; recreate this project manually.');
     const prev = rec.previous[0];
     const job = ctx.jobs.trackedJob(`rollback ${project}`, [recreateCommand(project, { dir: spec.dir, files: spec.files })], {
       kind: 'rollback', target: project, locks: [project],
-      detail: `manual rollback${prev?.digest ? ` to ${String(prev.digest).slice(0, 19)}` : ''}`,
+      detail: `manual rollback${prev?.digest ? ` to ${String(prev.digest).slice(0, 19)}` : ''}${composeRestored ? ' and the previous compose file' : ''}`,
     });
     ctx.deployStore.set(project, { ...rec, status: 'rolled-back', rolledBackAt: Date.now(), rollbackJobId: job.jobId });
     return { jobId: job.jobId, restored };

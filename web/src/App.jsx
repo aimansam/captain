@@ -6,6 +6,7 @@ import CleanupModal from './components/cleanup/CleanupModal.jsx';
 import RebuildModal from './components/containers/RebuildModal.jsx';
 import SecurityView from './components/security/SecurityView.jsx';
 import PortsView from './components/containers/PortsView.jsx';
+import ComposeEditor from './components/compose/ComposeEditor.jsx';
 import { portMatches } from './ports.js';
 import Sidebar from './components/layout/Sidebar.jsx';
 import Login from './components/layout/Login.jsx';
@@ -117,13 +118,17 @@ function Dashboard({ onLogout, readOnly, demo }) {
       </header>
       <h1 className="page-title">
         {page.section === 'security' && <span className="muted">Security / </span>}
-        {TITLES[page.page || view]}
+        {page.section === 'compose' ? <><span className="muted">Compose / </span>{page.project}</> : TITLES[page.page || view]}
       </h1>
 
       {error && <p className="banner" role="alert">{error}</p>}
 
       {view === 'security' && (
         <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId} initialFilter={focus} />
+      )}
+
+      {view === 'compose' && (
+        <ComposeEditor key={page.project} project={page.project} fix={page.fix} image={page.image} onUnauthorized={onLogout} />
       )}
 
       {view === 'ports' && (
