@@ -53,9 +53,9 @@ export function createApp({
   app.use(requestLogger);
   const jsonSmall = express.json({ limit: '10kb' });
   const jsonRestore = express.json({ limit: '5mb' });
-  // A compose file (up to 256 KB) grows when JSON-escaped.
-  const jsonCompose = express.json({ limit: '1mb' });
-  const COMPOSE_PATH = /^\/api\/projects\/[^/]+\/compose$/;
+  // A compose file (up to 256 KB, plus a .env as big for a new project) grows when JSON-escaped.
+  const jsonCompose = express.json({ limit: '2mb' });
+  const COMPOSE_PATH = /^\/api\/(?:projects\/[^/]+\/compose|compose\/projects)$/;
   app.use('/api/system/restore', jsonRestore);
   app.use((req, res, next) => {
     if (req.path === '/api/system/restore') return next();
@@ -132,7 +132,7 @@ export function createApp({
 
   // Compose files can hold inline secrets, and editing them is host-level power: admins only,
   // reading included.
-  const ADMIN_ONLY = /^\/projects\/[^/]+\/compose(?:\/|$)/;
+  const ADMIN_ONLY = /^\/(?:projects\/[^/]+\/)?compose(?:\/|$)/;
   const tokenAuth = (req, res, next) => {
     if (!/^Bearer\s+/i.test(req.get('authorization') || '')) {
       const user = ssoUser(req);

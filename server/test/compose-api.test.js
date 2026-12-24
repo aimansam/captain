@@ -85,12 +85,56 @@ test('compose files are for admins only, reading included', async () => {
     assert.equal(await get('viewer-token'), 403);
     assert.equal(await get('operator-token'), 403);
     assert.equal(await get('operator-token', '/api/projects/shop/compose/versions/x'), 403);
+    assert.equal(await get('operator-token', '/api/compose'), 403, 'the Compose tab too');
+    assert.equal(await get('viewer-token', '/api/compose/projects/shop/delete'), 403);
     assert.equal(await get('admin-token'), 200);
     assert.equal(await get('operator-token', '/api/containers'), 200, 'other reads are unchanged');
   } finally {
     delete process.env.CAPTAIN_VIEWER_TOKEN;
     delete process.env.CAPTAIN_OPERATOR_TOKEN;
     delete process.env.CAPTAIN_ADMIN_TOKEN;
+    await app.close();
+  }
+});
+
+test('the Compose tab: list, create, deploy, .env, delete through the API', async () => {
+  const app = await start();
+  try {
+    await app.login();
+    const list = await app.call('/api/compose');
+    assert.equal(list.status, 200);
+    assert.equal(list.json.root, '/srv/stacks');
+    assert.equal(list.json.canCreate, true);
+    const shop = list.json.projects.find((p) => p.name === 'shop');
+    assert.equal(shop.editable, true);
+    assert.equal(shop.canDelete, true);
+    assert.equal(list.json.projects.find((p) => p.name === 'wiki').reachable, false);
+
+    const content = 'services:\n  web:\n    image: nginx:1.27-alpine\n    ports:\n      - "127.0.0.1:8090:80"\n';
+    const bad = await app.call('/api/compose/projects', { method: 'POST', body: { name: 'blog', content: 'services:\n\tweb: {}\n' } });
+    assert.equal(bad.status, 422);
+    assert.equal(bad.json.line, 2);
+    const made = await app.call('/api/compose/projects', { method: 'POST', body: { name: 'blog', content, env: 'TAG=1\n', deploy: true } });
+    assert.equal(made.status, 200);
+    assert.ok(made.json.jobId);
+    assert.equal((await app.call('/api/compose/projects', { method: 'POST', body: { name: 'blog', content } })).status, 409);
+
+    const after = (await app.call('/api/compose')).json.projects.find((p) => p.name === 'blog');
+    assert.equal(after.state, 'running');
+    assert.equal(after.env, true);
+    assert.equal(after.lastEdit.kind, 'create');
+    const files = (await app.call('/api/projects/blog/compose')).json.files;
+    assert.deepEqual(files.map((f) => f.name), ['compose.yaml', '.env']);
+
+    const preview = await app.call('/api/compose/projects/blog/delete');
+    assert.deepEqual(preview.json.containers.map((c) => c.name), ['blog-web']);
+    assert.equal((await app.call('/api/compose/projects/blog/delete', { method: 'POST', body: { confirm: 'x' } })).status, 400);
+    const gone = await app.call('/api/compose/projects/blog/delete', { method: 'POST', body: { confirm: 'blog' } });
+    assert.equal(gone.status, 200);
+    assert.match(gone.json.output, /Container blog-web {2}Removed/);
+    assert.equal((await app.call('/api/compose')).json.projects.some((p) => p.name === 'blog'), false);
+    assert.equal((await app.call('/api/containers')).json.some((c) => c.project === 'blog'), false);
+  } finally {
     await app.close();
   }
 });

@@ -27,6 +27,8 @@ export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'change
 export function pageOf(route) {
   const [section, sub, id] = route;
   if (section === 'ports') return { section: 'ports' };
+  // #/compose (every project) and #/compose/new (create one)
+  if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]
   if (section === 'projects' && sub && id === 'compose') {
     const [, , , kind, x, y, z] = route;

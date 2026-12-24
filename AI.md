@@ -100,7 +100,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   locks, notifications, policy, job errors.
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
-  the compose editor (`compose-editor.js`) and its pure text edits (`compose-text.js`).
+  the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
+  Compose tab's project list, create and delete (`compose-projects.js`).
 - `security/`: Trivy scanner and parsing, config checks, security score, image detail/list
   assembly, findings/remedies, update checks, patch targets.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
@@ -117,8 +118,8 @@ Web (`web/src/`): React app grouped by feature.
   add another raw `setInterval` in a component.
 - `components/layout/`: shell, sidebar, theme toggle, icons, login.
 - `components/containers/`, `deploy/`, `security/`, `cleanup/`: feature UI.
-- `components/compose/`: the compose editor (plain textarea with gutter, review diff, history and
-  restore). No editor library: keep native undo working by inserting text with
+- `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
+  the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
 - `styles.css`: global design tokens and component styles. Use CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
@@ -189,9 +190,16 @@ Web (`web/src/`): React app grouped by feature.
   File and process access go through the injected `io` and `validate`, so tests and the demo
   use in-memory files; `compose-text.js` must refuse (with a reason and line) any edit it can't
   make safely rather than guess.
+- Creating and deleting projects only ever happen inside `COMPOSE_ROOT`. Create validates in a
+  hidden staging folder and moves it into place only when `docker compose config` accepts it.
+  Delete is previewed, needs the name typed back, runs `docker compose down` first (volumes only
+  when asked) and keeps the folder if that fails, and refuses Captain's own project and project
+  folders that resolve outside `COMPOSE_ROOT` (links). Keep all of these.
 - `scripts/install.sh` turns everything on by default: `STACKS=auto` finds the host's compose
   project folders from container labels on every run and mounts them at the same path, writable
-  with `COMPOSE_EDIT=true`. Opt-outs are `--stacks DIR`, `--stacks none` and `--no-compose-edit`.
+  with `COMPOSE_EDIT=true`, and creates and mounts the stacks folder (`COMPOSE_ROOT`, default
+  `/opt/stacks`). Opt-outs are `--stacks DIR`, `--stacks none`, `--compose-root none` and
+  `--no-compose-edit`.
   Paths with `,` `:` `"` `\` or `$` are skipped, since they would break the generated compose file.
 - The Deploy catalog panel and `GET /api/security/catalog` were removed; project promote/rollback
   backend endpoints remain. Recent actions live on the **Changes** page, not Updates.

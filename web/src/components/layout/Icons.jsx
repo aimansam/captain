@@ -77,3 +77,6 @@ export const EyeOff = () => (
     <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
   </svg>
 );
+export const FileStack = () => (
+  <svg {...base}><path d="M14 3H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M10 12h5M10 15h5" /><path d="M3 8v12a2 2 0 0 0 2 2h9" /></svg>
+);

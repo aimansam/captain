@@ -49,3 +49,9 @@ test('compose editor routes carry an optional proposal and round-trip through co
   assert.deepEqual(pageOf(parse(composeHref('shop', { image }))).image, image);
   assert.equal(composeHref('shop'), '#/projects/shop/compose');
 });
+
+test('the Compose tab lists projects and has a page for a new one', () => {
+  assert.deepEqual(pageOf(['compose']), { section: 'compose', project: null, create: false });
+  assert.deepEqual(pageOf(['compose', 'new']), { section: 'compose', project: null, create: true });
+  assert.deepEqual(pageOf(['compose', 'whatever']), { section: 'compose', project: null, create: false });
+});

@@ -31,7 +31,10 @@ export function createDeploy(ctx) {
       all: true,
       filters: { label: [`${PROJECT_LABEL}=${project}`] },
     });
-    if (!items.length) throw httpError(404, 'project not found');
+    // A project in the stacks folder that was never started has no containers yet: deploy it from its folder.
+    const firstStart = !items.length;
+    const rootSpec = firstStart ? ctx.composeProjects?.rootSpec(project) : null;
+    if (firstStart && !rootSpec) throw httpError(404, 'project not found');
     if (items.some((c) => isSelf(c.Id))) {
       throw httpError(409, "Captain can't rebuild itself. Run `docker compose up -d --build` on the host instead.");
     }
@@ -40,7 +43,7 @@ export function createDeploy(ctx) {
     if (patches.app.length) {
       throw httpError(409, `This project uses an app patch (${patches.app.join(', ')}); revert it before updating, since app patches need a rebuild after updating.`);
     }
-    const spec = composeSpec(items[0].Labels);
+    const spec = rootSpec || composeSpec(items[0].Labels);
     if (!isRebuildable(spec)) {
       throw httpError(409, `Compose files are not reachable from Captain. Mount ${spec?.dir ?? 'the project folder'} at the same path (read-only is fine).`);
     }
@@ -56,11 +59,11 @@ export function createDeploy(ctx) {
     const { cmds, services } = rolling
       ? await rolloutCommandsFor(project, spec, { pull, waitSec })
       : { cmds: commandsFor(project, spec, { pull }), services: [] };
-    const kind = promoteFrom ? 'promote' : pull ? 'update' : 'rebuild';
+    const kind = promoteFrom ? 'promote' : pull ? 'update' : firstStart ? 'deploy' : 'rebuild';
     const sourceDigest = promoteFrom ? ctx.deployStore.get(promoteFrom)?.current?.[0]?.digest || null : null;
     const job = ctx.jobs.trackedJob(project, cmds, {
       kind, target: project, locks: [project],
-      detail: composeEdit
+      detail: firstStart ? `first start from ${spec.files[0]}` : composeEdit
         ? `after editing ${composeEdit.file.split('/').pop()}${snapshot.length ? ` · previous: ${snapshot.map((s) => s.ref).join(', ')}` : ''}`
         : promoteFrom
         ? `promoted from ${promoteFrom}${sourceDigest ? `@${String(sourceDigest).slice(0, 19)}` : ''}`
@@ -69,7 +72,8 @@ export function createDeploy(ctx) {
         : (snapshot.length ? `previous: ${snapshot.map((s) => `${s.ref}${s.digest ? `@${String(s.digest).slice(0, 19)}` : ''}`).join(', ')}` : null),
     });
     ctx.jobs.rescanAfter(job.jobId, project, scannedBefore).catch(() => {});
-    ctx.jobs.healthGateAfter(job.jobId, project, snapshot, job.actionId, rolling || Boolean(composeEdit)).catch(() => {});
+    // A first start has nothing to roll back to; its job output says how it went.
+    if (!firstStart) ctx.jobs.healthGateAfter(job.jobId, project, snapshot, job.actionId, rolling || Boolean(composeEdit)).catch(() => {});
     if (patches.os.length) ctx.jobs.repatchAfter(job.jobId, project, patches.os).catch(() => {});
     return job;
   }

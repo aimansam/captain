@@ -18,7 +18,7 @@ export function createJobs(ctx) {
       if (locks.length) release = ctx.projectLocks.acquire(locks, kind);
       const action = ctx.actionLog.add({
         kind, target, detail,
-        project: ['update', 'rebuild', 'promote'].includes(kind) ? project : null,
+        project: ['update', 'rebuild', 'promote', 'deploy'].includes(kind) ? project : null,
         status: 'running',
         key: actionKey || `${kind}:${target}${detail ? `:${detail}` : ''}`,
       });

@@ -24,8 +24,9 @@ server/src/
   containers/                containers, cleanup, cleanup-rules, ports
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates, compose-editor
-                             (view/save/history/restore), compose-text (pure
-                             line edits for fix and image proposals)
+                             (view/save/history/restore, .env), compose-text
+                             (pure line edits for fix and image proposals),
+                             compose-projects (Compose tab: list, create, delete)
   security/                  scanner, security, security-config, security-read,
                              security-image, review, remedy, targets, updates, score
   patching/                  patching, patch, patch-state, apply, refs
@@ -72,7 +73,8 @@ web/src/
     deploy/                  Updates (advisory update list), UpdateHistory
                              (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
-    compose/                 ComposeEditor (view, edit, review diff, history/restore)
+    compose/                 ComposeProjects (Compose tab: list, new project, delete),
+                             ComposeEditor (view, edit, review diff, history/restore)
 ```
 
 `usePolling` centralises the interval + focus/visibility refresh loop; `useSecurity` owns the

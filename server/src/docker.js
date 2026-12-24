@@ -10,8 +10,9 @@ import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
 import { createScoreHistory } from './security/score.js';
-import { checkComposeConfig, composeSpec, configureJobs, validProjectName } from './deploy/rebuild.js';
+import { checkComposeConfig, composeDown, composeSpec, configureJobs, validProjectName } from './deploy/rebuild.js';
 import { createComposeEdits, createFsComposeIo } from './deploy/compose-editor.js';
+import { createComposeProjects, createFsProjectIo } from './deploy/compose-projects.js';
 import { createPatchState } from './patching/patch-state.js';
 import { createContainers, detectSelfId } from './containers/containers.js';
 import { createCleanup } from './containers/cleanup.js';
@@ -123,13 +124,42 @@ ctx.compose = createComposeEdits({
   resolveProject: async (name) => {
     if (!validProjectName(name)) throw httpError(400, 'bad project name');
     const items = await docker.listContainers({ all: true, filters: { label: [`${PROJECT_LABEL}=${name}`] } });
-    if (!items.length) throw httpError(404, 'project not found');
+    if (!items.length) {
+      // Not started yet: a project folder in the stacks folder.
+      const spec = ctx.composeProjects.rootSpec(name);
+      if (!spec) throw httpError(404, 'project not found');
+      return { spec, self: false };
+    }
     const spec = composeSpec(items[0].Labels);
     if (!spec) throw httpError(409, "This project's containers don't record their compose files.");
     return { spec, self: items.some((c) => isSelf(c.Id)) };
   },
   fixFor: (id, check) => ctx.securityConfig.securityFix(id, check),
   startRebuild: (project, opts) => ctx.deploy.startRebuild(project, opts),
+  locks: ctx.projectLocks,
+  actionLog: ctx.actionLog,
+});
+ctx.composeProjects = createComposeProjects({
+  io: createFsProjectIo(fs),
+  listGroups: async () => {
+    const items = await docker.listContainers({ all: true, filters: { label: [PROJECT_LABEL] } });
+    const groups = new Map();
+    for (const c of items) {
+      const project = c.Labels?.[PROJECT_LABEL];
+      if (!project) continue;
+      const g = groups.get(project) || { project, spec: composeSpec(c.Labels), self: false, containers: [] };
+      g.self ||= isSelf(c.Id);
+      g.containers.push({ name: (c.Names?.[0] || '').replace(/^\//, ''), state: c.State });
+      groups.set(project, g);
+    }
+    return [...groups.values()];
+  },
+  listVolumes: async (project) =>
+    ((await docker.listVolumes({ filters: { label: [`${PROJECT_LABEL}=${project}`] } })).Volumes || []).map((v) => v.Name),
+  validate: checkComposeConfig,
+  down: composeDown,
+  edits: ctx.compose,
+  startRebuild: (project) => ctx.deploy.startRebuild(project),
   locks: ctx.projectLocks,
   actionLog: ctx.actionLog,
 });
@@ -217,6 +247,10 @@ export const composeFiles = ctx.compose.composeFiles;
 export const composeVersion = ctx.compose.composeVersion;
 export const composeSave = ctx.compose.composeSave;
 export const composeRestore = ctx.compose.composeRestore;
+export const composeProjects = ctx.composeProjects.list;
+export const composeCreate = ctx.composeProjects.create;
+export const composeDeletePreview = ctx.composeProjects.deletePreview;
+export const composeDelete = ctx.composeProjects.remove;
 
 // security config checks
 export const securityChecks = ctx.securityConfig.securityChecks;

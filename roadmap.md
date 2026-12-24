@@ -18,7 +18,7 @@
 - Copa OS package patching with auto-switch, backups, revert and `TMPDIR` prep handling.
 - App-patch build commands with labelled images and automatic switch when detected.
 - Advisory update checks (newer builds, versions and `latest`) with compare scans and copyable commands; updates themselves go through CI/CD or compose. Manual project rebuild with health gate, rollback and action history.
-- Compose view per project and an opt-in, reviewed compose editor (diff, `docker compose config` check, history/undo, save-and-rebuild with rollback), prefilled from **Show fix** and the Update tab.
+- Compose tab: every project, create (blank or starter template), deploy, start/stop, delete (stacks folder only, previewed), and an opt-in, reviewed compose and `.env` editor (diff, `docker compose config` check, history/undo, save-and-rebuild with rollback), prefilled from **Show fix** and the Update tab.
 - Cleanup preview and removal for containers, images, volumes and build cache.
 - Self-contained deployment, login/read-only mode, host/origin checks and debug details.
 
@@ -58,6 +58,7 @@
 - [ ] ~~Deploy-catalog view mapping compose projects/services to image repositories~~ — shipped, then removed in 0.5.0 along with automatic updates; project promote/rollback endpoints remain.
 - [x] Support private registry credentials via an opt-in read-only `DOCKER_CONFIG` path (e.g. `/auth/config.json`) passed only to compose/copa child processes without inheriting other secrets; registry update metadata checks remain anonymous/public.
 - [x] Guided CI app-patch flow: Image page shows a copyable `Dockerfile.patch` + CI workflow snippet alongside the local one-liner, pointing to the shared CI template for immutable scan/publish.
+- [x] Compose tab: project list across label-discovered and `COMPOSE_ROOT` projects, create from a starter template after a `docker compose config` check, first deploy, `.env` editing, and previewed delete with typed confirmation.
 - [x] Reviewed compose editor (`COMPOSE_EDIT=true`, writable mount): validated diff before saving, per-project history with restore, save-and-rebuild that restores the file on rollback, and **Edit in compose** proposals from config fixes and image updates.
 - [x] Patch-expiry policy: applied patches are flagged when an upstream build/version is newer or older than `PATCH_MAX_AGE_DAYS` (default 30, 0 disables), with image-detail prompt and list badge to update/re-patch or revert.
 - [x] Candidate pre-scan/diff: image Updates tab **Scan to compare** scans candidate tags/digests from the registry and shows fixed/remaining/new findings before switching (registry metadata/compare remains best-effort for public registries).

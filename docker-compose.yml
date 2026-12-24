@@ -13,6 +13,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       READ_ONLY: ${READ_ONLY:-false}
       COMPOSE_EDIT: ${COMPOSE_EDIT:-false}
+      COMPOSE_ROOT: ${COMPOSE_ROOT:-}
       SCAN_INTERVAL_HOURS: ${SCAN_INTERVAL_HOURS:-0}
       TRIVY_DB_REPOSITORY: ${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: ${COPA_BUILDKIT_ADDR:-}
@@ -23,6 +24,8 @@ services:
       # compose projects read-only, at the SAME path as on the host.
       # - /srv/stacks:/srv/stacks:ro
       # To edit compose files in Captain, set COMPOSE_EDIT=true and drop the :ro.
+      # To create projects in the Compose tab, also set COMPOSE_ROOT and mount it writable:
+      # - /opt/stacks:/opt/stacks
 
 volumes:
   captain-data:

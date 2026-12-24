@@ -5,7 +5,7 @@ import { applyServiceChanges, replaceImage } from './compose-text.js';
 import { CHECKS } from '../security/security.js';
 
 // The compose editor: shows a project's compose files (the ones its containers were started
-// from), proposes edits for Show fix and new image tags, and saves reviewed changes.
+// from) and its `.env`, proposes edits for Show fix and new image tags, and saves reviewed changes.
 //
 // Saving is opt-in (COMPOSE_EDIT=true and a writable mount), refused in read-only mode, checked
 // with `docker compose config` first, refused when the file changed on disk since it was opened,
@@ -15,7 +15,7 @@ import { CHECKS } from '../security/security.js';
 // Everything that touches the outside is injected, so the real backend, the demo backend and the
 // tests share this logic:
 //   io.read(file) -> text            io.write(file, text)       io.writable(file) -> bool
-//   io.exists(file) -> bool          io.isGitRepo(dir) -> bool
+//   io.exists(file or dir) -> bool   io.isGitRepo(dir) -> bool    (io.writable also takes a dir)
 //   validate(project, spec, file, text) -> { ok, error }
 //   resolveProject(name) -> { spec: { dir, files }, self }   (throws 404 when unknown)
 //   fixFor(containerId, check) -> configFix(...) result
@@ -73,32 +73,71 @@ export function createComposeEdits({
   }
   const publicEntry = ({ before: _before, ...e }) => e;
 
+  /** Every project's recent edits, newest first (without the saved text). */
+  function recentEdits(limit = 20) {
+    return Object.entries(history)
+      .flatMap(([project, list]) => list.map((e) => ({ project, ...publicEntry(e) })))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, limit);
+  }
+  const lastEdit = (project) => (entriesOf(project)[0] ? publicEntry(entriesOf(project)[0]) : null);
+
+  /** Record a project created here, so its history starts with it. */
+  function recordCreate(project, file, content) {
+    return publicEntry(record(project, {
+      kind: 'create', file, before: '', hashBefore: hashOf(''), hashAfter: hashOf(content), ...lineChanges('', content),
+    }));
+  }
+
+  /** Drop a deleted project's history, so a new project with the same name starts clean. */
+  function forget(project) {
+    if (!history[project]) return;
+    const { [project]: _gone, ...rest } = history;
+    history = rest;
+    persist();
+  }
+
+  // The project's .env sits next to its compose files; compose reads it for ${VARIABLES}.
+  const envPath = (spec) => path.join(spec.dir, '.env');
+  const editableFiles = (spec) => [...spec.files, envPath(spec)];
+  const readText = (file) => (io.exists(file) ? io.read(file) : '');
+
   // Why the files can't be saved, or null when they can.
   function blocked(spec, file = null) {
     if (readOnly()) return 'Captain is in read-only mode.';
     if (!enabled()) return 'Editing is off. Set COMPOSE_EDIT=true and mount the project folder without :ro to edit here.';
     const files = file ? [file] : spec.files;
-    const ro = files.find((f) => io.exists(f) && !io.writable(f));
+    const ro = files.find((f) => (io.exists(f) ? !io.writable(f) : !io.writable(path.dirname(f))));
     if (ro) return `${ro} is mounted read-only. Mount ${spec.dir} without :ro to edit here.`;
     return null;
   }
 
+  function readOne(file, base) {
+    let content;
+    try { content = io.read(file); } catch (e) { return { ...base, error: `Couldn't read it: ${e.message}` }; }
+    if (Buffer.byteLength(content) > COMPOSE_MAX_BYTES) {
+      return { ...base, error: `Larger than ${COMPOSE_MAX_BYTES / 1024} KB; edit it on the host.` };
+    }
+    return { ...base, content, hash: hashOf(content), writable: io.writable(file) };
+  }
+
   function readFiles(spec) {
-    return spec.files.map((file) => {
-      const base = { path: file, name: path.basename(file) };
+    const files = spec.files.map((file) => {
+      const base = { path: file, name: path.basename(file), kind: 'compose' };
       if (!io.exists(file)) return { ...base, error: `Not reachable from Captain: mount ${spec.dir} at the same path.` };
-      let content;
-      try { content = io.read(file); } catch (e) { return { ...base, error: `Couldn't read it: ${e.message}` }; }
-      if (Buffer.byteLength(content) > COMPOSE_MAX_BYTES) {
-        return { ...base, error: `Larger than ${COMPOSE_MAX_BYTES / 1024} KB; edit it on the host.` };
-      }
-      return { ...base, content, hash: hashOf(content), writable: io.writable(file) };
+      return readOne(file, base);
     });
+    // The .env: shown when it exists, offered as a new file when the folder can take one.
+    const env = envPath(spec);
+    const base = { path: env, name: '.env', kind: 'env' };
+    if (io.exists(env)) files.push(readOne(env, base));
+    else if (io.exists(spec.dir) && io.writable(spec.dir) && !blocked(spec)) files.push({ ...base, missing: true, content: '', hash: hashOf(''), writable: true });
+    return files;
   }
 
   // A proposed edit: Show fix (or accepting its risk) for one container, or a new image tag.
   async function propose(project, files, { fix = null, image = null }) {
-    const candidates = files.filter((f) => typeof f.content === 'string');
+    const candidates = files.filter((f) => typeof f.content === 'string' && f.kind !== 'env');
     let attempt;
     let title;
     if (fix) {
@@ -137,13 +176,14 @@ export function createComposeEdits({
     const { spec, self } = await resolveProject(project);
     const files = readFiles(spec);
     const reason = blocked(spec);
+    const composeErr = files.find((f) => f.kind === 'compose' && f.error)?.error;
     return {
       project,
       dir: spec.dir,
       self: Boolean(self),
       files,
-      editable: !reason && files.every((f) => !f.error),
-      reason: reason || files.find((f) => f.error)?.error || null,
+      editable: !reason && !composeErr,
+      reason: reason || composeErr || null,
       canRebuild: !self,
       git: io.isGitRepo(spec.dir),
       history: entriesOf(project).map(publicEntry),
@@ -180,10 +220,10 @@ export function createComposeEdits({
     if (content.includes('\0')) throw httpError(400, 'content has a NUL byte');
     if (Buffer.byteLength(content) > COMPOSE_MAX_BYTES) throw httpError(413, `compose files are limited to ${COMPOSE_MAX_BYTES / 1024} KB here`);
     const { spec, self } = await resolveProject(project);
-    if (!spec.files.includes(file)) throw httpError(400, 'that file is not one of this project\'s compose files');
+    if (!editableFiles(spec).includes(file)) throw httpError(400, 'that file is not one of this project\'s compose files');
     const reason = blocked(spec, file);
     if (reason) throw httpError(403, reason);
-    const current = io.read(file);
+    const current = readText(file);
     if (hashOf(current) !== baseHash) {
       throw httpError(409, 'The file changed on disk since you opened it. Reload to see the new version, then make your change again.');
     }
@@ -213,11 +253,12 @@ export function createComposeEdits({
     const { spec, self } = await resolveProject(project);
     const entry = entriesOf(project).find((e) => e.id === id);
     if (!entry) throw httpError(404, 'no such version');
-    if (!spec.files.includes(entry.file)) throw httpError(409, 'that file is no longer one of this project\'s compose files');
+    if (entry.kind === 'create') throw httpError(409, 'that is when the project was created; there is no earlier version');
+    if (!editableFiles(spec).includes(entry.file)) throw httpError(409, 'that file is no longer one of this project\'s compose files');
     const reason = blocked(spec, entry.file);
     if (reason) throw httpError(403, reason);
     const restored = writeLocked(project, 'compose restore', () => {
-      const current = io.read(entry.file);
+      const current = readText(entry.file);
       if (current === entry.before) throw httpError(409, 'the file already has that version');
       io.write(entry.file, entry.before);
       return record(project, {
@@ -255,7 +296,10 @@ export function createComposeEdits({
     }
   }
 
-  return { composeFiles, composeVersion, composeSave, composeRestore, restoreForRollback };
+  return {
+    composeFiles, composeVersion, composeSave, composeRestore, restoreForRollback,
+    recentEdits, lastEdit, recordCreate, forget, blocked,
+  };
 }
 
 /** File access for the real backend. Writes in place, so owner, mode and single-file bind mounts survive. */
