@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.2
 
 - **Captain's own image is cleaner**: down from 54 known vulnerabilities to 8, and none of the 8 are in Captain's own packages. npm and its dependencies are no longer shipped (Captain only uses npm to install), Alpine packages are upgraded at build time, and the bundled Trivy is now 0.77.0 and copa 0.16.0. The 8 left are in the Trivy binary itself and go away with Trivy's next release
 - **CI scans the image** on every pull request and on `main`, and fails on fixable high or critical findings in Captain's Alpine or Node packages (`scripts/scan-image.sh`)
