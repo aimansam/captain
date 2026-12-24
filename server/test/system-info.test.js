@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSystemInfo, settingsOf } from '../src/core/system-info.js';
+import { buildSystemInfo, latestRelease, settingsOf } from '../src/core/system-info.js';
 
 const GB = 1024 ** 3;
 const info = {
@@ -44,4 +44,10 @@ test('settings: defaults, overrides, and secrets never by value', () => {
   assert.ok(!JSON.stringify(list).includes('secret-token'));
   assert.ok(!JSON.stringify(list).includes('abc'));
   assert.ok(!list.some((x) => ['ADMIN_PASSWORD', 'SESSION_SECRET'].includes(x.key)));
+});
+
+test('latestRelease takes the first version heading and skips Unreleased', () => {
+  assert.equal(latestRelease('# Changelog\n\n## Unreleased\n\n- x\n\n## 0.8.1\n\n- y\n\n## 0.8.0\n'), '0.8.1');
+  assert.equal(latestRelease('# Changelog\n\n## Unreleased\n'), null);
+  assert.equal(latestRelease(''), null);
 });

@@ -1,5 +1,6 @@
 // In-memory fake Docker backend: same interface as docker.js, used when DEMO=true.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security/security.js';
 import { configFix, diffScans, packageFixes, vulnKey } from './security/remedy.js';
@@ -12,7 +13,7 @@ import { createComposeEdits } from './deploy/compose-editor.js';
 import { createComposeProjects } from './deploy/compose-projects.js';
 import { createProjectLocks } from './core/locks.js';
 import { patchState } from './core/policy.js';
-import { buildSystemInfo } from './core/system-info.js';
+import { buildSystemInfo, latestRelease } from './core/system-info.js';
 import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
 const GB = 1024 ** 3;
@@ -139,13 +140,18 @@ export async function system() {
   };
 }
 
+// The demo shows the newest release from the CHANGELOG, so its System page and screenshots stay current.
+function demoVersion() {
+  try { return latestRelease(fs.readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8')) || 'dev'; } catch { return 'dev'; }
+}
+
 export async function systemInfo() {
   const sys = await system();
   return buildSystemInfo({
     info: { ...DEMO_INFO, Containers: sys.containers, ContainersRunning: sys.running },
     disk: sys.disk,
     freeBytes: 61.3 * GB,
-    env: { CAPTAIN_VERSION: '0.7.0', TRIVY_VERSION: '0.76.2', COPA_VERSION: '0.15.1', ...process.env },
+    env: { CAPTAIN_VERSION: demoVersion(), TRIVY_VERSION: '0.76.2', COPA_VERSION: '0.15.1', ...process.env },
     overrides: { COMPOSE_ROOT: process.env.COMPOSE_ROOT ?? DEMO_ROOT, COMPOSE_EDIT: process.env.COMPOSE_EDIT === 'false' ? 'false' : 'true' },
     node: process.version,
   });
