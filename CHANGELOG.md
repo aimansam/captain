@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - **Compose tab** in the sidebar: every compose project on the host (from container labels and from the new stacks folder, `COMPOSE_ROOT`), with its state, whether Captain can edit it and why not, its last change, and **Start**, **Stop**, **Rebuild**/**Deploy**, **Edit** and **Delete**; **Recent changes** lists the latest edits across projects
 - **New project** creates `<COMPOSE_ROOT>/<name>/compose.yaml` (and an optional `.env`) from a small example or a starter template, only after `docker compose config` accepts it, and can deploy it straight away
