@@ -44,6 +44,11 @@ export function settingsOf(env = {}, overrides = {}) {
  * @param o.overrides effective values that differ from the environment (for example the stacks folder)
  * @param o.node      Node version
  */
+/** The newest released version in a CHANGELOG (the first `## X.Y.Z` heading), or null. */
+export function latestRelease(changelog = '') {
+  return /^## (\d+\.\d+\.\d+)\s*$/m.exec(changelog)?.[1] || null;
+}
+
 export function buildSystemInfo({ info = {}, disk = null, freeBytes = Infinity, env = {}, overrides = {}, node = '' }) {
   const minFree = Math.max(0, Number(env.MIN_FREE_DISK_MB ?? 2048)) * 1024 * 1024;
   const used = disk ? (disk.images || 0) + (disk.volumes || 0) + (disk.containers || 0) + (disk.buildCache || 0) : null;

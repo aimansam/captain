@@ -68,16 +68,9 @@ def security_shots(page):
     page.keyboard.press("Escape")
 
     sec(page, "Vulnerabilities")
-    page.wait_for_selector(".irow")
-    page.locator(".img-link", has_text="nginx:1.27-alpine").first.click()
-    page.wait_for_selector(".img-tabs")
-    page.locator(".img-tabs button", has_text="Update").click()
-    page.wait_for_selector(".upd-row")
-    while page.get_by_role("button", name="Scan to compare").count():
-        page.get_by_role("button", name="Scan to compare").first.click()
-        page.wait_for_timeout(300)
-    page.wait_for_function("() => !document.querySelector('.upd-row .spinner')", timeout=15000)
-    page.wait_for_timeout(300)
+    page.wait_for_selector(".irow:not(.irow-head)")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(500)
     page.screenshot(path=OUT / "vulnerabilities.png")
 
     nav(page, "Patch")
@@ -98,6 +91,7 @@ def security_shots(page):
 def ports_shot(page):
     nav(page, "Ports")
     page.wait_for_selector(".ports-tbl")
+    page.mouse.move(1200, 900)
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "ports.png")
     nav(page, "Containers")
