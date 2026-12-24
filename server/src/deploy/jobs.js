@@ -4,6 +4,7 @@ import { patchedTag } from '../patching/patch.js';
 import { buildDeployChanges, evaluateDeployHealth } from './deploy.js';
 import { composeSpec, getJob as jobStatus, isRebuildable, recreateCommand, startJob } from './rebuild.js';
 import { explainFailure } from '../core/jobError.js';
+import { deployPolicy } from '../core/policy.js';
 
 // Job runner and the background lifecycle hooks that follow an update/rebuild/patch job to
 // completion (health gate, rescan, re-patch, rollback). All state comes from ctx.
@@ -77,7 +78,7 @@ export function createJobs(ctx) {
   // Wait for the update/rebuild job, then wait for healthchecks. On failure restore the previous
   // image tags and recreate the project automatically.
   async function healthGateAfter(jobId, project, snapshot, actionId = null, rollbackOnFail = false) {
-    let jobStatusResult = 'done';
+    let jobStatusResult;
     for (;;) {
       await new Promise((r) => setTimeout(r, 2000).unref());
       let job;
@@ -110,11 +111,11 @@ export function createJobs(ctx) {
       }
       return;
     }
-    const enabled = process.env.POLICY_REQUIRE_HEALTH_CHECK === 'true' || process.env.DEPLOY_HEALTH_CHECK !== 'false';
+    const enabled = deployPolicy().requireHealthCheck;
     const timeoutMs = Math.max(1000, Number(process.env.DEPLOY_HEALTH_TIMEOUT_SEC ?? 90) * 1000);
     const deadline = Date.now() + timeoutMs;
     let result;
-    let inspections = [];
+    let inspections;
     for (;;) {
       const list = await docker.listContainers({
         all: true,

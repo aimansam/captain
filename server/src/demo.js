@@ -833,7 +833,7 @@ export async function securityAuditCsv() {
 export async function securityReport() {
   return {
     generatedAt: Date.now(),
-    policies: { requireDigestPin: false, blockMajorVersions: true, requireHealthCheck: true, requireApproval: false, maintenanceWindow: null },
+    policies: { requireHealthCheck: true, rolloutOneByOne: false, minFreeDiskMb: 2048, patchMaxAgeDays: 30 },
     deploys: [],
     actions: { total: 0, byKind: {}, byStatus: {} },
   };

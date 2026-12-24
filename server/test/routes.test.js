@@ -164,3 +164,18 @@ test('unknown API paths are a JSON 404, other paths get the web page', async () 
     await app.close();
   }
 });
+
+test('the report lists only policies that take effect', async () => {
+  const app = await start();
+  try {
+    await app.login();
+    const r = await app.call('/api/security/report');
+    assert.equal(r.status, 200);
+    for (const gone of ['requireDigestPin', 'blockMajorVersions', 'requireApproval', 'maintenanceWindow']) {
+      assert.equal(gone in r.json.policies, false, gone);
+    }
+    assert.equal(r.json.policies.requireHealthCheck, true);
+  } finally {
+    await app.close();
+  }
+});

@@ -1,10 +1,12 @@
-/** Deployment policy controls (env configured). */
-export function deployPolicy() {
+/**
+ * Deployment policy controls (env configured). Only settings that change behaviour belong here:
+ * the digest-pin, major-version, approval and maintenance-window policies went with automatic updates.
+ */
+export function deployPolicy(env = process.env) {
   return {
-    requireDigestPin: process.env.POLICY_REQUIRE_DIGEST_PIN === 'true',
-    blockMajorVersions: process.env.POLICY_BLOCK_MAJOR_VERSIONS !== 'false',
-    requireHealthCheck: process.env.POLICY_REQUIRE_HEALTH_CHECK === 'true' || process.env.DEPLOY_HEALTH_CHECK !== 'false',
-    requireApproval: process.env.POLICY_REQUIRE_APPROVAL === 'true',
+    // The post-update/rebuild health gate. POLICY_REQUIRE_HEALTH_CHECK keeps it on even when
+    // DEPLOY_HEALTH_CHECK=false.
+    requireHealthCheck: env.POLICY_REQUIRE_HEALTH_CHECK === 'true' || env.DEPLOY_HEALTH_CHECK !== 'false',
   };
 }
 
