@@ -26,6 +26,7 @@ import { createSecurityRead } from './security/security-read.js';
 import { createSecurityImage } from './security/security-image.js';
 import { createCatalog } from './catalog/catalog.js';
 import { createAudit } from './catalog/audit.js';
+import { buildSystemInfo } from './core/system-info.js';
 
 export { detectSelfId };
 
@@ -230,6 +231,11 @@ export const containerAction = ctx.containers.containerAction;
 export const projectAction = ctx.containers.projectAction;
 export const logs = ctx.containers.logs;
 export const system = ctx.containers.system;
+// The System page: Docker, disk, Captain's versions and its (non-secret) settings.
+export async function systemInfo() {
+  const [info, sys] = await Promise.all([docker.info(), ctx.containers.system()]);
+  return buildSystemInfo({ info, disk: sys.disk, freeBytes: diskFreeBytes(), env: process.env, node: process.version });
+}
 export const setAutoStart = ctx.containers.setAutoStart;
 
 // cleanup

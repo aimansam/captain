@@ -5,8 +5,8 @@ import { Chevron } from '../layout/Icons.jsx';
 import { ScanChanges } from './ImageFix.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 import { imageName } from './Vulnerabilities.jsx';
-import { RecentActions } from '../deploy/UpdateHistory.jsx';
-import RebuildModal from '../containers/RebuildModal.jsx';
+import { href } from '../../router.js';
+import { groupByDay } from '../../days.js';
 
 function FindingList({ title, items, tone }) {
   if (!items.length) return null;
@@ -75,15 +75,10 @@ function ImageChange({ image, onOpenImage }) {
   );
 }
 
-export default function Changes({ onOpenImage, readOnly }) {
+export default function Changes({ onOpenImage }) {
   const [checks, setChecks] = useState(null);
   const [images, setImages] = useState(null);
   const [error, setError] = useState('');
-  const [actions, setActions] = useState(null);
-  const [actionsLoading, setActionsLoading] = useState(true);
-  const [actionsError, setActionsError] = useState('');
-  const [rolling, setRolling] = useState('');
-  const [rebuild, setRebuild] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -96,37 +91,7 @@ export default function Changes({ onOpenImage, readOnly }) {
     }
   }, []);
 
-  const loadActions = useCallback(async () => {
-    setActionsLoading(true);
-    try {
-      setActions(await api.securityActions());
-      setActionsError('');
-    } catch (e) {
-      setActionsError(e.message);
-    } finally {
-      setActionsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { load(); loadActions(); }, [load, loadActions]);
-
-  const actionsBusy = (actions?.items || []).some((a) => a.status === 'running' || a.status === 'queued');
-  useEffect(() => {
-    if (!actionsBusy) return undefined;
-    const t = setInterval(loadActions, 3000);
-    return () => clearInterval(t);
-  }, [actionsBusy, loadActions]);
-
-  const rollback = async (project) => {
-    setRolling(project);
-    setError('');
-    try {
-      const r = await api.rollbackProject(project);
-      if (r.jobId) setRebuild({ project, jobId: r.jobId, title: `Rollback ${project}` });
-      await Promise.all([load(), loadActions()]);
-    } catch (e) { setError(e.message); }
-    setRolling('');
-  };
+  useEffect(() => { load(); }, [load]);
 
   if (error && !checks && !images) return <p className="banner">{error}</p>;
   if (!checks || !images) return <p className="muted">Loading…</p>;
@@ -138,9 +103,6 @@ export default function Changes({ onOpenImage, readOnly }) {
     <>
       {error && <p className="banner">{error}</p>}
       {checks.changes && <ReviewPanel changes={checks.changes} onReviewed={load} />}
-
-      <RecentActions actions={actions} loading={actionsLoading} error={actionsError} onRetry={loadActions}
-        rolling={rolling} readOnly={readOnly} onRollback={rollback} onLog={setRebuild} />
 
       <section className="panel">
         <div className="panel-head">
@@ -156,13 +118,15 @@ export default function Changes({ onOpenImage, readOnly }) {
           <p className="muted small review-none">
             No image has changed since its previous scan. After an update or a rescan, what was fixed and what is new shows here.
           </p>
-        ) : changed.map((i) => <ImageChange key={i.imageId} image={i} onOpenImage={onOpenImage} />)}
+        ) : groupByDay(changed, (i) => i.scannedAt).map((g) => (
+          <div key={g.key} className="day-group">
+            <h3 className="day-head">{g.label}</h3>
+            {g.items.map((i) => <ImageChange key={i.imageId} image={i} onOpenImage={onOpenImage} />)}
+          </div>
+        ))}
       </section>
 
-      {rebuild && (
-        <RebuildModal project={rebuild.project} existingJob={rebuild.jobId || null}
-          title={rebuild.title || null} onClose={() => { setRebuild(null); Promise.all([load(), loadActions()]); }} />
-      )}
+      <p className="muted small">Updates, rebuilds, patches and rollbacks are listed under <a href={href('system')}>System → Activity</a>.</p>
     </>
   );
 }

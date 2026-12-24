@@ -1,17 +1,71 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import { composeHref } from '../../router.js';
-import { countChanges, diffLines, hunks } from '../../lineDiff.js';
+import { countChanges, diffLines, hunks, sideBySide } from '../../lineDiff.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
 
 export const KIND = { create: 'Created the project', save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
 
-/** Removed/added lines with old and new line numbers, unchanged stretches collapsed. */
-export function ReviewDiff({ before, after }) {
-  const lines = useMemo(() => hunks(diffLines(before, after)), [before, after]);
-  if (!lines.length) return <p className="muted small">No changes.</p>;
+const DIFF_KEY = 'captain-diff';
+const HISTORY_KEY = 'captain-compose-history';
+const WIDE = '(min-width: 1100px)';
+const readPref = (key, fallback) => { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } };
+const keepPref = (key, value) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
+
+/** Whether a media query matches, following changes. */
+function useMedia(query) {
+  const [on, setOn] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const m = window.matchMedia?.(query);
+    if (!m) return undefined;
+    const change = () => setOn(m.matches);
+    m.addEventListener('change', change);
+    return () => m.removeEventListener('change', change);
+  }, [query]);
+  return on;
+}
+
+const gapText = (n) => `⋯ ${n} unchanged ${n === 1 ? 'line' : 'lines'}`;
+
+function SideBySide({ lines }) {
+  const rows = useMemo(() => sideBySide(lines), [lines]);
+  const cell = (c, side) => (c
+    ? <div className={`dl ${c.t}`}><span className="ln">{c.n}</span><span className="gut">{c.t === 'add' ? '+' : c.t === 'rem' ? '−' : ' '}</span>{c.s}</div>
+    : <div className={`dl blank ${side}`}>{' '}</div>);
   return (
+    <div className="diff compose-diff split" role="table" aria-label="Before and after">
+      <div className="split-head" role="row"><span role="columnheader">Before</span><span role="columnheader">After</span></div>
+      <pre>
+        {rows.map((r, i) => (r.gap
+          ? <div key={i} className="split-row" role="row"><div className="dl gap">{gapText(r.gap)}</div><div className="dl gap" /></div>
+          : <div key={i} className="split-row" role="row">{cell(r.left, 'left')}{cell(r.right, 'right')}</div>))}
+      </pre>
+    </div>
+  );
+}
+
+/**
+ * Removed/added lines with old and new line numbers, unchanged stretches collapsed; on wide
+ * screens before and after can sit side by side (the choice is remembered).
+ */
+export function ReviewDiff({ before, after, allowSplit = true }) {
+  const lines = useMemo(() => hunks(diffLines(before, after)), [before, after]);
+  const wide = useMedia(WIDE);
+  const [pref, setPref] = useState(() => readPref(DIFF_KEY, 'split'));
+  if (!lines.length) return <p className="muted small">No changes.</p>;
+  const mode = wide && allowSplit ? pref : 'unified';
+  const pick = (m) => { setPref(m); keepPref(DIFF_KEY, m); };
+  const toggle = wide && allowSplit && (
+    <div className="seg plain diff-mode" role="group" aria-label="Diff layout">
+      {[['split', 'Side by side'], ['unified', 'Unified']].map(([k, label]) => (
+        <button key={k} className={mode === k ? 'active' : ''} aria-pressed={mode === k} onClick={() => pick(k)}>{label}</button>
+      ))}
+    </div>
+  );
+  if (mode === 'split') return <>{toggle}<SideBySide lines={lines} /></>;
+  return (
+    <>{toggle}
     <div className="diff compose-diff">
       <pre>
         {lines.map((l, i) => (l.t === 'gap'
@@ -24,6 +78,7 @@ export function ReviewDiff({ before, after }) {
           )))}
       </pre>
     </div>
+    </>
   );
 }
 
@@ -132,7 +187,7 @@ function RestoreDialog({ entry, current, canRebuild, onRestore, onClose }) {
             How <code>{entry.file.split('/').pop()}</code> changes if you restore the text it had before this {entry.kind === 'save' ? 'save' : 'change'}.
             Restoring is recorded too, so you can undo it.
           </p>
-          <ReviewDiff before={current} after={entry.content} />
+          <ReviewDiff before={current} after={entry.content} allowSplit={false} />
         </div>
         <div className="modal-foot">
           <span />
@@ -159,6 +214,8 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
   const [markLine, setMarkLine] = useState(null);
   const [job, setJob] = useState(null);
   const [restore, setRestore] = useState(null);
+  const [showHistory, setShowHistory] = useState(() => readPref(HISTORY_KEY, 'shown') !== 'hidden');
+  const setHistory = (on) => { setShowHistory(on); keepPref(HISTORY_KEY, on ? 'shown' : 'hidden'); };
   const area = useRef(null);
   // A message set just before reloading (after a save or restore) survives that one reload only.
   const nextNotice = useRef('');
@@ -334,6 +391,11 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
         </div>
       )}
 
+      <div className={`compose-layout ${showHistory ? '' : 'no-aside'}`}>
+      <div className="compose-main">
+      {!showHistory && (
+        <button className="ghost small-btn compose-show-history" onClick={() => setHistory(true)}>History ({data.history.length})</button>
+      )}
       <section className="panel compose-panel">
         <div className="panel-head">
           {data.files.length > 1 ? (
@@ -428,8 +490,14 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
         </section>
       )}
 
+      </div>
+      {showHistory && (
+      <aside className="compose-aside">
       <section className="panel">
-        <div className="panel-head"><h2>History</h2><span className="muted small">the last 20 changes made here</span></div>
+        <div className="panel-head">
+          <h2>History</h2><span className="muted small">the last 20 changes made here</span>
+          <button className="ghost small-btn compose-hide-history" onClick={() => setHistory(false)} title="Give the editor the full width">Hide</button>
+        </div>
         {data.history.length === 0 ? (
           <p className="muted small">No changes made through Captain yet.</p>
         ) : (
@@ -443,6 +511,9 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
           </ul>
         )}
       </section>
+      </aside>
+      )}
+      </div>
 
       {restore && (
         <RestoreDialog entry={restore} current={restore.current} canRebuild={data.canRebuild} onRestore={doRestore} onClose={() => setRestore(null)} />

@@ -45,7 +45,7 @@ The generated terminal command builds the single `<tag>-patched` image and adds 
 
 ## "no such job" or log link missing
 
-Captain keeps the newest 20 rebuild/update job logs. After that, old log links are hidden; the action still appears in **Recent actions** on the Changes page with its status/error summary.
+Captain keeps the newest 20 rebuild/update job logs. After that, old log links are hidden; the action still appears under **System → Activity** with its status/error summary.
 
 ## Container restarting after update
 

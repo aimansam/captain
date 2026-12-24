@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api } from '../../api.js';
-import { Chevron } from '../layout/Icons.jsx';
+import { go } from '../../router.js';
+import Drawer from '../layout/Drawer.jsx';
 import { UpdateSection, useImageDetail } from '../security/ImageFix.jsx';
 import { StarterTemplates } from './UpdateHistory.jsx';
 import { Counts, imageName } from '../security/Vulnerabilities.jsx';
@@ -59,37 +60,39 @@ function UpdateDetail({ image, available, onCheck }) {
   );
 }
 
-function UpdateRow({ image, open, onToggle, onOpenImage, ...rest }) {
+/** One row of an update group; the detail and its commands open in the drawer. */
+function UpdateRow({ image, onOpen, onOpenImage }) {
   const u = image.update;
+  const open = (e) => { if (!e.target.closest('a, button')) onOpen(image.imageId); };
   return (
-    <div className="img">
-      <div className="img-row upd-list-row">
-        <button className="ghost icon" aria-label="Show update" onClick={onToggle}><Chevron open={open} /></button>
-        <div className="img-name">
-          <button className="link img-link" title={image.imageId} onClick={onToggle}>{imageName(image)}</button>
-          <div className="sub">used by {image.containers.slice(0, 3).join(', ')}{image.containers.length > 3 && ` +${image.containers.length - 3}`}</div>
+    <div className="irow urow" onClick={open}>
+      <div className="cell img-name">
+        <div className="title">
+          <button className="link img-link name-btn" title={image.imageId} onClick={() => onOpen(image.imageId)}>{imageName(image)}</button>
         </div>
-        <div className="img-result">
-          {u?.status === 'checking' && <span className="status-line small"><span className="spinner" />Asking the registry…</span>}
-          {u?.status === 'error' && <span className="err-text" title={u.error}>{u.error}</span>}
-          {whatsNew(u) && <span className="small upd-new">{whatsNew(u)}</span>}
-        </div>
-        <div className="img-result">
-          {image.status === 'done'
-            ? <button className="link small" onClick={() => onOpenImage(image.imageId)} title="Open its findings"><Counts counts={image.counts} /></button>
-            : <span className="muted small">not scanned</span>}
-        </div>
+        <div className="sub">used by {image.containers.slice(0, 3).join(', ')}{image.containers.length > 3 && ` +${image.containers.length - 3}`}</div>
       </div>
-      {open && <UpdateDetail image={image} {...rest} />}
+      <div className="cell" data-label="New">
+        {u?.status === 'checking' && <span className="status-line small"><span className="spinner" />Asking the registry…</span>}
+        {u?.status === 'error' && <span className="err-text small" title={u.error}>{u.error}</span>}
+        {whatsNew(u) && <span className="small upd-new">{whatsNew(u)}</span>}
+      </div>
+      <div className="cell" data-label="Findings">
+        {image.status === 'done'
+          ? <button className="link small" onClick={() => onOpenImage(image.imageId)} title="Open its findings"><Counts counts={image.counts} /></button>
+          : <span className="muted small">not scanned</span>}
+      </div>
+      <div className="cell actions">
+        <button className="ghost small-btn" onClick={() => onOpen(image.imageId)}>Details</button>
+      </div>
     </div>
   );
 }
 
-export default function Updates({ onOpenImage }) {
+export default function Updates({ onOpenImage, openId = null }) {
   const [images, setImages] = useState(null);
   const [available, setAvailable] = useState(true);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(null);
   const [templates, setTemplates] = useState([]);
 
   const load = useCallback(async () => {
@@ -139,6 +142,7 @@ export default function Updates({ onOpenImage }) {
   if (!images && !error) return <p className="muted">Loading…</p>;
 
   const all = images || [];
+  const drawerImage = openId ? all.find((i) => i.imageId === openId) : null;
   const by = (g) => all.filter((i) => groupOf(i) === g);
   const checked = all.filter((i) => i.update?.status === 'done');
   const lastChecked = Math.max(0, ...checked.map((i) => i.update.checkedAt || 0));
@@ -187,16 +191,9 @@ export default function Updates({ onOpenImage }) {
               <span className="muted small">{items.length}</span>
             </div>
             {hint && <p className="muted small upd-hint">{hint}</p>}
+            <div className="irow irow-head urow" aria-hidden="true"><span>Image</span><span>What’s new</span><span>Findings</span><span /></div>
             {items.map((i) => (
-              <UpdateRow
-                key={i.imageId}
-                image={i}
-                open={open === i.imageId}
-                onToggle={() => setOpen(open === i.imageId ? null : i.imageId)}
-                onOpenImage={onOpenImage}
-                available={available}
-                onCheck={() => check({ imageId: i.imageId })}
-              />
+              <UpdateRow key={i.imageId} image={i} onOpen={(id) => go('security', 'updates', id)} onOpenImage={onOpenImage} />
             ))}
           </section>
         );
@@ -217,6 +214,19 @@ export default function Updates({ onOpenImage }) {
             );
           })}
         </section>
+      )}
+
+      {drawerImage && (
+        <Drawer
+          key={drawerImage.imageId}
+          title={imageName(drawerImage)}
+          subtitle={`used by ${drawerImage.containers.join(', ')}`}
+          onClose={() => go('security', 'updates')}
+          actions={<button className="ghost small-btn" onClick={() => onOpenImage(drawerImage.imageId)}>Findings</button>}
+        >
+          {whatsNew(drawerImage.update) && <p className="small"><b>New upstream:</b> {whatsNew(drawerImage.update)}</p>}
+          <UpdateDetail image={drawerImage} available={available} onCheck={() => check({ imageId: drawerImage.imageId })} />
+        </Drawer>
       )}
     </>
   );

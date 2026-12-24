@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **Bigger text and a new font**: Captain now ships the Inter font (SIL Open Font License, in `web/src/assets/fonts/`) instead of falling back to whatever the system has, and text is bigger by default. The **Aa** button in the header cycles Compact, Default, Large and Larger; the choice is remembered in the browser, and icons and table columns grow with the text
+- **New layout**: a narrow icon rail replaces the sidebar (widen it to show labels; it is remembered) and becomes a bar along the bottom on phones. Each page has a sticky header, and the dashboard's figures (running, CPU, memory, disk, security score) are one line in it instead of five cards
+- **Containers are a table** with column headers: one line per container with its published ports (two, then `+N`), status, CPU and memory, about four times as many on a screen. Restart and logs appear on hover; everything else is in the row's **⋯** menu. Project rows keep **Compose** and **Rebuild**; **Start all** and **Stop all** moved into their **⋯** menu
+- **Container drawer**: click a container to open its details beside the list: status, image, project, start on boot, CPU, memory and network use, every open and internal port, its security findings, and its **Logs**. It has its own link (`#/containers/<name>`, `#/containers/<name>/logs`)
+- The Security pages are tabs at the top of the Security page instead of entries in the sidebar; their links are unchanged
+- The Ports page opens the container's drawer instead of filtering the dashboard
+- **Patch page** (`#/patch`, in the rail with a badge): **Needs attention** (stale patched copies, containers still on old layers, failed patches or switches, copies never switched to), **Patchable** images with how many findings each fixes, **In progress**, **Patched copies in use** with age and whether upstream has moved on, **Can't patch** with the reason, and a **History** of patches, switches and reverts. Click an image for its patch drawer (`#/patch/<image>`)
+- **Patch all** is replaced by **Patch selected** on the Patch page: tick the images to patch. Images with a newer upstream build or version are marked **Update available** and left out of **Select all**
+- **Config checks**: severity chips (high, medium, low, accepted) instead of cards, the daemon settings on one line, and a **Fix** link per container that opens the fix in a drawer with its own link (`#/security/config/<check>/<container>`)
+- **Vulnerabilities** is a table with one line per image and a **Best fix** column (update, patch, wait for upstream, patched, scan); the severity totals are one line
+- **Fix first** on the Overview links to the exact fix: the container's config fix, or the Patch page when patching is the way to fix an image
+- The demo has two applied patches, one of them past its age limit, so the Patch page has something in each section
+- **System page** (`#/system`, in the rail): Docker's disk use by kind with **Cleanup** and a warning when free space is below `MIN_FREE_DISK_MB`; the Docker host (version, OS, kernel, seccomp, AppArmor, rootless, storage driver, cgroup); Captain's version and those of Trivy and copa; its current settings, with secrets shown only as set or not set; and **Backup**
+- **Download backup** and **Restore** in the browser: restore previews the file (its date and what it holds), offers to save the current state first and asks before replacing anything. The API is unchanged
+- **Activity** (every update, rebuild, patch, compose edit and cleanup, with logs, rollback and JSON/CSV export) moved from Security → Changes to the System page, with chips to filter by kind or show only failures
+- New read-only `GET /api/system/info`. Release images now carry `CAPTAIN_VERSION`, `TRIVY_VERSION` and `COPA_VERSION`
+- The header's **Disk** figure links to the System page
+- **Compose** projects are a table (name, status, files, last change) with **Edit** and a **⋯** menu for Start, Stop, Rebuild, Deploy and Delete; an unreachable project shows a warning icon with the reason. **New project** opens in a drawer over the list
+- The compose editor's review shows **before and after side by side** on wide screens (switch to **Unified**; the choice is remembered), and **History** is a column beside the editor that can be hidden
+- **Ports**: the protocol is part of the port (`53/udp`), filter chips (All, All networks, This machine only, **Conflicts**), one banner for ports wanted by more than one container, a summary line of figures, and clicking a row opens the container's drawer
+- Keyboard: **Up/Down** (and Home/End) move between rows of every list, opening a drawer focuses it so screen readers read its title, and closing it returns focus to the row
+- Phones: the bottom bar fits all six pages, and the current Security tab scrolls into view
+- **Search** (⌘K, Ctrl+K or `/`, or the button in the header): containers by name, image, project or port number, compose projects, images and pages, with arrow keys and Enter
+- **Updates** is a table like Vulnerabilities; an image's update details (what each newer build or version fixes, the command to copy, **Edit in compose**) open in a drawer with its own link (`#/security/updates/<image>`)
+- **Changes** groups image scan changes by day, and **System → Activity** groups actions by day
+
 ## 0.7.0
 
 - **Compose tab** in the sidebar: every compose project on the host (from container labels and from the new stacks folder, `COMPOSE_ROOT`), with its state, whether Captain can edit it and why not, its last change, and **Start**, **Stop**, **Rebuild**/**Deploy**, **Edit** and **Delete**; **Recent changes** lists the latest edits across projects

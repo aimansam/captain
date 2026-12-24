@@ -22,11 +22,17 @@ export const href = (...parts) => `#/${parts.filter(Boolean).map(encodeURICompon
 export const go = (...parts) => { window.location.hash = href(...parts); };
 
 export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'changes'];
+export const CONTAINER_TABS = ['overview', 'logs'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
 export function pageOf(route) {
   const [section, sub, id] = route;
+  // #/containers/<name>[/<tab>]: the list with one container open in the drawer
+  if (section === 'containers' && sub) {
+    return { section: 'containers', container: sub, tab: CONTAINER_TABS.includes(id) ? id : 'overview' };
+  }
   if (section === 'ports') return { section: 'ports' };
+  if (section === 'system') return { section: 'system' };
   // #/compose (every project) and #/compose/new (create one)
   if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]
@@ -39,8 +45,14 @@ export function pageOf(route) {
       image: kind === 'image' && x && y ? { from: x, to: y } : null,
     };
   }
+  // #/patch[/<imageId>]: every patchable and patched image, one open in the drawer
+  if (section === 'patch') return { section: 'patch', imageId: sub || null };
+  // #/security/config/<check>[/<container>]: that check opened, and one container's fix in the drawer
+  if (section === 'security' && sub === 'config') {
+    return { section: 'security', page: 'config', imageId: null, check: id || null, container: (id && route[3]) || null };
+  }
   if (section === 'security') {
-    return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: sub === 'vulns' ? id || null : null };
+    return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: ['vulns', 'updates'].includes(sub) ? id || null : null };
   }
   return { section: 'containers' };
 }

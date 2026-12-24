@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, imageExposure, priorityOf,
+  canPatch, changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, hasUpdate, imageExposure, priorityOf,
 } from '../src/security/score.js';
 
 const port = (host, bind = 'all', proto = 'tcp') => ({ host, hostEnd: host, container: host, containerEnd: host, proto, bind });
@@ -78,4 +78,38 @@ test('history: one entry per day, persisted; change over a week', () => {
   assert.equal(again.length, 2);
   assert.equal(changeOver([{ date: '2026-12-09', score: 70 }]), null);
   fs.rmSync(dir, { recursive: true });
+});
+
+test('fix first: links go to the one container, the check, or the Patch page when patching is the fix', () => {
+  const s = computeScore({
+    checks: [
+      { check: 'db-port', title: 'Database port', severity: 'high', containers: [{ name: 'pg' }] },
+      { check: 'no-limit', title: 'No memory limit', severity: 'medium', containers: [{ name: 'a' }, { name: 'b' }] },
+    ],
+    images: [
+      { imageId: 'sha256:1', tags: ['x:1'], status: 'done', counts: { critical: 1, high: 0, medium: 0, low: 0 },
+        fixableCounts: { critical: 1 }, patch: { available: true, plan: { ok: true } } },
+      { imageId: 'sha256:2', tags: ['y:1'], status: 'done', counts: { critical: 1, high: 0, medium: 0, low: 0 },
+        fixableCounts: { critical: 1 }, patch: { available: true, plan: { ok: true } },
+        update: { status: 'done', newerBuild: true, candidates: {} } },
+      { imageId: 'sha256:3', tags: ['z:1'], status: 'done', counts: { critical: 1, high: 0, medium: 0, low: 0 },
+        fixableCounts: { critical: 1 }, patch: { available: false, plan: { ok: true } } },
+    ],
+  });
+  const to = {};
+  for (const i of s.fixFirst) if (i.to[0] !== 'security' || i.to[1] !== 'updates') to[i.label] ??= i.to.join('/');
+  assert.equal(to['Database port'], 'security/config/db-port/pg');
+  assert.equal(to['No memory limit'], 'security/config/no-limit');
+  assert.equal(to['x:1'], 'patch/sha256:1');
+  assert.equal(to['y:1'], 'security/vulns/sha256:2', 'a newer upstream build comes before patching');
+  assert.equal(to['z:1'], 'security/vulns/sha256:3', 'copa unavailable');
+});
+
+test('canPatch and hasUpdate', () => {
+  assert.equal(canPatch({ patch: { available: true, plan: { ok: true } } }), true);
+  assert.equal(canPatch({ patch: { available: false, plan: { ok: true }, appPlan: { ok: true } } }), true);
+  assert.equal(canPatch({ patch: { available: false, plan: { ok: true } } }), false);
+  assert.equal(hasUpdate({ update: { status: 'done', candidates: { minor: '1.2' } } }), true);
+  assert.equal(hasUpdate({ update: { status: 'done', candidates: { major: '2' } } }), false, 'a major version is a choice, not a fix');
+  assert.equal(hasUpdate({ update: { status: 'done', newerBuild: true, inRegistry: false } }), false);
 });

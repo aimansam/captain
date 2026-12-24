@@ -76,3 +76,29 @@ export const countChanges = (lines) => ({
   added: lines.filter((l) => l.t === 'add').length,
   removed: lines.filter((l) => l.t === 'rem').length,
 });
+
+/**
+ * Rows for a side-by-side view of `hunks()` output: each row is { left, right } (a side is
+ * { n, s, t } or null) or { gap: skipped }. A run of removed lines pairs up with the added lines
+ * right after it, so a changed line sits next to what replaced it.
+ */
+export function sideBySide(lines) {
+  const rows = [];
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (l.t === 'gap') { rows.push({ gap: l.skipped }); i += 1; continue; }
+    if (l.t === 'ctx') { rows.push({ left: { n: l.a, s: l.s, t: 'ctx' }, right: { n: l.b, s: l.s, t: 'ctx' } }); i += 1; continue; }
+    const rem = [];
+    const add = [];
+    while (i < lines.length && lines[i].t === 'rem') rem.push(lines[i++]);
+    while (i < lines.length && lines[i].t === 'add') add.push(lines[i++]);
+    for (let k = 0; k < Math.max(rem.length, add.length); k += 1) {
+      rows.push({
+        left: rem[k] ? { n: rem[k].a, s: rem[k].s, t: 'rem' } : null,
+        right: add[k] ? { n: add[k].b, s: add[k].s, t: 'add' } : null,
+      });
+    }
+  }
+  return rows;
+}

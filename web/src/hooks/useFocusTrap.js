@@ -10,7 +10,9 @@ const FOCUSABLE = [
 ].join(', ');
 
 // Traps Tab focus inside the container and restores focus to the opener when it unmounts.
-export function useFocusTrap(ref, active = true) {
+// `focusContainer` focuses the container itself first (it needs tabIndex={-1}), so a screen reader
+// announces the dialog's name before its first control.
+export function useFocusTrap(ref, active = true, { focusContainer = false } = {}) {
   useEffect(() => {
     if (!active) return undefined;
     const node = ref.current;
@@ -21,7 +23,8 @@ export function useFocusTrap(ref, active = true) {
     const first = () => focusables()[0];
     const last = () => focusables().at(-1);
 
-    (first() || node).focus?.();
+    if (focusContainer) node.focus?.();
+    else (first() || node).focus?.();
 
     const onKeyDown = (e) => {
       if (e.key !== 'Tab') return;
@@ -31,7 +34,7 @@ export function useFocusTrap(ref, active = true) {
         return;
       }
       const active = document.activeElement;
-      if (e.shiftKey && (active === els[0] || !node.contains(active))) {
+      if (e.shiftKey && (active === els[0] || active === node || !node.contains(active))) {
         e.preventDefault();
         last().focus();
       } else if (!e.shiftKey && (active === last() || !node.contains(active))) {
@@ -46,5 +49,5 @@ export function useFocusTrap(ref, active = true) {
       if (previouslyFocused && typeof previouslyFocused.focus === 'function')
         previouslyFocused.focus();
     };
-  }, [ref, active]);
+  }, [ref, active, focusContainer]);
 }

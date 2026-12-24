@@ -11,6 +11,9 @@ import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './conta
 import { createComposeEdits } from './deploy/compose-editor.js';
 import { createComposeProjects } from './deploy/compose-projects.js';
 import { createProjectLocks } from './core/locks.js';
+import { patchState } from './core/policy.js';
+import { buildSystemInfo } from './core/system-info.js';
+import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -134,6 +137,18 @@ export async function system() {
     cpus: 8, memTotal: 32 * GB, dockerVersion: '27.3.1',
     disk: { images: 18.4 * GB, volumes: 9.7 * GB, containers: 0.4 * GB, buildCache: junk.buildCache.size },
   };
+}
+
+export async function systemInfo() {
+  const sys = await system();
+  return buildSystemInfo({
+    info: { ...DEMO_INFO, Containers: sys.containers, ContainersRunning: sys.running },
+    disk: sys.disk,
+    freeBytes: 61.3 * GB,
+    env: { CAPTAIN_VERSION: '0.7.0', TRIVY_VERSION: '0.76.2', COPA_VERSION: '0.15.1', ...process.env },
+    overrides: { COMPOSE_ROOT: process.env.COMPOSE_ROOT ?? DEMO_ROOT, COMPOSE_EDIT: process.env.COMPOSE_EDIT === 'false' ? 'false' : 'true' },
+    node: process.version,
+  });
 }
 
 export async function overview() {
@@ -360,6 +375,14 @@ const demoReport = () => buildReport(state.map((c) => ({
   id: c.id, name: c.name, project: c.project, findings: evaluate(inspectOf(c), { self: c.self }),
 })));
 
+// `docker info` for the demo host: the Docker daemon line, the score and the System page.
+const DEMO_INFO = {
+  SecurityOptions: ['name=seccomp,profile=builtin', 'name=cgroupns'],
+  ServerVersion: '27.3.1', Driver: 'overlay2', CgroupVersion: '2',
+  OperatingSystem: 'Debian GNU/Linux 12 (bookworm)', KernelVersion: '6.8.12-4-pve', Architecture: 'x86_64',
+  NCPU: 8, MemTotal: 32 * GB, DockerRootDir: '/var/lib/docker', Images: 23, Containers: 14, ContainersRunning: 12,
+};
+
 // The demo's last review was 5 days ago: since then a database port was opened and two web
 // ports were moved to localhost.
 let reviewBaseline = null;
@@ -377,10 +400,7 @@ export async function securityChecks() {
   const b = baseline(open);
   return {
     ...report,
-    daemon: daemonReport({
-      SecurityOptions: ['name=seccomp,profile=builtin', 'name=cgroupns'],
-      ServerVersion: '27.3.1', Driver: 'overlay2', CgroupVersion: '2',
-    }),
+    daemon: daemonReport(DEMO_INFO),
     changes: { since: b.at, ...diffFindings(b.open, open) },
   };
 }
@@ -604,8 +624,10 @@ export async function securityImages() {
   const byName = new Map((await listContainers()).map((c) => [c.name, c]));
   return demoTargets()
     .map(({ image, users, ...t }) => {
+      const update = updateState(image);
       const i = {
-        ...t, ref: image, ...scanState(image), update: updateState(image),
+        ...t, ref: image, ...scanState(image), update, pendingRecreate: [], backup: false,
+        patchState: patchState(appliedFor(t.imageId, image), update, { maxAgeDays: 30 }),
         patch: demoPatchSummary(t.imageId, image), exposure: imageExposure(t.containers, byName),
       };
       return { ...i, priority: priorityOf(i) };
@@ -637,7 +659,7 @@ export async function securityImage(id) {
   const s = scanState(t.image);
   const scanned = s.status === 'done';
   const vulns = scanned ? currentVulns(t.image) : [];
-  const ap = demoApplied.get(id) || null;
+  const ap = appliedFor(id, t.image);
   let update = updateState(t.image);
   if (update.status === 'done' && update.inRegistry) {
     const name = t.image.split(':')[0];
@@ -825,14 +847,17 @@ export async function securityWebhook({ action = 'check', project = null } = {})
 export async function securityBackup() {
   return {
     format: 'captain-backup', version: 1, createdAt: new Date().toISOString(),
-    files: {},
+    files: { 'action-history.json': (await securityActions()).items.map(({ jobAvailable: _j, ...a }) => a) },
   };
 }
 
 export async function securityRestore(backup) {
   if (!backup || backup.format !== 'captain-backup') throw err(400, 'not a Captain backup');
   if (backup.version !== 1) throw err(400, 'unsupported backup version');
-  return { restored: Object.keys(backup.files || {}).filter((f) => f.endsWith('.json')), restartRequired: true };
+  const restored = Object.keys(backup.files || {}).filter((f) => BACKUP_FILES.includes(f));
+  if (!restored.length) throw err(400, 'backup has no recognised state files');
+  // The demo keeps nothing, so a restore changes nothing; it answers like the real one.
+  return { restored, restartRequired: true };
 }
 
 export async function securityAudit() {
@@ -859,6 +884,19 @@ export async function securityReport() {
 }
 
 const demoApplied = new Map();
+// Two patches applied before the demo started: a recent one, and one past PATCH_MAX_AGE_DAYS with
+// a newer upstream build, so the Patch page has copies in use and something needing attention.
+const SEEDED_PATCHES = { 'prom/prometheus:v2.54': 9, 'linuxserver/radarr:5': 41 };
+const seededOut = new Set();
+function appliedFor(id, image) {
+  if (!demoApplied.has(id) && SEEDED_PATCHES[image] && !seededOut.has(id)) {
+    demoApplied.set(id, {
+      source: 'os', patchedId: imageId(`${image}-patched`), tags: { [image]: id },
+      at: Date.now() - SEEDED_PATCHES[image] * 86_400_000, original: null,
+    });
+  }
+  return demoApplied.get(id) || null;
+}
 
 export async function securityApplyPatch({ imageId: id, source = 'os' } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
@@ -877,6 +915,7 @@ export async function securityRevert({ imageId: id } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');
   demoApplied.delete(id);
+  seededOut.add(id);
   return { reverted: [t.image], jobId: null, projects: [], manual: [], standalone: [], blocked: [] };
 }
 

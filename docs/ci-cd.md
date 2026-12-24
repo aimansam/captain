@@ -33,5 +33,5 @@ Captain pulls with its own Docker CLI environment (`HOME=/tmp`), so configure re
 ## Image patching vs CI rebuilds
 
 - Prefer publishing a rebuilt image from CI whenever upstream/base packages or app libraries change.
-- Use Captain's copa/app-patch flow only as a temporary mitigation for third-party images; patches are tracked in Recent actions with revert/rollback support.
+- Use Captain's copa/app-patch flow only as a temporary mitigation for third-party images; patches are tracked in System → Activity with revert/rollback support.
 - Keep one patched tag per image (`<tag>-patched`); re-patch after upstream updates or revert before updating app-patched projects.

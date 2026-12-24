@@ -20,7 +20,7 @@ server/src/
   demo.js                    parallel in-memory backend (demo + tests)
   http/                      routes.js, auth.js
   core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
-                             notify, jobError, policy
+                             notify, jobError, policy, system-info (System page)
   containers/                containers, cleanup, cleanup-rules, ports
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates, compose-editor
@@ -60,16 +60,21 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 ```
 web/src/
   main.jsx / App.jsx         entry + shell
-  api.js, router.js, ports.js, patchedRef.js, lineDiff.js
-  hooks/                     usePolling, useSecurity, usePatchAll, useFocusTrap
+  api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
+                             search.js, days.js
+  hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap,
+                             useRowNav
   components/
-    layout/                  Icons, Login, Sidebar, ThemeToggle
+    layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, SearchPalette, Icons, Login,
+                             ThemeToggle
     containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
-                             RebuildModal, LogsDrawer
+                             RebuildModal, ContainerDrawer, LogView
     security/                SecurityView, SecurityOverview, ConfigChecks,
                              Vulnerabilities, ImageRow, SeverityTally, ImageBits,
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
-                             Remedy, Changes
+                             AppliedNote, Remedy, Changes
+    patch/                   PatchPage, PatchDrawer
+    system/                  SystemPage (disk, Docker, Captain, settings, backup, activity)
     deploy/                  Updates (advisory update list), UpdateHistory
                              (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
@@ -78,8 +83,9 @@ web/src/
 ```
 
 `usePolling` centralises the interval + focus/visibility refresh loop; `useSecurity` owns the
-shared images/status polling and progress merge; `usePatchAll` wraps the **Patch all** queue and
-its busy/notice state.
+shared images/status polling and progress merge; `useSecurityCounts` feeds the navigation badges and
+Security tabs. `patching.js` sorts images into the Patch page's sections (needs attention, patchable,
+in progress, patched, can't patch) and gives each image its **Best fix**; it is pure and tested.
 
 ## Where to add things
 

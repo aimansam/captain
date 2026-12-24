@@ -4,6 +4,9 @@ import { composeHref, go, href } from '../../router.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
+import Drawer from '../layout/Drawer.jsx';
+import RowMenu from '../layout/RowMenu.jsx';
+import { Warn } from '../layout/Icons.jsx';
 import { CodeArea, goToLine, KIND } from './ComposeEditor.jsx';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -64,10 +67,6 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
 
   if (!data) return error ? <p className="banner" role="alert">{error}</p> : <p className="muted">Loading projects…</p>;
 
-  if (create) {
-    return <NewProject data={data} onCreated={created} onUnauthorized={onUnauthorized} />;
-  }
-
   const notStarted = data.projects.filter((p) => p.state === 'not started').length;
   return (
     <div className="compose">
@@ -96,12 +95,16 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
         {data.projects.length === 0 ? (
           <p className="muted small">No compose projects yet{data.canCreate ? ': create one with New project.' : '.'}</p>
         ) : (
-          <ul className="compose-projects">
+          <div className="ptable-c" role="table" aria-label="Compose projects">
+            <div className="cprow cprow-head" role="row">
+              <span role="columnheader">Name</span><span role="columnheader">Status</span><span role="columnheader">Files</span>
+              <span role="columnheader">Last change</span><span role="columnheader" className="sr-only">Actions</span>
+            </div>
             {data.projects.map((p) => (
               <ProjectRow key={p.name} p={p} readOnly={readOnly} editing={data.editing} busy={busy === p.name}
                 onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} />
             ))}
-          </ul>
+          </div>
         )}
       </section>
 
@@ -123,6 +126,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
         )}
       </section>
 
+      {create && <NewProject data={data} onCreated={created} onUnauthorized={onUnauthorized} />}
       {rebuild && <RebuildModal project={rebuild} onClose={() => { setRebuild(null); load(); }} />}
       {job && <RebuildModal project={job.project} existingJob={job.jobId} title={job.title} onClose={() => { setJob(null); load(); }} />}
       {remove && (
@@ -134,45 +138,39 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
 }
 
 function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete }) {
-  const edit = !p.reachable
-    ? <span className="pill warn" title={p.reason || ''}>Not reachable</span>
-    : p.editable ? <span className="pill ok">Editable</span>
-    : <span className="pill" title={p.reason || ''}>View only</span>;
+  const menu = readOnly ? [] : [
+    p.total > 0 && p.running < p.total && { label: 'Start', onSelect: () => onAction(p, 'up'), disabled: busy },
+    p.running > 0 && !p.self && { label: 'Stop', onSelect: () => onAction(p, 'down'), disabled: busy },
+    p.canDeploy && p.total > 0 && { label: 'Rebuild…', onSelect: onRebuild, disabled: busy },
+    p.canDeploy && p.total === 0 && { label: 'Deploy', onSelect: () => onAction(p, 'deploy'), disabled: busy },
+    p.canDelete && editing && { label: 'Delete…', onSelect: onDelete, danger: true, disabled: busy },
+  ];
   return (
-    <li>
-      <div className="compose-project-main">
+    <div className={`cprow ${busy ? 'busy' : ''}`} role="row">
+      <span className="cp-name" role="cell">
         <a href={composeHref(p.name)}><b>{p.name}</b></a>
-        <span className={`badge ${STATE_BADGE[p.state] ?? ''}`}>
-          {p.state}{p.total ? ` ${p.running}/${p.total}` : ''}
-        </span>
-        {edit}
-        {p.self && <span className="pill">Captain</span>}
-        <span className="muted small compose-project-meta">
-          {p.dir ? <code>{p.dir}</code> : 'folder unknown'}
-          {p.files.length > 0 && ` · ${p.files.join(', ')}`}
-          {p.env && ' · .env'}
-          {p.git && ' · git'}
-          {p.lastEdit && ` · ${(KIND[p.lastEdit.kind] || p.lastEdit.kind).toLowerCase()} ${ago(p.lastEdit.at)}`}
-        </span>
-        {!p.reachable && p.reason && <span className="muted small compose-project-meta">{p.reason}</span>}
-      </div>
-      <div className="compose-project-actions">
-        <a className="btn-link ghost small-btn" href={composeHref(p.name)}>{p.editable ? 'Edit' : 'View'}</a>
-        {!readOnly && (
-          <>
-            {p.total > 0 && p.running < p.total && (
-              <button className="ghost small-btn" disabled={busy} onClick={() => onAction(p, 'up')}>Start</button>
-            )}
-            {p.running > 0 && !p.self && (
-              <button className="ghost small-btn" disabled={busy} onClick={() => onAction(p, 'down')}>Stop</button>
-            )}
-            {p.canDeploy && p.total > 0 && <button className="ghost small-btn" disabled={busy} onClick={onRebuild}>Rebuild</button>}
-            {p.canDeploy && p.total === 0 && <button className="small-btn" disabled={busy} onClick={() => onAction(p, 'deploy')}>Deploy</button>}
-            {p.canDelete && editing && <button className="ghost small-btn danger-text" disabled={busy} onClick={onDelete}>Delete</button>}
-          </>
+        {!p.reachable && (
+          <span className="cp-warn" role="img" aria-label={`Not reachable: ${p.reason || ''}`} title={`Not reachable. ${p.reason || ''}`}><Warn /></span>
         )}
-      </div>
-    </li>
+        {p.self && <span className="pill">Captain</span>}
+      </span>
+      <span role="cell">
+        <span className={`badge ${STATE_BADGE[p.state] ?? ''}`}>{p.state}{p.total ? ` ${p.running}/${p.total}` : ''}</span>
+      </span>
+      <span className="cp-files muted small" role="cell" title={p.dir || ''}>
+        {p.dir ? <code>{p.dir}</code> : 'folder unknown'}
+        <span className="cp-file-list">{[...p.files, p.env && '.env', p.git && 'git'].filter(Boolean).join(' · ')}</span>
+      </span>
+      <span className="muted small" role="cell">
+        {p.lastEdit ? `${(KIND[p.lastEdit.kind] || p.lastEdit.kind).toLowerCase()} ${ago(p.lastEdit.at)}` : '—'}
+      </span>
+      <span className="actions" role="cell">
+        <a className="btn-link ghost small-btn" href={composeHref(p.name)} title={p.editable ? undefined : p.reason || 'View only'}>
+          {p.editable ? 'Edit' : 'View'}
+        </a>
+        <RowMenu label={`More actions for ${p.name}`} items={menu} />
+      </span>
+    </div>
   );
 }
 
@@ -205,6 +203,10 @@ function NewProject({ data, onCreated, onUnauthorized }) {
     setCheck(null);
   };
 
+  const close = () => {
+    if (dirty && !window.confirm('Discard this new project?')) return;
+    go('compose');
+  };
   const nameOk = NAME_RE.test(name);
   const submit = async ({ dryRun = false, deploy = false }) => {
     setBusy(true);
@@ -225,21 +227,17 @@ function NewProject({ data, onCreated, onUnauthorized }) {
 
   if (!data.canCreate) {
     return (
-      <div className="compose">
-        <p className="muted small compose-where"><a href={href('compose')}>← Compose</a></p>
+      <Drawer title="New project" onClose={close}>
         <div className="compose-note"><b>Can’t create projects here</b><span>{data.reason}</span></div>
-      </div>
+      </Drawer>
     );
   }
 
   const tpl = templates.find((t) => t.id === template);
   return (
-    <div className="compose">
-      <p className="muted small compose-where">
-        <a href={href('compose')}>← Compose</a> · a new folder in <code>{data.root}</code> with a <code>compose.yaml</code>
-      </p>
-
-      <section className="panel compose-new">
+    <Drawer title="New project" wide onClose={close}
+      subtitle={<>a new folder in <code>{data.root}</code> with a <code>compose.yaml</code></>}>
+      <div className="compose-new">
         <div className="compose-fields">
           <label>
             <span>Name</span>
@@ -280,7 +278,7 @@ function NewProject({ data, onCreated, onUnauthorized }) {
         ))}
 
         <div className="confirm-actions compose-actions">
-          <a className="btn-link ghost" href={href('compose')}>Cancel</a>
+          <button className="ghost" onClick={close}>Cancel</button>
           <button className="ghost" disabled={!nameOk || busy} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
             {busy ? 'Checking…' : 'Check'}
           </button>
@@ -292,8 +290,8 @@ function NewProject({ data, onCreated, onUnauthorized }) {
         <p className="muted small">
           Nothing is written until docker compose config accepts the file. Afterwards you can edit it, with history and undo, from the project list.
         </p>
-      </section>
-    </div>
+      </div>
+    </Drawer>
   );
 }
 

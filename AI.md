@@ -97,7 +97,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
   `line` (compose validation) pass it through to the client.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
-  locks, notifications, policy, job errors.
+  locks, notifications, policy, job errors, `system-info.js` (the System page's data; it reports
+  only allow-listed settings, and secrets only as set or not set).
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
@@ -114,15 +115,22 @@ Web (`web/src/`): React app grouped by feature.
   `router.js`: hash routing; build links with its helpers (`composeHref` for
   `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
-- `hooks/`: polling/security/patch-all/focus-trap hooks. Use `usePolling` for intervals; do not
+- `search.js`: the search palette's index and ranking (pure); `days.js`: grouping by day for timelines.
+- `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
+- `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
+- `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
+  Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- `components/layout/`: shell, sidebar, theme toggle, icons, login.
-- `components/containers/`, `deploy/`, `security/`, `cleanup/`: feature UI.
+- `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, filter chips, theme toggle, icons, login.
+- `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
 - `styles.css`: global design tokens and component styles. Use CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
+  Font sizes and grid column widths are in `rem`, and icons in `em`, so the header's text size
+  setting (`data-text` on `<html>`, 14/16/18/20px root) scales everything: don't add `px` font sizes.
+  The Inter font is bundled in `web/src/assets/fonts/` with its OFL license; don't load fonts from a CDN.
 
 ## High-risk areas and conventions
 
@@ -202,7 +210,7 @@ Web (`web/src/`): React app grouped by feature.
   `--no-compose-edit`.
   Paths with `,` `:` `"` `\` or `$` are skipped, since they would break the generated compose file.
 - The Deploy catalog panel and `GET /api/security/catalog` were removed; project promote/rollback
-  backend endpoints remain. Recent actions live on the **Changes** page, not Updates.
+  backend endpoints remain. Recent actions live on the **System** page (Activity), not Updates or Changes.
 - `POLICY_REQUIRE_HEALTH_CHECK` is the only remaining policy setting (`core/policy.js`); it keeps
   the health gate on even when `DEPLOY_HEALTH_CHECK=false`.
 

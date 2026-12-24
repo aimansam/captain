@@ -6,8 +6,9 @@
     <title>Captain: Docker container security</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
-      // Apply a saved theme before first paint to avoid a flash.
+      // Apply a saved theme and text size before first paint to avoid a flash.
       try { var t = localStorage.getItem('captain-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+      try { var s = localStorage.getItem('captain-text'); if (s === 'compact' || s === 'large' || s === 'larger') document.documentElement.setAttribute('data-text', s); } catch (e) {}
     </script>
   </head>
   <body>

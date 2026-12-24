@@ -17,15 +17,19 @@ test('pageOf routes security with an overview default', () => {
 
 test('pageOf routes known security pages and defaults unknown ones', () => {
   assert.deepEqual(pageOf(['security', 'updates']), { section: 'security', page: 'updates', imageId: null });
+  assert.deepEqual(pageOf(['security', 'config']), { section: 'security', page: 'config', imageId: null, check: null, container: null });
   assert.deepEqual(pageOf(['security', 'nope']), { section: 'security', page: 'overview', imageId: null });
 });
 
-test('pageOf captures the image id only on the vulns page', () => {
+test('pageOf captures the image id on the vulns and updates pages only', () => {
   assert.deepEqual(pageOf(['security', 'vulns', 'sha256:abc']), {
     section: 'security', page: 'vulns', imageId: 'sha256:abc',
   });
   assert.deepEqual(pageOf(['security', 'updates', 'x']), {
-    section: 'security', page: 'updates', imageId: null,
+    section: 'security', page: 'updates', imageId: 'x',
+  });
+  assert.deepEqual(pageOf(['security', 'changes', 'x']), {
+    section: 'security', page: 'changes', imageId: null,
   });
 });
 
@@ -54,4 +58,29 @@ test('the Compose tab lists projects and has a page for a new one', () => {
   assert.deepEqual(pageOf(['compose']), { section: 'compose', project: null, create: false });
   assert.deepEqual(pageOf(['compose', 'new']), { section: 'compose', project: null, create: true });
   assert.deepEqual(pageOf(['compose', 'whatever']), { section: 'compose', project: null, create: false });
+});
+
+test('a container opens in the drawer, with an overview default tab', () => {
+  assert.deepEqual(pageOf(['containers']), { section: 'containers' });
+  assert.deepEqual(pageOf(['containers', 'jellyfin']), { section: 'containers', container: 'jellyfin', tab: 'overview' });
+  assert.deepEqual(pageOf(['containers', 'jellyfin', 'logs']), { section: 'containers', container: 'jellyfin', tab: 'logs' });
+  assert.deepEqual(pageOf(['containers', 'jellyfin', 'nope']), { section: 'containers', container: 'jellyfin', tab: 'overview' });
+  assert.equal(href('containers', 'my app', 'logs'), '#/containers/my%20app/logs');
+});
+
+test('a config check, and one container fix for it, have their own links', () => {
+  assert.deepEqual(pageOf(['security', 'config', 'db-port']), { section: 'security', page: 'config', imageId: null, check: 'db-port', container: null });
+  assert.deepEqual(pageOf(['security', 'config', 'db-port', 'shop-postgres']), {
+    section: 'security', page: 'config', imageId: null, check: 'db-port', container: 'shop-postgres',
+  });
+});
+
+test('the System page', () => {
+  assert.deepEqual(pageOf(['system']), { section: 'system' });
+  assert.deepEqual(pageOf(['system', 'anything']), { section: 'system' });
+});
+
+test('the Patch page, with one image open', () => {
+  assert.deepEqual(pageOf(['patch']), { section: 'patch', imageId: null });
+  assert.deepEqual(pageOf(['patch', 'sha256:abc']), { section: 'patch', imageId: 'sha256:abc' });
 });

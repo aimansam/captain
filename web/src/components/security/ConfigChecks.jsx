@@ -1,35 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
+import { go, href } from '../../router.js';
+import Drawer from '../layout/Drawer.jsx';
+import FilterChips from '../layout/FilterChips.jsx';
 import { Chevron } from '../layout/Icons.jsx';
 import { FixBlock, Text } from './Remedy.jsx';
 
 export const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
 
-function FixRow({ c, check }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="fix-row">
-      <div className="fix-row-head">
-        <span className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
-          {c.name}{c.detail && <span className="muted"> · {c.detail}</span>}{c.ignored && ' · accepted'}
-        </span>
-        <button className="link small" onClick={() => setOpen(!open)}>{open ? 'Hide fix' : 'Show fix'}</button>
-      </div>
-      {open && <FixBlock id={c.id} check={check} />}
-    </div>
-  );
-}
-
-function CheckRow({ check, filter }) {
-  const [open, setOpen] = useState(false);
-  const q = filter.trim().toLowerCase();
-  const items = check.containers.filter((c) => !q || c.name.toLowerCase().includes(q));
-  if (!items.length) return null;
+function CheckRow({ check, items, open, onToggle }) {
+  const ref = useRef(null);
+  // Opened from a link (Fix first, a risk badge): bring it into view once.
+  const linked = useRef(open);
+  useEffect(() => { if (linked.current) ref.current?.scrollIntoView({ block: 'center' }); }, []);
   const openCount = items.filter((c) => !c.ignored).length;
 
   return (
-    <div className="check">
-      <div className="check-head" onClick={() => setOpen(!open)}>
+    <div className="check" ref={ref}>
+      <button className="check-head" aria-expanded={open} onClick={onToggle}>
         <Chevron open={open} />
         <span className={`sev ${check.severity}`}>{SEVERITY_LABEL[check.severity]}</span>
         <b>{check.title}</b>
@@ -37,23 +25,59 @@ function CheckRow({ check, filter }) {
           {openCount} {openCount === 1 ? 'container' : 'containers'}
           {items.length > openCount && `, ${items.length - openCount} accepted`}
         </span>
-      </div>
+      </button>
       {open && (
         <div className="check-body">
-          <p><span className="muted">Why it matters:</span> <Text>{check.why}</Text></p>
-          <p><span className="muted">How to fix:</span> <Text>{check.fix}</Text></p>
-          <div className="fix-list">
-            {items.map((c) => <FixRow key={c.id} c={c} check={check.check} />)}
-          </div>
+          <p className="muted small"><Text>{check.why}</Text></p>
+          <ul className="check-items">
+            {items.map((c) => (
+              <li key={c.id}>
+                <span className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
+                  {c.name}{c.detail && <span className="muted"> · {c.detail}</span>}{c.ignored && ' · accepted'}
+                </span>
+                <a className="btn-link ghost small-btn" href={href('security', 'config', check.check, c.name)}>
+                  {c.ignored ? 'Details' : 'Fix'}
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
   );
 }
 
-export default function ConfigChecks({ filter, onFilter }) {
+/** One container's fix for one check, beside the list. */
+function FixDrawer({ check, item, onClose }) {
+  return (
+    <Drawer
+      title={check.title}
+      subtitle={item.name}
+      head={<span className={`sev ${check.severity}`}>{SEVERITY_LABEL[check.severity]}</span>}
+      onClose={onClose}
+    >
+      <dl className="facts">
+        <dt>Container</dt>
+        <dd>
+          <a href={href('containers', item.name)}>{item.name}</a>
+          {item.detail && <span className="muted"> · {item.detail}</span>}
+          {item.ignored && <span className="tag">accepted</span>}
+        </dd>
+      </dl>
+      <h3 className="sd-h">Why it matters</h3>
+      <p className="small"><Text>{check.why}</Text></p>
+      <h3 className="sd-h">How to fix</h3>
+      <p className="small"><Text>{check.fix}</Text></p>
+      <FixBlock id={item.id} check={check.check} />
+    </Drawer>
+  );
+}
+
+export default function ConfigChecks({ filter, onFilter, check: linkedCheck, container }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [sev, setSev] = useState('all');
+  const [open, setOpen] = useState(() => new Set(linkedCheck ? [linkedCheck] : []));
 
   const load = useCallback(async () => {
     try {
@@ -65,56 +89,76 @@ export default function ConfigChecks({ filter, onFilter }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // A link to another check opens it too, without closing the ones already open.
+  useEffect(() => { if (linkedCheck) setOpen((s) => (s.has(linkedCheck) ? s : new Set(s).add(linkedCheck))); }, [linkedCheck]);
 
   if (error) return <p className="banner">{error}</p>;
   if (!data) return <p className="muted">Checking your containers…</p>;
 
   const accepted = data.checks.reduce((n, c) => n + c.containers.length - c.open, 0);
   const d = data.daemon;
+  const q = filter.trim().toLowerCase();
+  const rows = data.checks
+    .filter((c) => sev === 'all' || sev === 'accepted' || c.severity === sev)
+    .map((c) => ({
+      check: c,
+      items: c.containers.filter((x) => (!q || x.name.toLowerCase().includes(q)) && (sev !== 'accepted' || x.ignored)),
+    }))
+    .filter((r) => r.items.length);
+  const toggle = (k) => setOpen((s) => {
+    const n = new Set(s);
+    if (n.has(k)) n.delete(k); else n.add(k);
+    return n;
+  });
+  const drawerCheck = container && data.checks.find((c) => c.check === linkedCheck);
+  const drawerItem = drawerCheck?.containers.find((x) => x.name === container);
 
   return (
     <>
-      <div className="cards">
-        {['high', 'medium', 'low'].map((s) => (
-          <div key={s} className={`card sev-card ${s}`}>
-            <span className="label">{SEVERITY_LABEL[s]}</span>
-            <span className="value">{data.summary[s]}</span>
-            <span className="hint">open findings</span>
-          </div>
-        ))}
-        <div className="card">
-          <span className="label">Accepted</span>
-          <span className="value">{accepted}</span>
-          <span className="hint">via the ignore label</span>
-        </div>
-      </div>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Docker daemon</h2>
-          <span className="muted small">Docker {d.version}</span>
-        </div>
-        <div className="chips">
-          <span className={`chip ${d.seccomp ? 'good' : 'bad'}`}>seccomp {d.seccomp ? 'on' : 'off'}</span>
-          <span className={`chip ${d.apparmor ? 'good' : ''}`}>AppArmor {d.apparmor ? 'on' : 'off'}</span>
-          <span className={`chip ${d.rootless ? 'good' : ''}`}>{d.rootless ? 'rootless' : 'runs as root'}</span>
-          <span className="chip">{d.storageDriver}</span>
-          {d.cgroup && <span className="chip">cgroup {d.cgroup}</span>}
-        </div>
-        {d.findings.map((f) => (
-          <p key={f.title} className="banner">{f.title}. <Text>{f.fix}</Text></p>
-        ))}
+      <section className="panel daemon-line">
+        <h2>Docker daemon</h2>
+        <span className="muted small">{d.version}</span>
+        <span className={`chip ${d.seccomp ? 'good' : 'bad'}`}>seccomp {d.seccomp ? 'on' : 'off'}</span>
+        <span className={`chip ${d.apparmor ? 'good' : ''}`}>AppArmor {d.apparmor ? 'on' : 'off'}</span>
+        <span className={`chip ${d.rootless ? 'good' : ''}`}>{d.rootless ? 'rootless' : 'runs as root'}</span>
+        <span className="chip">{d.storageDriver}</span>
+        {d.cgroup && <span className="chip">cgroup {d.cgroup}</span>}
       </section>
+      {d.findings.map((f) => (
+        <p key={f.title} className="banner">{f.title}. <Text>{f.fix}</Text></p>
+      ))}
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Container checks</h2>
-          <input className="mini-search" placeholder="Filter by container" value={filter} onChange={(e) => onFilter(e.target.value)} />
+          <FilterChips
+            label="Severity"
+            value={sev}
+            onChange={setSev}
+            items={[
+              ['all', 'All'],
+              ['high', 'High', data.summary.high, 'bad'],
+              ['medium', 'Medium', data.summary.medium, 'warn'],
+              ['low', 'Low', data.summary.low],
+              ['accepted', 'Accepted', accepted],
+            ]}
+          />
+          <input className="mini-search" placeholder="Filter by container" aria-label="Filter by container" value={filter} onChange={(e) => onFilter(e.target.value)} />
           <button className="ghost" onClick={load}>Re-check</button>
         </div>
         {data.checks.length === 0 && <p className="empty">No findings. Nice.</p>}
-        {data.checks.map((c) => <CheckRow key={c.check} check={c} filter={filter} />)}
+        {data.checks.length > 0 && rows.length === 0 && <p className="empty">Nothing matches.</p>}
+        {rows.map(({ check, items }) => (
+          <CheckRow key={check.check} check={check} items={items} open={open.has(check.check)} onToggle={() => toggle(check.check)} />
+        ))}
       </section>
+
+      {container && (drawerItem
+        ? <FixDrawer check={drawerCheck} item={drawerItem} onClose={() => go('security', 'config', linkedCheck)} />
+        : (
+          <Drawer title={container} onClose={() => go('security', 'config')}>
+            <p className="muted">This check no longer finds anything on {container}.</p>
+          </Drawer>
+        ))}
     </>
   );
 }
