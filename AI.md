@@ -81,7 +81,11 @@ cd web && npm test && npm run lint && npm run build
   (`DEMO=true ADMIN_PASSWORD=demo WEB_DIR=../web/dist npm start` in `server/`). Restart it after
   server changes and rebuild the web app after UI changes; a running demo keeps the old code.
 - If a change affects what the README screenshots show, regenerate them with
-  `scripts/screenshots.py` (see its header).
+  `scripts/screenshots.py` (see its header). Run it against a freshly started demo (it saves a
+  compose change and creates a project, so a second run on the same demo fails), look at every
+  image before committing, and move the mouse off the rail before a shot so no tooltip shows. The
+  demo reports Captain's version as the newest release in `CHANGELOG.md`, so the System screenshot
+  stays current without edits.
 - If testing the local Docker deployment, rebuild and restart:
   `docker compose build captain && docker compose up -d captain`, then check `/healthz`. Do not
   assume the running container has the current source tree.
@@ -121,7 +125,10 @@ Web (`web/src/`): React app grouped by feature.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, filter chips, theme toggle, icons, login.
+- `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login.
+  Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
+  the title and the controls, and inside a `panel strip-panel` they become equal columns across
+  the full width. Use it rather than adding rows of stat cards.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
