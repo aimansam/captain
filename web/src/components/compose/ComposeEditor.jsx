@@ -347,15 +347,15 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
             </div>
           ) : <h2 title={file?.path}>{file?.name}</h2>}
           <span className="muted small compose-state">
-            {file?.error ? '' : dirty ? `Unsaved: +${counts.added} −${counts.removed}` : 'No unsaved changes'}
+            {file?.error ? '' : !dirty ? (canEdit ? 'No unsaved changes' : '') : `${canEdit ? 'Unsaved' : 'Shown here only'}: +${counts.added} −${counts.removed}`}
           </span>
           {canEdit && (
-            <>
+            <span className="compose-buttons">
               <button className="ghost" disabled={!dirty || busy} onClick={discard}>Discard</button>
               <button disabled={!dirty || busy} onClick={startReview} title="Check the file and show what changes (Ctrl+S)">
                 {busy && !review ? 'Checking…' : 'Review changes'}
               </button>
-            </>
+            </span>
           )}
         </div>
 

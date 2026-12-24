@@ -559,6 +559,7 @@ a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
 .compose-note.warn b { color: var(--warn); }
 .compose-panel .panel-head h2 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
 .compose-state { margin-left: auto; }
+.compose-buttons { display: flex; gap: 8px; }
 .code-area {
   display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px;
   overflow: hidden; background: var(--panel-2); height: min(68vh, 760px); min-height: 280px;
@@ -591,5 +592,6 @@ a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
 .compose-history li:first-child { border-top: 0; }
 @media (max-width: 860px) {
   .code-area { height: 60vh; }
+  .compose-panel .panel-head > h2, .compose-panel .panel-head > .seg { width: 100%; }
   .compose-state { margin-left: 0; width: 100%; order: 3; }
 }
