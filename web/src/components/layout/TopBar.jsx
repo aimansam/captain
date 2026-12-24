@@ -1,0 +1,64 @@
+import { href } from '../../router.js';
+import { LogOut } from './Icons.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
+
+/** One figure in the header's stat line; a link when it has somewhere to go. */
+function Stat({ label, value, hint, to, tone }) {
+  const body = (
+    <>
+      <span className="stat-label">{label}</span>
+      <span className={`stat-value ${tone ? `${tone}-text` : ''}`}>{value}</span>
+      {hint && <span className="stat-hint">{hint}</span>}
+    </>
+  );
+  return to ? <a className="stat" href={to}>{body}</a> : <span className="stat">{body}</span>;
+}
+
+export function StatStrip({ items }) {
+  const list = items.filter(Boolean);
+  if (!list.length) return null;
+  return <div className="strip">{list.map((s) => <Stat key={s.label} {...s} />)}</div>;
+}
+
+const SECURITY_TABS = [
+  ['overview', 'Overview'],
+  ['config', 'Config checks'],
+  ['vulns', 'Vulnerabilities'],
+  ['updates', 'Updates'],
+  ['changes', 'Changes'],
+];
+
+/** The Security pages as tabs under the page title. */
+export function SecurityTabs({ page, counts }) {
+  const n = { config: counts.config, updates: counts.updates, changes: counts.changes };
+  return (
+    <nav className="page-tabs" aria-label="Security">
+      {SECURITY_TABS.map(([k, label]) => (
+        <a key={k} href={href('security', k)} className={page === k ? 'active' : ''} aria-current={page === k ? 'page' : undefined}>
+          {label}
+          {k === 'overview' && counts.grade && <span className={`tab-grade g-${counts.grade}`}>{counts.grade}</span>}
+          {n[k] > 0 && <span className={`tab-count ${k === 'config' ? 'warn' : 'on'}`}>{n[k]}</span>}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** The sticky page header: title, the page's stat line, account controls, then optional tabs. */
+export default function TopBar({ title, strip, tabs, readOnly, demo, onLogout }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-row">
+        <h1 className="page-title">{title}</h1>
+        {strip}
+        <div className="topbar-end">
+          {readOnly && <span className="pill">read-only</span>}
+          {demo && <span className="pill warn">demo</span>}
+          <ThemeToggle />
+          <button className="icon" onClick={onLogout} aria-label="Log out" title="Log out"><LogOut /></button>
+        </div>
+      </div>
+      {tabs}
+    </header>
+  );
+}

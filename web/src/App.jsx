@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, fmtBytes, UnauthorizedError } from './api.js';
 import ProjectGroup from './components/containers/ProjectGroup.jsx';
-import LogsDrawer from './components/containers/LogsDrawer.jsx';
+import ContainerDrawer from './components/containers/ContainerDrawer.jsx';
 import CleanupModal from './components/cleanup/CleanupModal.jsx';
 import RebuildModal from './components/containers/RebuildModal.jsx';
 import SecurityView from './components/security/SecurityView.jsx';
@@ -9,18 +9,28 @@ import PortsView from './components/containers/PortsView.jsx';
 import ComposeEditor from './components/compose/ComposeEditor.jsx';
 import ComposeProjects from './components/compose/ComposeProjects.jsx';
 import { portMatches } from './ports.js';
-import Sidebar from './components/layout/Sidebar.jsx';
+import Rail from './components/layout/Rail.jsx';
+import TopBar, { SecurityTabs, StatStrip } from './components/layout/TopBar.jsx';
 import Login from './components/layout/Login.jsx';
-import { ScoreCard } from './components/security/SecurityOverview.jsx';
-import { Anchor, Broom, Menu, Search } from './components/layout/Icons.jsx';
-import { go, pageOf, useRoute } from './router.js';
-
-const TITLES = {
-  containers: 'Containers', ports: 'Ports',
-  overview: 'Overview', config: 'Config checks', vulns: 'Vulnerabilities', updates: 'Updates', changes: 'Changes',
-};
+import { Broom, Search } from './components/layout/Icons.jsx';
+import { useSecurityCounts } from './hooks/useSecurityCounts.js';
+import { go, href, pageOf, useRoute } from './router.js';
 
 const POLL_MS = 3000;
+const TONE = { A: 'ok', B: 'ok', C: 'warn', D: 'bad', F: 'bad' };
+const fmtDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const WORD = { A: 'strong', B: 'good', C: 'fair', D: 'weak', F: 'poor' };
+
+function pageTitle(page) {
+  if (page.section === 'security') return 'Security';
+  if (page.section === 'ports') return 'Ports';
+  if (page.section === 'compose') {
+    return page.project || page.create
+      ? <><a className="crumb" href={href('compose')}>Compose</a><span className="muted"> / </span>{page.project || 'New project'}</>
+      : 'Compose';
+  }
+  return 'Containers';
+}
 
 function Dashboard({ onLogout, readOnly, demo }) {
   const [containers, setContainers] = useState([]);
@@ -28,11 +38,10 @@ function Dashboard({ onLogout, readOnly, demo }) {
   const [system, setSystem] = useState(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(new Set());
-  const [logTarget, setLogTarget] = useState(null);
   const route = useRoute();
   const page = pageOf(route);
   const view = page.section;
-  const [navOpen, setNavOpen] = useState(false);
+  const counts = useSecurityCounts(`${page.section}/${page.page || ''}`);
   const [focus, setFocus] = useState('');
   const [showCleanup, setShowCleanup] = useState(false);
   const [rebuildProject, setRebuildProject] = useState(null);
@@ -58,9 +67,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
     return () => clearInterval(t);
   }, [refresh]);
 
-  // Close the phone menu after navigating; a risk badge's container filter lasts while in Security.
-  const path = route.join('/');
-  useEffect(() => { setNavOpen(false); }, [path]);
+  // A risk badge's container filter lasts while in Security.
   useEffect(() => { if (view !== 'security') setFocus(''); }, [view]);
 
   const logout = async () => { await api.logout(); onLogout(); };
@@ -106,23 +113,50 @@ function Dashboard({ onLogout, readOnly, demo }) {
       mem: vals.reduce((n, s) => n + s.memUsed, 0),
     };
   }, [stats]);
+  const running = containers.filter((c) => c.state === 'running').length;
+  const filterCount = { running, stopped: containers.length - running, all: containers.length };
+
+  const handlers = {
+    onRisk: (c) => { setFocus(c.name); go('security', 'config'); },
+    onAction: (c, action) =>
+      run(c.id, () => api.containerAction(c.id, action), action === 'stop' ? `Stop ${c.name}?` : null),
+    onAutoStart: (c, enabled) => run(c.id, () => api.setAutoStart(c.id, enabled)),
+  };
+  const open = page.container ? containers.find((c) => c.name === page.container) : null;
+
+  const strip = view === 'containers' && system && (
+    <StatStrip items={[
+      { label: 'Running', value: <>{system.running}<small> / {system.containers}</small></> },
+      { label: 'CPU', value: `${(totals.cpu / system.cpus).toFixed(1)}%`, hint: `${system.cpus} cores` },
+      { label: 'Memory', value: fmtBytes(totals.mem), hint: `of ${fmtBytes(system.memTotal)}` },
+      system.disk && {
+        label: 'Disk', value: fmtBytes(system.disk.images + system.disk.volumes),
+        hint: `images ${fmtBytes(system.disk.images)} · volumes ${fmtBytes(system.disk.volumes)}`,
+      },
+      counts.grade && {
+        label: 'Security', to: href('security', 'overview'), tone: TONE[counts.grade],
+        hint: counts.delta && counts.since
+          ? `${counts.delta > 0 ? '+' : ''}${counts.delta} since ${fmtDay(counts.since)}`
+          : WORD[counts.grade],
+        value: <>{counts.score}<small> / 100</small> <span className={`grade g-${counts.grade}`}>{counts.grade}</span></>,
+      },
+    ]} />
+  );
 
   return (
-    <div className={`shell ${navOpen ? 'nav-open' : ''}`}>
+    <div className="shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <Sidebar page={page} system={system} readOnly={readOnly} demo={demo} onLogout={logout} />
-      {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
+      <Rail page={page} counts={counts} system={system} />
       <main className="main" id="main-content" tabIndex={-1}>
-      <header className="mobile-bar">
-        <button className="ghost icon" aria-label="Menu" onClick={() => setNavOpen(true)}><Menu /></button>
-        <span className="brand"><Anchor /><b>Captain</b></span>
-      </header>
-      <h1 className="page-title">
-        {page.section === 'security' && <span className="muted">Security / </span>}
-        {page.section === 'compose'
-          ? (page.project || page.create ? <><span className="muted">Compose / </span>{page.project || 'New project'}</> : 'Compose')
-          : TITLES[page.page || view]}
-      </h1>
+      <TopBar
+        title={pageTitle(page)}
+        strip={strip}
+        tabs={view === 'security' && <SecurityTabs page={page.page} counts={counts} />}
+        readOnly={readOnly}
+        demo={demo}
+        onLogout={logout}
+      />
+      <div className="content">
 
       {error && <p className="banner" role="alert">{error}</p>}
 
@@ -138,87 +172,75 @@ function Dashboard({ onLogout, readOnly, demo }) {
       )}
 
       {view === 'ports' && (
-        <PortsView
-          containers={containers}
-          onShow={(name) => { setQuery(name); setFilter('all'); go('containers'); }}
-        />
-      )}
-
-      {view === 'containers' && system && (
-        <div className="cards">
-          <div className="card">
-            <span className="label">Containers</span>
-            <span className="value">{system.running}<small> / {system.containers}</small></span>
-            <span className="hint">running</span>
-          </div>
-          <div className="card">
-            <span className="label">CPU</span>
-            <span className="value">{(totals.cpu / system.cpus).toFixed(1)}<small>%</small></span>
-            <span className="hint">{system.cpus} cores</span>
-          </div>
-          <div className="card">
-            <span className="label">Memory</span>
-            <span className="value">{fmtBytes(totals.mem)}</span>
-            <span className="hint">of {fmtBytes(system.memTotal)}</span>
-          </div>
-          <ScoreCard />
-          {system.disk && (
-            <div className="card">
-              <span className="label">Disk</span>
-              <span className="value">{fmtBytes(system.disk.images + system.disk.volumes)}</span>
-              <span className="hint">images {fmtBytes(system.disk.images)} · volumes {fmtBytes(system.disk.volumes)}</span>
-            </div>
-          )}
-        </div>
+        <PortsView containers={containers} onShow={(name) => go('containers', name)} />
       )}
 
       {view === 'containers' && (
       <div className="toolbar">
         <label className="search">
           <Search />
-          <input placeholder="Search name, image, project or port" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder="Search name, image, project or port" aria-label="Search containers" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <div className="seg">
+        <div className="seg" role="group" aria-label="Show">
           {['running', 'stopped', 'all'].map((f) => (
-            <button key={f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f}</button>
+            <button key={f} className={filter === f ? 'active' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {f}<span className="tab-count">{filterCount[f]}</span>
+            </button>
           ))}
         </div>
         {!readOnly && <button className="ghost" onClick={() => setShowCleanup(true)}><Broom /> Cleanup</button>}
       </div>
       )}
 
-      {view === 'containers' && groups.map(([name, items]) => (
-        <ProjectGroup
-          key={name}
-          name={name}
-          isProject={name !== 'standalone'}
-          readOnly={readOnly}
-          containers={items}
-          stats={stats}
-          pending={pending}
-          onRebuild={setRebuildProject}
-          onRisk={(c) => { setFocus(c.name); go('security', 'config'); }}
-          onProject={(action) =>
-            run(`p:${name}`, () => api.projectAction(name, action),
-              action === 'down' ? `Stop all running containers in "${name}"?` : null)}
-          onAction={(c, action) =>
-            run(c.id, () => api.containerAction(c.id, action),
-              action === 'stop' ? `Stop ${c.name}?` : null)}
-          onLogs={setLogTarget}
-          onAutoStart={(c, enabled) =>
-            run(c.id, () => api.setAutoStart(c.id, enabled))}
-        />
-      ))}
+      {view === 'containers' && groups.length > 0 && (
+        <div className="ctable" role="table" aria-label="Containers">
+          <div className="crow crow-head" role="row" aria-hidden="true">
+            <span /><span>Name</span><span>Published ports</span><span>Status</span><span>CPU</span><span>Memory</span><span />
+          </div>
+          {groups.map(([name, items]) => (
+            <ProjectGroup
+              key={name}
+              name={name}
+              isProject={name !== 'standalone'}
+              readOnly={readOnly}
+              containers={items}
+              stats={stats}
+              pending={pending}
+              onRebuild={setRebuildProject}
+              onProject={(action) =>
+                run(`p:${name}`, () => api.projectAction(name, action),
+                  action === 'down' ? `Stop all running containers in "${name}"?` : null)}
+              onOpen={(c) => go('containers', c.name)}
+              onLogs={(c) => go('containers', c.name, 'logs')}
+              {...handlers}
+            />
+          ))}
+        </div>
+      )}
 
       {view === 'containers' && groups.length === 0 && containers.length > 0 && <p className="empty">No containers match.</p>}
+      </div>
+
+      {view === 'containers' && page.container && (
+        <ContainerDrawer
+          key={page.container}
+          name={page.container}
+          c={open}
+          stat={open && stats[open.id]}
+          tab={page.tab}
+          busy={open && pending.has(open.id)}
+          readOnly={readOnly}
+          onTab={(t) => go('containers', page.container, t === 'overview' ? '' : t)}
+          onClose={() => go('containers')}
+          {...handlers}
+        />
+      )}
 
       {rebuildProject && (
         <RebuildModal project={rebuildProject} onClose={() => { setRebuildProject(null); refresh(); }} />
       )}
 
       {showCleanup && <CleanupModal onClose={() => { setShowCleanup(false); refresh(); }} />}
-
-      {logTarget && <LogsDrawer container={logTarget} onClose={() => setLogTarget(null)} />}
       </main>
     </div>
   );

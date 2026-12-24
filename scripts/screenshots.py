@@ -16,13 +16,23 @@ OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "docs")
 OUT.mkdir(parents=True, exist_ok=True)
 
 W, H = 1280, 860
+ROW = ".cgroup .crow"
+
+
+def nav(page, label):
+    page.click(f".rail-nav a[data-tip='{label}']")
+
+
+def sec(page, tab):
+    nav(page, "Security")
+    page.click(f".page-tabs a:has-text('{tab}')")
 
 
 def login(page):
     page.goto(BASE)
     page.fill("input[type=password]", "demo")
     page.click("button[type=submit]")
-    page.wait_for_selector(".row")
+    page.wait_for_selector(ROW)
     page.wait_for_timeout(3500)  # let live stats populate
 
 
@@ -36,12 +46,12 @@ def new_page(browser, scheme, scale=2):
 
 
 def security_shots(page):
-    page.click(".nav a:has-text('Overview')")
+    sec(page, "Overview")
     page.wait_for_selector(".fix-first li")
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "security-score.png")
 
-    page.click(".nav a:has-text('Config checks')")
+    sec(page, "Config checks")
     page.wait_for_selector(".check")
     page.locator(".check-head", has_text="Database port").click()
     page.locator(".fix-row", has_text="shop-postgres").get_by_role("button", name="Show fix").click()
@@ -49,7 +59,7 @@ def security_shots(page):
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "security.png")
 
-    page.click(".nav a:has-text('Vulnerabilities')")
+    sec(page, "Vulnerabilities")
     page.wait_for_selector(".img")
     page.locator(".img-link", has_text="nginx:1.27-alpine").first.click()
     page.wait_for_selector(".img-tabs")
@@ -61,22 +71,22 @@ def security_shots(page):
     page.wait_for_function("() => !document.querySelector('.upd-row .spinner')", timeout=15000)
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "vulnerabilities.png")
-    page.click(".nav a:has-text('Containers')")
-    page.wait_for_selector(".row")
+    nav(page, "Containers")
+    page.wait_for_selector(ROW)
 
 
 def ports_shot(page):
-    page.click(".nav a:has-text('Ports')")
+    nav(page, "Ports")
     page.wait_for_selector(".ports-tbl")
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "ports.png")
-    page.click(".nav a:has-text('Containers')")
-    page.wait_for_selector(".row")
+    nav(page, "Containers")
+    page.wait_for_selector(ROW)
 
 
 def compose_shots(page):
     # The editor's review step: Show fix -> Edit in compose -> Review changes, then save it.
-    page.click(".nav a:has-text('Config checks')")
+    sec(page, "Config checks")
     page.wait_for_selector(".check")
     head = page.locator(".check-head", has_text="Database port")
     if not page.locator(".fix-row", has_text="shop-postgres").count():
@@ -96,7 +106,7 @@ def compose_shots(page):
     page.wait_for_selector(".compose-msg")
 
     # A new project from a starter template, left unstarted so the dashboard stays as it was.
-    page.click(".nav a:has-text('Compose')")
+    nav(page, "Compose")
     page.wait_for_selector(".compose-projects")
     page.get_by_role("link", name="New project").click()
     page.wait_for_selector(".compose-new")
@@ -107,8 +117,8 @@ def compose_shots(page):
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "compose.png")
-    page.click(".nav a:has-text('Containers')")
-    page.wait_for_selector(".row")
+    nav(page, "Containers")
+    page.wait_for_selector(ROW)
 
 
 def static_shots(browser):
@@ -124,7 +134,7 @@ def static_shots(browser):
             page.wait_for_timeout(400)
             page.screenshot(path=OUT / "cleanup.png")
             page.keyboard.press("Escape")
-            page.locator('.group:has(h2:text-is("shop"))').get_by_role("button", name="Rebuild").click()
+            page.locator('.cgroup:has(h2:text-is("shop"))').get_by_role("button", name="Rebuild").click()
             page.wait_for_selector(".modal")
             page.get_by_text("Pull newer images first").click()
             page.get_by_role("button", name="Start rebuild").click()
@@ -132,8 +142,10 @@ def static_shots(browser):
             page.screenshot(path=OUT / "rebuild.png")
             page.wait_for_selector("text=Finished", timeout=15000)
             page.keyboard.press("Escape")
-            page.locator('.row:has(.title:text-is("shop-api"))').get_by_title("Logs").click()
-            page.wait_for_selector(".drawer pre")
+            row = page.locator('.crow:has(.name-btn:text-is("shop-api"))')
+            row.hover()
+            row.get_by_title("Logs").click()
+            page.wait_for_selector(".log-text")
             page.wait_for_timeout(500)
             page.screenshot(path=OUT / "logs.png")
             page.keyboard.press("Escape")
@@ -153,11 +165,11 @@ def demo_gif(browser):
         frames.append((img, ms))
 
     # 1. the security score, then config checks
-    page.click(".nav a:has-text('Overview')")
+    sec(page, "Overview")
     page.wait_for_selector(".fix-first li")
     page.wait_for_timeout(500)
     snap(2600)
-    page.click(".nav a:has-text('Config checks')")
+    sec(page, "Config checks")
     page.wait_for_selector(".check")
     for head in page.locator(".check-head").all()[:2]:
         head.click()
@@ -165,7 +177,7 @@ def demo_gif(browser):
     snap(2400)
 
     # 2. vulnerability scan: mid-scan, then the CVE list
-    page.click(".nav a:has-text('Vulnerabilities')")
+    sec(page, "Vulnerabilities")
     page.wait_for_selector(".img")
     web = page.locator('.img:has(.img-link:text-is("acme/shop-web:2.4.1"))')
     web.locator(".img-row > button").last.click()
@@ -179,12 +191,13 @@ def demo_gif(browser):
     snap(2600)
 
     # 3. back on the dashboard: risk badges, then act
-    page.click(".nav a:has-text('Containers')")
-    page.wait_for_selector(".row")
+    nav(page, "Containers")
+    page.wait_for_selector(ROW)
     page.wait_for_timeout(1200)
     snap(2200)
-    page.locator(".toolbar .seg button:text-is('all')").click()  # keep stopped containers in view
-    page.locator('.group:has(h2:text-is("shop"))').get_by_role("button", name="Down").click()
+    page.locator(".toolbar .seg button:has-text('all')").click()  # keep stopped containers in view
+    page.locator('.cgroup:has(h2:text-is("shop")) .cgroup-head .row-menu > button').click()
+    page.get_by_role("menuitem", name="Stop all (down)").click()
     page.wait_for_timeout(1200)
     snap(1700)
     page.get_by_role("button", name="Cleanup").click()

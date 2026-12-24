@@ -85,21 +85,6 @@ function Part({ part }) {
   );
 }
 
-/** The score on the Containers page, linking to the overview. */
-export function ScoreCard() {
-  const { score } = useScore();
-  if (!score) return null;
-  return (
-    <a className={`card score-card t-${TONE[score.grade]}`} href={href('security', 'overview')}>
-      <span className="label">Security</span>
-      <span className="value">{score.score}<small> / 100</small> <span className={`grade g-${score.grade}`}>{score.grade}</span></span>
-      <span className="hint">
-        {score.change?.delta ? `${score.change.delta > 0 ? '+' : ''}${score.change.delta} since ${fmtDate(score.change.from)}` : WORD[score.grade]}
-      </span>
-    </a>
-  );
-}
-
 export default function SecurityOverview() {
   const { score, error, load } = useScore();
   const [how, setHow] = useState(false);

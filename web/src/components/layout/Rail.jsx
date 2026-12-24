@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { href } from '../../router.js';
+import { Anchor, Box, FileStack, PanelLeft, Plug, ShieldNav } from './Icons.jsx';
+
+const KEY = 'captain-nav';
+
+function readWide() {
+  try { return localStorage.getItem(KEY) === 'wide'; } catch { return false; }
+}
+
+function Item({ to, active, icon, label, badge }) {
+  return (
+    <a href={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} data-tip={label}>
+      <span className="rail-icon">{icon}</span>
+      <span className="rail-label">{label}</span>
+      {badge}
+    </a>
+  );
+}
+
+/**
+ * The main navigation: a narrow column of icons (labels on hover) that can be widened to show its
+ * labels; the choice is remembered. On phones it becomes a bar along the bottom.
+ */
+export default function Rail({ page, counts, system }) {
+  const [wide, setWide] = useState(readWide);
+  const toggle = () => {
+    const next = !wide;
+    setWide(next);
+    try { localStorage.setItem(KEY, next ? 'wide' : 'narrow'); } catch { /* not kept */ }
+  };
+  const grade = counts.grade && (
+    <span className={`rail-badge g-${counts.grade}`} title={`Security score ${counts.score}`}>{counts.grade}</span>
+  );
+
+  return (
+    <aside className={`rail ${wide ? 'wide' : ''}`}>
+      <a className="rail-brand" href={href('containers')} title={system ? `Captain · Docker ${system.dockerVersion}` : 'Captain'}>
+        <Anchor /><span className="rail-label">Captain</span>
+      </a>
+      <nav className="rail-nav" aria-label="Main">
+        <Item to={href('containers')} active={page.section === 'containers'} icon={<Box />} label="Containers" />
+        <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />
+        <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
+        <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
+      </nav>
+      <button className="rail-toggle" onClick={toggle} aria-pressed={wide}
+        aria-label={wide ? 'Collapse navigation' : 'Expand navigation'} data-tip={wide ? 'Collapse' : 'Expand'}>
+        <PanelLeft /><span className="rail-label">Collapse</span>
+      </button>
+    </aside>
+  );
+}

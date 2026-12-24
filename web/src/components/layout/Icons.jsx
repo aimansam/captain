@@ -80,3 +80,12 @@ export const EyeOff = () => (
 export const FileStack = () => (
   <svg {...base}><path d="M14 3H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M10 12h5M10 15h5" /><path d="M3 8v12a2 2 0 0 0 2 2h9" /></svg>
 );
+export const More = () => (
+  <svg {...base}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>
+);
+export const Close = () => (
+  <svg {...base}><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+);
+export const PanelLeft = () => (
+  <svg {...base}><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" /></svg>
+);

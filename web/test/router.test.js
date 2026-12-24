@@ -55,3 +55,11 @@ test('the Compose tab lists projects and has a page for a new one', () => {
   assert.deepEqual(pageOf(['compose', 'new']), { section: 'compose', project: null, create: true });
   assert.deepEqual(pageOf(['compose', 'whatever']), { section: 'compose', project: null, create: false });
 });
+
+test('a container opens in the drawer, with an overview default tab', () => {
+  assert.deepEqual(pageOf(['containers']), { section: 'containers' });
+  assert.deepEqual(pageOf(['containers', 'jellyfin']), { section: 'containers', container: 'jellyfin', tab: 'overview' });
+  assert.deepEqual(pageOf(['containers', 'jellyfin', 'logs']), { section: 'containers', container: 'jellyfin', tab: 'logs' });
+  assert.deepEqual(pageOf(['containers', 'jellyfin', 'nope']), { section: 'containers', container: 'jellyfin', tab: 'overview' });
+  assert.equal(href('containers', 'my app', 'logs'), '#/containers/my%20app/logs');
+});

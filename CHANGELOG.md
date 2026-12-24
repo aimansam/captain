@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **New layout**: a narrow icon rail replaces the sidebar (widen it to show labels; it is remembered) and becomes a bar along the bottom on phones. Each page has a sticky header, and the dashboard's figures (running, CPU, memory, disk, security score) are one line in it instead of five cards
+- **Containers are a table** with column headers: one line per container with its published ports (two, then `+N`), status, CPU and memory, about four times as many on a screen. Restart and logs appear on hover; everything else is in the row's **⋯** menu. Project rows keep **Compose** and **Rebuild**; **Start all** and **Stop all** moved into their **⋯** menu
+- **Container drawer**: click a container to open its details beside the list: status, image, project, start on boot, CPU, memory and network use, every open and internal port, its security findings, and its **Logs**. It has its own link (`#/containers/<name>`, `#/containers/<name>/logs`)
+- The Security pages are tabs at the top of the Security page instead of entries in the sidebar; their links are unchanged
+- The Ports page opens the container's drawer instead of filtering the dashboard
+
 ## 0.7.0
 
 - **Compose tab** in the sidebar: every compose project on the host (from container labels and from the new stacks folder, `COMPOSE_ROOT`), with its state, whether Captain can edit it and why not, its last change, and **Start**, **Stop**, **Rebuild**/**Deploy**, **Edit** and **Delete**; **Recent changes** lists the latest edits across projects

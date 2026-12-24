@@ -116,7 +116,7 @@ Web (`web/src/`): React app grouped by feature.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
 - `hooks/`: polling/security/patch-all/focus-trap hooks. Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- `components/layout/`: shell, sidebar, theme toggle, icons, login.
+- `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, theme toggle, icons, login.
 - `components/containers/`, `deploy/`, `security/`, `cleanup/`: feature UI.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with

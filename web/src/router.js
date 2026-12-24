@@ -22,10 +22,15 @@ export const href = (...parts) => `#/${parts.filter(Boolean).map(encodeURICompon
 export const go = (...parts) => { window.location.hash = href(...parts); };
 
 export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'changes'];
+export const CONTAINER_TABS = ['overview', 'logs'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
 export function pageOf(route) {
   const [section, sub, id] = route;
+  // #/containers/<name>[/<tab>]: the list with one container open in the drawer
+  if (section === 'containers' && sub) {
+    return { section: 'containers', container: sub, tab: CONTAINER_TABS.includes(id) ? id : 'overview' };
+  }
   if (section === 'ports') return { section: 'ports' };
   // #/compose (every project) and #/compose/new (create one)
   if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };

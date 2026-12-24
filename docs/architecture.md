@@ -63,7 +63,7 @@ web/src/
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js
   hooks/                     usePolling, useSecurity, usePatchAll, useFocusTrap
   components/
-    layout/                  Icons, Login, Sidebar, ThemeToggle
+    layout/                  Rail, TopBar, Drawer, RowMenu, Icons, Login, ThemeToggle
     containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
                              RebuildModal, LogsDrawer
     security/                SecurityView, SecurityOverview, ConfigChecks,
