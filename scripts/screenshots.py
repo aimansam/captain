@@ -74,6 +74,43 @@ def ports_shot(page):
     page.wait_for_selector(".row")
 
 
+def compose_shots(page):
+    # The editor's review step: Show fix -> Edit in compose -> Review changes, then save it.
+    page.click(".nav a:has-text('Config checks')")
+    page.wait_for_selector(".check")
+    head = page.locator(".check-head", has_text="Database port")
+    if not page.locator(".fix-row", has_text="shop-postgres").count():
+        head.click()
+    row = page.locator(".fix-row", has_text="shop-postgres")
+    if row.get_by_role("button", name="Show fix").count():
+        row.get_by_role("button", name="Show fix").click()
+    page.locator(".fix").get_by_role("link", name="Edit in compose").first.click()
+    page.wait_for_selector(".compose-note.ok")
+    page.get_by_role("button", name="Review changes").click()
+    page.wait_for_selector("section[aria-label='Review changes']")
+    page.locator("section[aria-label='Review changes']").scroll_into_view_if_needed()
+    page.evaluate("window.scrollBy(0, 140)")
+    page.wait_for_timeout(400)
+    page.screenshot(path=OUT / "compose-editor.png")
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_selector(".compose-msg")
+
+    # A new project from a starter template, left unstarted so the dashboard stays as it was.
+    page.click(".nav a:has-text('Compose')")
+    page.wait_for_selector(".compose-projects")
+    page.get_by_role("link", name="New project").click()
+    page.wait_for_selector(".compose-new")
+    page.fill(".compose-fields input", "uptime")
+    page.select_option(".compose-fields select", "uptime-kuma")
+    page.get_by_role("button", name="Create", exact=True).click()
+    page.wait_for_selector(".compose-projects")
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "compose.png")
+    page.click(".nav a:has-text('Containers')")
+    page.wait_for_selector(".row")
+
+
 def static_shots(browser):
     for scheme in ("dark", "light"):
         ctx, page = new_page(browser, scheme)
@@ -99,6 +136,8 @@ def static_shots(browser):
             page.wait_for_selector(".drawer pre")
             page.wait_for_timeout(500)
             page.screenshot(path=OUT / "logs.png")
+            page.keyboard.press("Escape")
+            compose_shots(page)
         ctx.close()
 
 

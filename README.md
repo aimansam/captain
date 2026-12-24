@@ -119,6 +119,8 @@ volumes:
 | ![Ports](docs/ports.png) | ![Cleanup](docs/cleanup.png) |
 | **Rebuild with live output** | **Logs** |
 | ![Rebuild](docs/rebuild.png) | ![Logs](docs/logs.png) |
+| **Compose projects** | **Compose editor: review before saving** |
+| ![Compose projects](docs/compose.png) | ![Compose editor](docs/compose-editor.png) |
 
 ## Where it fits
 
