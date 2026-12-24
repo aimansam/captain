@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
 
 - The figures in the header and in the summary panels (Vulnerabilities, Ports, System) spread evenly across the full width instead of bunching on the left, and their labels line up
 
