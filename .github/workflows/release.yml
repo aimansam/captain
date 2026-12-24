@@ -1,12 +1,22 @@
 name: Release
 
+# A pushed vX.Y.Z tag builds and publishes that version with release notes. Every day (or when run
+# by hand) the newest release is rebuilt from its tag with fresh base packages and pushed under the
+# same tags, so Alpine and Node fixes reach the image within a day, between releases.
 on:
   push:
     tags: ["v*"]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
   packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   # Docker Hub is optional: set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN as repository secrets to enable it.
@@ -16,7 +26,26 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
+      # The tag that was pushed, or for a rebuild the newest published release.
+      - id: release
+        name: Version to build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+
+      - id: rev
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
 
@@ -39,28 +68,55 @@ jobs:
             ghcr.io/${{ github.repository }}
             ${{ env.HAS_HUB == 'true' && format('{0}/captain', secrets.DOCKERHUB_USERNAME) || '' }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ steps.release.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.tag }}
             type=raw,value=latest
+          labels: |
+            org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}
 
+      # No layer cache and a fresh pull, so every build (rebuilds above all) gets current base
+      # packages instead of reusing an old `apk upgrade` layer.
       - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          pull: true
+          no-cache: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: CAPTAIN_VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+
+      # Runs after the push: a rebuild is never worse than the image it replaces. A failure here
+      # means a fixable finding needs a change in the repository (a dependency or a base image).
+      - name: Scan the published image
+        run: sh scripts/scan-image.sh "ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}"
+
+      # Dependabot can't see the Trivy and copa pins in the Dockerfile.
+      - name: Newer Trivy or copa?
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          check() {
+            pinned=$(sed -n "s/^ARG $2=//p" Dockerfile)
+            latest=$(gh release view --repo "$1" --json tagName --jq .tagName | sed 's/^v//')
+            if [ "$pinned" != "$latest" ]; then
+              echo "::warning::$1 $latest is out; the Dockerfile pins $pinned. Update $2 and its sha256 sums."
+            fi
+          }
+          check aquasecurity/trivy TRIVY_VERSION
+          check project-copacetic/copacetic COPA_VERSION
 
       # Release notes are the CHANGELOG section for this version ("## 0.4.0" for tag v0.4.0).
       - name: Release notes
+        if: github.event_name == 'push'
         run: |
           v="${GITHUB_REF_NAME#v}"
           awk -v h="## $v" '$0 == h {f=1; next} /^## /{f=0} f' CHANGELOG.md | sed '/./,$!d' > notes.md
           if [ ! -s notes.md ]; then echo "CHANGELOG.md has no '## $v' section" >&2; exit 1; fi
 
       - uses: softprops/action-gh-release@v3
+        if: github.event_name == 'push'
         with:
           body_path: notes.md

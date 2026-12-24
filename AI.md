@@ -75,8 +75,12 @@ cd web && npm test && npm run lint && npm run build
   bug fix and new API behavior. Tests must pass without a Docker daemon.
 - Web tests use `node:test` for pure browser helpers; UI changes should still be tested through
   lint and a production build, and checked in a browser for layout/responsive behavior.
-- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh` in
-  CI; keep them POSIX `sh`.
+- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh`
+  in CI; keep them POSIX `sh`.
+- CI builds the image and runs `scripts/scan-image.sh captain:ci`, which scans it with the Trivy
+  it bundles and fails on fixable high or critical findings in its Alpine and Node packages
+  (findings in the bundled trivy and copa binaries are listed, not failed). Run it locally after
+  Dockerfile or dependency changes.
 - For browser checks, run the demo against the built web app
   (`DEMO=true ADMIN_PASSWORD=demo WEB_DIR=../web/dist npm start` in `server/`). Restart it after
   server changes and rebuild the web app after UI changes; a running demo keeps the old code.
@@ -247,3 +251,17 @@ Releases are cut by maintainers from `main`: rename `## Unreleased` in
 `vX.Y.Z` tag. The release workflow builds and pushes the multi-arch image to
 `ghcr.io/aimansam/captain` and publishes release notes from that CHANGELOG section; check that it
 passed before announcing the release.
+
+The same workflow runs every day at 03:17 UTC (and by hand): it rebuilds the newest release from its tag with
+no layer cache and pushes it under the same tags (`X.Y.Z`, `X.Y`, `latest`), so a version tag can
+point to a newer build of the same code. It then scans the image and warns when a newer Trivy or
+copa is out.
+
+The image (`Dockerfile`):
+
+- The final stage runs `apk upgrade` and removes npm, npx, corepack and yarn after `npm ci`:
+  Captain only runs `trivy`, `copa` and `docker`. Don't add a runtime dependency on npm.
+- Trivy and copa are pinned by version and sha256 per architecture, and Dependabot can't update
+  them. To update one, take the sums from the release's checksums file, check them against the
+  release assets' digests (`gh api repos/<owner>/<repo>/releases/tags/<tag>`), read the release
+  notes for changes to the flags or JSON Captain uses, and update the versions in `demo.js` too.

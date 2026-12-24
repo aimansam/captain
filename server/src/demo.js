@@ -151,7 +151,7 @@ export async function systemInfo() {
     info: { ...DEMO_INFO, Containers: sys.containers, ContainersRunning: sys.running },
     disk: sys.disk,
     freeBytes: 61.3 * GB,
-    env: { CAPTAIN_VERSION: demoVersion(), TRIVY_VERSION: '0.76.2', COPA_VERSION: '0.15.1', ...process.env },
+    env: { CAPTAIN_VERSION: demoVersion(), TRIVY_VERSION: '0.77.0', COPA_VERSION: '0.16.0', ...process.env },
     overrides: { COMPOSE_ROOT: process.env.COMPOSE_ROOT ?? DEMO_ROOT, COMPOSE_EDIT: process.env.COMPOSE_EDIT === 'false' ? 'false' : 'true' },
     node: process.version,
   });
@@ -597,7 +597,7 @@ export async function securityStatus() {
   const scanning = [...scans.values()].some((s) => Date.now() - s.startedAt < 2800)
     || [...refScans.values()].some((t) => Date.now() - t < 2800);
   return {
-    available: true, version: '0.76.2', dbUpdatedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+    available: true, version: '0.77.0', dbUpdatedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
     queued: 0, scanning, checkingUpdates: Date.now() - updatesStartedAt < 1800,
   };
 }

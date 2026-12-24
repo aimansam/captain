@@ -15,4 +15,4 @@ Please **do not open a public issue**. Use GitHub's private reporting: **Securit
 
 ## Supported versions
 
-Only the latest release receives fixes.
+Only the latest release receives fixes. Its image is rebuilt every day with current Alpine and Node packages and pushed under the same tags, so pull it again (`docker compose pull && docker compose up -d`) to pick them up. Every build is scanned with Trivy, and fixable high or critical findings in Captain's own packages fail CI.
