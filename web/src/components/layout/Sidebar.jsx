@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { href } from '../../router.js';
-import { Anchor, Box, LogOut, Plug, ShieldNav } from './Icons.jsx';
+import { Anchor, Box, FileStack, LogOut, Plug, ShieldNav } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 
 const SECURITY = [
@@ -49,7 +49,8 @@ export default function Sidebar({ page, system, readOnly, demo, onLogout }) {
     <aside className="sidebar">
       <a className="brand" href={href('containers')}><Anchor /><span className="brand-name">Captain</span></a>
       <nav className="nav" aria-label="Main">
-        <Item to={href('containers')} active={page.section === 'containers' || page.section === 'compose'} icon={<Box />} label="Containers" />
+        <Item to={href('containers')} active={page.section === 'containers'} icon={<Box />} label="Containers" />
+        <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
         <a href={href('security')} className={`nav-parent ${inSecurity ? 'within' : ''}`}><ShieldNav /><span>Security</span></a>
         <div className="nav-sub">

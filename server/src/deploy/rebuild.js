@@ -123,9 +123,12 @@ export async function rolloutCommandsFor(project, spec, { pull = false, waitSec 
  * file: the text goes to a temporary file next to it (so `include:`/`extends:` paths still
  * resolve; the system temp folder when the folder isn't writable) and replaces it on the command
  * line. Returns { ok } or { ok: false, error, line } with the temporary name replaced by the real one.
+ * A project's `.env` is checked the same way, passed with `--env-file` so its values are
+ * interpolated into the compose files.
  */
 export async function checkComposeConfig(project, spec, file, content, { timeoutMs = 30_000 } = {}) {
-  const name = `.${path.basename(file)}.captain-check-${crypto.randomBytes(4).toString('hex')}.yml`;
+  const isEnv = !spec.files.includes(file) && path.basename(file) === '.env';
+  const name = `.${path.basename(file)}.captain-check-${crypto.randomBytes(4).toString('hex')}${isEnv ? '' : '.yml'}`;
   let tmp = path.join(path.dirname(file), name);
   try {
     fs.writeFileSync(tmp, content, { mode: 0o600 });
@@ -135,16 +138,11 @@ export async function checkComposeConfig(project, spec, file, content, { timeout
   }
   try {
     const files = spec.files.map((f) => (f === file ? tmp : f));
-    const args = ['compose', '-p', project, '--project-directory', spec.dir, ...files.flatMap((f) => ['-f', f]), 'config', '-q'];
-    const { code, output } = await new Promise((resolve) => {
-      const child = spawn('docker', args, { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
-      let text = '';
-      const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-      child.stdout.on('data', (d) => { text += d.toString(); });
-      child.stderr.on('data', (d) => { text += d.toString(); });
-      child.on('error', (e) => { clearTimeout(timer); resolve({ code: 127, output: e.message }); });
-      child.on('close', (c) => { clearTimeout(timer); resolve({ code: c ?? 1, output: text }); });
-    });
+    const args = [
+      'compose', '-p', project, '--project-directory', spec.dir, ...(isEnv ? ['--env-file', tmp] : []),
+      ...files.flatMap((f) => ['-f', f]), 'config', '-q',
+    ];
+    const { code, output } = await runCapture('docker', args, { timeoutMs });
     const clean = output.split(tmp).join(file).trim();
     if (code === 0) return { ok: true, warnings: clean ? clean.split('\n').slice(0, 10) : [] };
     const line = /line (\d+)/i.exec(clean)?.[1];
@@ -152,6 +150,26 @@ export async function checkComposeConfig(project, spec, file, content, { timeout
   } finally {
     try { fs.unlinkSync(tmp); } catch { /* already gone */ }
   }
+}
+
+/** Run a command to the end (with Captain's minimal environment) and return its exit code and output. */
+export function runCapture(bin, args, { timeoutMs = 120_000 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(bin, args, { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.stdout.on('data', (d) => { text += d.toString(); });
+    child.stderr.on('data', (d) => { text += d.toString(); });
+    child.on('error', (e) => { clearTimeout(timer); resolve({ code: 127, output: e.message }); });
+    child.on('close', (c) => { clearTimeout(timer); resolve({ code: c ?? 1, output: text }); });
+  });
+}
+
+/** `docker compose down` for a project (and its volumes when asked), run to the end. */
+export async function composeDown(project, spec, { volumes = false } = {}) {
+  const args = [...composeBase(project, spec), 'down', '--remove-orphans', ...(volumes ? ['--volumes'] : [])];
+  const { code, output } = await runCapture('docker', args, { timeoutMs: 5 * 60_000 });
+  return { ok: code === 0, output: `$ docker ${args.map(quote).join(' ')}\n${output}`.slice(-20_000) };
 }
 
 // Recreate specific services after an image tag was repointed (e.g. to a patched copy).

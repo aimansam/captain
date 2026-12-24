@@ -9,8 +9,11 @@ async function request(path, options = {}) {
   if (res.status === 401 && path !== '/login') throw new UnauthorizedError();
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    // `line` points the compose editor at the line `docker compose config` complained about.
-    throw Object.assign(new Error(body.error || `request failed (${res.status})`), { status: res.status, line: body.line ?? null });
+    // `line` points the compose editor at the line `docker compose config` complained about;
+    // `output` is the log of a compose command that failed.
+    throw Object.assign(new Error(body.error || `request failed (${res.status})`), {
+      status: res.status, line: body.line ?? null, output: body.output ?? null,
+    });
   }
   return res;
 }
@@ -54,6 +57,11 @@ export const api = {
     json(`/projects/${encodeURIComponent(project)}/compose`, { method: 'PUT', body: JSON.stringify(body) }),
   composeRestore: (project, id, rebuild = false) =>
     json(`/projects/${encodeURIComponent(project)}/compose/restore`, { method: 'POST', body: JSON.stringify({ id, rebuild }) }),
+  composeProjects: () => json('/compose'),
+  composeCreate: (body) => json('/compose/projects', { method: 'POST', body: JSON.stringify(body) }),
+  composeDeletePreview: (name) => json(`/compose/projects/${encodeURIComponent(name)}/delete`),
+  composeDelete: (name, body) =>
+    json(`/compose/projects/${encodeURIComponent(name)}/delete`, { method: 'POST', body: JSON.stringify(body) }),
   securityChecks: () => json('/security/checks'),
   securityStatus: () => json('/security/status'),
   securityProgress: () => json('/security/progress'),

@@ -12,8 +12,9 @@ const badRequest = (message) => Object.assign(new Error(message), { status: 400 
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((e) => {
     const status = e.status || e.statusCode || 500;
-    if (status >= 500) console.error(`${req.method} ${req.originalUrl} failed:`, e);
-    res.status(status).json({ error: e.message || 'error', ...(e.line ? { line: e.line } : {}) });
+    if (status >= 500 && !e.output) console.error(`${req.method} ${req.originalUrl} failed:`, e);
+    // `line` points the compose editor at a problem; `output` is a failed compose command's log.
+    res.status(status).json({ error: e.message || 'error', ...(e.line ? { line: e.line } : {}), ...(e.output ? { output: e.output } : {}) });
   });
 
 const containerId = (req) => {
@@ -145,6 +146,20 @@ export function createRoutes(d) {
   r.post('/projects/:name/compose/restore', wrap(async (req, res) => {
     if (typeof req.body?.id !== 'string') throw badRequest('id is required');
     res.json(await d.composeRestore(project(req), { id: req.body.id, rebuild: req.body?.rebuild === true }));
+  }));
+
+  // The Compose tab: every project, new projects in COMPOSE_ROOT, and deleting them.
+  r.get('/compose', wrap(async (_req, res) => res.json(await d.composeProjects())));
+  r.post('/compose/projects', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await d.composeCreate({
+      name: b.name, content: b.content, env: b.env ?? '', dryRun: b.dryRun === true, deploy: b.deploy === true,
+    }));
+  }));
+  r.get('/compose/projects/:name/delete', wrap(async (req, res) => res.json(await d.composeDeletePreview(project(req)))));
+  r.post('/compose/projects/:name/delete', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await d.composeDelete(project(req), { confirm: b.confirm, volumes: b.volumes === true }));
   }));
 
   r.post('/projects/:name/:action', wrap(async (req, res) => {

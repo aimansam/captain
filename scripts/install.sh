@@ -34,9 +34,13 @@ Options:
                     --stacks none mounts none (no Rebuild or compose editor).
                     (default: auto, the folders of the compose projects of this
                     host's containers, looked up again on every run)
+  --compose-root DIR
+                    Folder for projects created in Captain's Compose tab, created
+                    and mounted at the same path. --compose-root none turns it off.
+                    (default: /opt/stacks as root, ~/stacks otherwise)
   --no-compose-edit Mount the folders read-only: compose files can be viewed and
-                    rebuilt but not edited in Captain. --compose-edit turns
-                    editing back on. (default: editing on)
+                    rebuilt but not edited or created in Captain. --compose-edit
+                    turns editing back on. (default: editing on)
   -h, --help        Show this help
 
 Run it again to upgrade or to change an option; options you leave out keep their value.
@@ -60,9 +64,14 @@ env_set() { # KEY VALUE: replace or append the line in $env_file
   mv "$env_file.tmp" "$env_file"
 }
 
-detect_stacks() { # print the folders of this host's compose projects, comma-separated
-  # Folders inside one already listed are covered by it; / and Captain's own folder are skipped.
-  docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | LC_ALL=C sort -u |
+detect_stacks() { # print the folders of this host's compose projects, one per line
+  docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null
+}
+
+mount_list() { # read folders, one per line; print the ones to mount, comma-separated
+  # Folders inside one already listed are covered by it; /, Captain's own folder, folders that
+  # aren't there and paths that would break the compose file are skipped.
+  LC_ALL=C sort -u |
     while IFS= read -r d; do
       case $d in "$dir" | / | '' | *[,:\"\\\$]*) continue ;; /*) [ -d "$d" ] && printf '%s\n' "$d" ;; esac
     done |
@@ -75,7 +84,7 @@ random() { # N: N random letters and digits
 }
 
 main() {
-  dir='' port='' bind='' password='' version='' read_only='' compose_edit='' stacks='' stacks_set=''
+  dir='' port='' bind='' password='' version='' read_only='' compose_edit='' stacks='' stacks_set='' croot=''
   while [ $# -gt 0 ]; do
     case $1 in --*=*) opt=${1%%=*} val=${1#*=}; shift; set -- "$opt" "$val" "$@" ;; esac
     case $1 in
@@ -83,7 +92,7 @@ main() {
       --read-only) read_only=true; shift; continue ;;
       --compose-edit) compose_edit=true; shift; continue ;;
       --no-compose-edit) compose_edit=false; shift; continue ;;
-      --dir | --port | --bind | --password | --version | --stacks)
+      --dir | --port | --bind | --password | --version | --stacks | --compose-root)
         [ $# -ge 2 ] || die "$1 needs a value" ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -94,6 +103,7 @@ main() {
       --password) password=$2 ;;
       --version) version=${2#v} ;;
       --stacks) stacks="${stacks:+$stacks,}$2"; stacks_set=1 ;;
+      --compose-root) croot=$2 ;;
     esac
     shift 2
   done
@@ -117,6 +127,13 @@ main() {
     [ -d "$s" ] || die "--stacks folder not found: $s"
   done
   IFS=$old_ifs
+  case $croot in
+    '' | none) ;;
+    / | */) die "--compose-root needs a folder other than /, without a trailing slash" ;;
+    *[,:\"\\\$]*) die "--compose-root can't contain , : \" \\ or \$" ;;
+    /*) ;;
+    *) die "--compose-root needs an absolute path: $croot" ;;
+  esac
 
   # Docker and Compose v2
   command -v docker >/dev/null 2>&1 || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install/"
@@ -156,6 +173,7 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
     die "$dir already has a docker-compose.yml that this script didn't write. Pick another --dir."
   fi
 
+  if [ "$(id -u)" -eq 0 ]; then default_root=/opt/stacks; else default_root=${HOME:?}/stacks; fi
   mkdir -p "$dir"
   env_file=$dir/.env
   umask 077
@@ -168,6 +186,7 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
       env_set COMPOSE_EDIT true
       [ -n "$(env_get STACKS)" ] || env_set STACKS auto
     fi
+    grep -q '^COMPOSE_ROOT=' "$env_file" || env_set COMPOSE_ROOT "$default_root"
   else
     upgrade=''
     step "Installing Captain in $dir"
@@ -185,6 +204,8 @@ SESSION_SECRET='$(random 48)'
 PORT='8787'
 BIND=''
 STACKS='auto'
+# New projects made in Captain's Compose tab go here (created and mounted at the same path).
+COMPOSE_ROOT='$default_root'
 # Set to true when served over HTTPS (reverse proxy, tunnel).
 SECURE_COOKIE='false'
 # Behind a reverse proxy: 1 (one hop), loopback, or the proxy's address or subnet.
@@ -208,11 +229,15 @@ EOF
   [ -z "$read_only" ] || env_set READ_ONLY true
   [ -z "$compose_edit" ] || env_set COMPOSE_EDIT "$compose_edit"
   [ -z "$stacks_set" ] || env_set STACKS "$stacks"
+  case $croot in '') ;; none) env_set COMPOSE_ROOT '' ;; *) env_set COMPOSE_ROOT "$croot" ;; esac
   echo "Installed by Captain's install.sh. uninstall.sh deletes this folder only when this file is here." >"$dir/$MARKER"
 
   # The compose file is rewritten on every run from .env, so upgrades pick up changes to it.
-  mounts=$(env_get STACKS)
-  [ "$mounts" != auto ] || mounts=$(detect_stacks)
+  root=$(env_get COMPOSE_ROOT)
+  [ -z "$root" ] || (umask 022 && mkdir -p "$root") || die "can't create the stacks folder $root"
+  stacks=$(env_get STACKS)
+  mounts=$( { [ -z "$root" ] || printf '%s\n' "$root"
+    if [ "$stacks" = auto ]; then detect_stacks; else printf '%s\n' "$stacks" | tr , '\n'; fi; } | mount_list)
   edit=$(env_get COMPOSE_EDIT)
   [ "$(env_get READ_ONLY)" != true ] || edit=false
   bind=$(env_get BIND)
@@ -236,6 +261,7 @@ services:
       TRUST_PROXY: \${TRUST_PROXY:-}
       READ_ONLY: \${READ_ONLY:-false}
       COMPOSE_EDIT: \${COMPOSE_EDIT:-false}
+      COMPOSE_ROOT: \${COMPOSE_ROOT:-}
       SCAN_INTERVAL_HOURS: \${SCAN_INTERVAL_HOURS:-0}
       TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: \${COPA_BUILDKIT_ADDR:-}
@@ -287,6 +313,7 @@ EOF
     printf '  Password  unchanged (in %s)\n' "$env_file"
   fi
   printf '  Settings  %s\n' "$env_file"
+  [ -z "$root" ] || printf '  Stacks    %s (new projects from the Compose tab)\n' "$root"
   if [ -z "$mounts" ]; then
     printf '  Projects  none mounted: Rebuild and the compose editor are off%s\n' "$( [ "$(env_get STACKS)" = auto ] && printf ' (no compose projects found)')"
   else

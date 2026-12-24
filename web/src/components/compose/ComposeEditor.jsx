@@ -5,10 +5,10 @@ import { countChanges, diffLines, hunks } from '../../lineDiff.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
 
-const KIND = { save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
+export const KIND = { create: 'Created the project', save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
 
 /** Removed/added lines with old and new line numbers, unchanged stretches collapsed. */
-function ReviewDiff({ before, after }) {
+export function ReviewDiff({ before, after }) {
   const lines = useMemo(() => hunks(diffLines(before, after)), [before, after]);
   if (!lines.length) return <p className="muted small">No changes.</p>;
   return (
@@ -28,7 +28,7 @@ function ReviewDiff({ before, after }) {
 }
 
 // Jump the caret to a 1-based line and scroll it into view.
-function goToLine(ta, line) {
+export function goToLine(ta, line) {
   if (!ta || !line) return;
   const lines = ta.value.split('\n');
   const n = Math.min(Math.max(1, line), lines.length);
@@ -48,7 +48,7 @@ function insert(ta, text) {
 }
 
 /** A plain textarea with line numbers: spaces for Tab, kept indentation on Enter. */
-function CodeArea({ value, onChange, readOnly, markLine, areaRef, onSaveKey, label }) {
+export function CodeArea({ value, onChange, readOnly, markLine, areaRef, onSaveKey, label, className = '' }) {
   const gutter = useRef(null);
   const count = value.split('\n').length;
   const onKeyDown = (e) => {
@@ -83,7 +83,7 @@ function CodeArea({ value, onChange, readOnly, markLine, areaRef, onSaveKey, lab
     }
   };
   return (
-    <div className={`code-area${readOnly ? ' readonly' : ''}`}>
+    <div className={`code-area${readOnly ? ' readonly' : ''}${className ? ` ${className}` : ''}`}>
       <div className="code-gutter" ref={gutter} aria-hidden="true">
         {Array.from({ length: count }, (_, i) => (
           <div key={i} className={i + 1 === markLine ? 'mark' : undefined}>{i + 1}</div>
@@ -300,7 +300,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
   return (
     <div className="compose">
       <p className="muted small compose-where">
-        <a href="#/containers">← Containers</a> · compose files of project <b>{project}</b> in <code>{data.dir}</code>
+        <a href="#/compose">← Compose</a> · files of project <b>{project}</b> in <code>{data.dir}</code>
       </p>
 
       {error && <p className="banner" role="alert">{error}</p>}
@@ -337,11 +337,11 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
       <section className="panel compose-panel">
         <div className="panel-head">
           {data.files.length > 1 ? (
-            <div className="seg plain" role="tablist" aria-label="Compose files">
+            <div className="seg plain" role="tablist" aria-label="Project files">
               {data.files.map((f) => (
                 <button key={f.path} role="tab" aria-selected={f.path === active} className={f.path === active ? 'active' : ''}
                   title={f.path} onClick={() => { setActive(f.path); setReview(null); }}>
-                  {f.name}{drafts[f.path] !== undefined && drafts[f.path] !== f.content ? ' •' : ''}
+                  {f.name}{f.missing ? ' (new)' : ''}{drafts[f.path] !== undefined && drafts[f.path] !== f.content ? ' •' : ''}
                 </button>
               ))}
             </div>
@@ -373,6 +373,13 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
           />
         )}
 
+        {file?.kind === 'env' && (
+          <p className="muted small compose-git">
+            {file.missing ? 'This project has no .env yet: anything you save here creates it. ' : ''}
+            Compose fills <code>{'${VARIABLES}'}</code> in the compose file from these values. They often hold passwords:
+            only admins can open this page, and earlier versions are kept in Captain’s database so you can undo a change.
+          </p>
+        )}
         {data.git && (
           <p className="muted small compose-git">
             This folder is a git repository: commit your change there too, or it shows up as a local modification.
@@ -430,7 +437,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
             {data.history.map((h) => (
               <li key={h.id}>
                 <span><b>{KIND[h.kind] || h.kind}</b> <code>{h.file.split('/').pop()}</code> <span className="muted small">+{h.added} −{h.removed} · {ago(h.at)}</span></span>
-                {data.editable && <button className="link small" onClick={() => openRestore(h)}>Review and restore the version before this</button>}
+                {data.editable && h.kind !== 'create' && <button className="link small" onClick={() => openRestore(h)}>Review and restore the version before this</button>}
               </li>
             ))}
           </ul>

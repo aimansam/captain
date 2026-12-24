@@ -595,3 +595,37 @@ a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
   .compose-panel .panel-head > h2, .compose-panel .panel-head > .seg { width: 100%; }
   .compose-state { margin-left: 0; width: 100%; order: 3; }
 }
+
+/* ---- Compose tab: project list, new project, delete ---- */
+.compose-list-head h2 { margin-right: 0; }
+.compose-head-actions { margin-left: auto; }
+.compose-project-main > a { color: var(--text); text-decoration: none; }
+.compose-project-main > a:hover { text-decoration: underline; }
+.compose-projects { list-style: none; margin: 0; padding: 0; }
+.compose-projects li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 10px 0; border-top: 1px solid var(--line);
+}
+.compose-projects li:first-child { border-top: 0; }
+.compose-project-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; flex: 1 1 380px; }
+.compose-project-meta { flex-basis: 100%; overflow-wrap: anywhere; }
+.compose-project-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+button.danger-text:not(:disabled) { color: var(--bad); }
+button.danger-text:hover:not(:disabled) { border-color: var(--bad); }
+.compose-new { padding-top: 14px; }
+.compose-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 20px; margin-bottom: 6px; }
+.compose-fields label, .compose-confirm { display: flex; flex-direction: column; gap: 4px; }
+.compose-fields label > span:first-child, .compose-confirm > span:first-child { font-weight: 600; font-size: 13px; }
+.compose-fields select { padding: 7px 8px; border-radius: 8px; }
+.compose-sub { font-size: 14px; margin: 16px 0 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.compose-sub .muted { font-weight: 400; }
+.code-area.short { height: 140px; min-height: 100px; }
+.compose-check { margin: 10px 0 0; }
+.compose-check-row { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
+.compose-check-row input { width: auto; margin-top: 3px; }
+.compose-confirm { margin-top: 12px; }
+.compose-err pre { max-height: 220px; overflow: auto; }
+@media (max-width: 860px) {
+  .compose-project-actions { justify-content: flex-start; }
+  .compose-actions { flex-wrap: wrap; }
+}

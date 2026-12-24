@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Compose tab** in the sidebar: every compose project on the host (from container labels and from the new stacks folder, `COMPOSE_ROOT`), with its state, whether Captain can edit it and why not, its last change, and **Start**, **Stop**, **Rebuild**/**Deploy**, **Edit** and **Delete**; **Recent changes** lists the latest edits across projects
+- **New project** creates `<COMPOSE_ROOT>/<name>/compose.yaml` (and an optional `.env`) from a small example or a starter template, only after `docker compose config` accepts it, and can deploy it straight away
+- The compose editor edits a project's `.env` too (offered as a new file when there is none), checked with `docker compose config --env-file` and kept in history like the compose files
+- **Delete** (stacks-folder projects only) previews the containers, the folder and its size, and optionally the volumes; it runs `docker compose down`, keeps the folder if that fails, and needs the project's name typed to confirm
+- The install script creates a stacks folder by default (`/opt/stacks`, `~/stacks` when not root) and mounts it; `--compose-root DIR` or `none` changes it
+
 ## 0.6.0
 
 - **Compose editor**: each project card has a **Compose** link that shows the project's compose files. With `COMPOSE_EDIT=true` and the project folder mounted without `:ro`, admins can edit them: **Review changes** shows a diff and runs `docker compose config` first, saving refuses a file changed on disk since it was opened, the previous text is kept (last 20 per project) for **History** and restore, and **Save and rebuild** puts the old file back if the rebuild, its health check or a later **Roll back** fails. Off by default in your own compose file, admin-only (reading included), refused in `READ_ONLY` mode

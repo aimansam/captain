@@ -1,5 +1,6 @@
 // In-memory fake Docker backend: same interface as docker.js, used when DEMO=true.
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security/security.js';
 import { configFix, diffScans, packageFixes, vulnKey } from './security/remedy.js';
 import { diffFindings, openFindings } from './security/review.js';
@@ -8,6 +9,7 @@ import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf
 import { summarizeInternal, summarizePorts } from './containers/ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './containers/cleanup-rules.js';
 import { createComposeEdits } from './deploy/compose-editor.js';
+import { createComposeProjects } from './deploy/compose-projects.js';
 import { createProjectLocks } from './core/locks.js';
 import { createActionLog } from './core/actions.js';
 const GB = 1024 ** 3;
@@ -263,8 +265,21 @@ const rebuildScript = (project, pull) => [
 ];
 
 export async function startRebuild(project, { pull = false } = {}) {
-  const members = state.filter((c) => c.project === project);
-  if (!members.length) throw err(404, 'project not found');
+  let members = state.filter((c) => c.project === project);
+  if (!members.length) {
+    // A new project in the stacks folder: its first start makes its containers.
+    const spec = composeStacks.rootSpec(project);
+    if (!spec) throw err(404, 'project not found');
+    const services = demoServices(composeIo.read(spec.files[0]));
+    const id = `demo-${demoJobs.size + 1}`;
+    const lines = [`$ docker compose -p ${project} up -d --build`, ...services.flatMap((v) => [
+      ` Image ${v.image}  Pulled`, ` Container ${project}-${v.name}  Created`, ` Container ${project}-${v.name}  Started`,
+    ])];
+    members = services.map((v) => mk(`${project}-${v.name}`, v.image, project, { rebuildable: true, cpu: 0.3, mem: 40 * MB }));
+    state.push(...members);
+    demoJobs.set(id, { id, project, startedAt: Date.now(), lines });
+    return { jobId: id };
+  }
   if (!members.some((c) => c.rebuildable)) throw err(409, 'Compose files are not reachable from Captain.');
   if ([...demoJobs.values()].some((j) => j.project === project && Date.now() - j.startedAt < j.lines.length * 450)) {
     throw err(409, `a rebuild of "${project}" is already running`);
@@ -929,22 +944,70 @@ function demoComposeText(project) {
   return out.join('\n');
 }
 
+// A small in-memory folder tree: the stacks folder, one folder per demo project whose files are
+// "mounted" (rebuildable containers), and whatever is created in the Compose tab.
+const DEMO_ROOT = '/srv/stacks';
+const defaultFile = (project) => `${stackDir(project)}/docker-compose.yml`;
+const seeded = new Set(state.filter((c) => c.rebuildable).map((c) => c.project));
+const memDirs = new Set([DEMO_ROOT, ...[...seeded].map(stackDir)]);
+const removedFiles = new Set();
+const under = (p, dir) => p === dir || p.startsWith(`${dir}/`);
+const isDefaultFile = (file) => !removedFiles.has(file) && [...seeded].some((p) => defaultFile(p) === file);
+const enoent = (p) => Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: 'ENOENT' });
+
 const composeIo = {
-  // Only projects whose folder is "mounted" (rebuildable demo containers) have reachable files.
-  exists: (file) => state.some((c) => c.rebuildable && file === `${stackDir(c.project)}/docker-compose.yml`),
+  exists: (p) => memDirs.has(p) || demoFiles.has(p) || isDefaultFile(p),
   read: (file) => {
-    if (!demoFiles.has(file)) demoFiles.set(file, demoComposeText(file.split('/').at(-2)));
+    if (!demoFiles.has(file)) {
+      if (!isDefaultFile(file)) throw enoent(file);
+      demoFiles.set(file, demoComposeText(file.split('/').at(-2)));
+    }
     return demoFiles.get(file);
   },
-  write: (file, text) => { demoFiles.set(file, text); },
+  write: (file, text) => {
+    if (!memDirs.has(path.dirname(file))) throw enoent(path.dirname(file));
+    demoFiles.set(file, text);
+  },
   writable: () => true,
   isGitRepo: (dir) => dir === stackDir('shop'),
+  listDirs: (dir) => [...memDirs].filter((d) => d !== dir && path.dirname(d) === dir).map((d) => path.basename(d)),
+  mkdir: (dir) => {
+    if (memDirs.has(dir)) throw Object.assign(new Error(`EEXIST: ${dir}`), { code: 'EEXIST' });
+    memDirs.add(dir);
+  },
+  rename: (from, to) => {
+    if (memDirs.has(to)) throw Object.assign(new Error(`EEXIST: ${to}`), { code: 'EEXIST' });
+    for (const d of [...memDirs]) if (under(d, from)) { memDirs.delete(d); memDirs.add(to + d.slice(from.length)); }
+    for (const [f, t] of [...demoFiles]) if (under(f, from)) { demoFiles.delete(f); demoFiles.set(to + f.slice(from.length), t); }
+  },
+  remove: (dir) => {
+    if (!memDirs.has(dir)) throw enoent(dir);
+    for (const d of [...memDirs]) if (under(d, dir)) memDirs.delete(d);
+    for (const f of [...demoFiles.keys()]) if (under(f, dir)) demoFiles.delete(f);
+    for (const p of seeded) if (under(defaultFile(p), dir)) removedFiles.add(defaultFile(p));
+  },
+  realpath: (p) => {
+    if (!composeIo.exists(p)) throw enoent(p);
+    return p;
+  },
+  size: (dir) => {
+    const files = [...new Set([...demoFiles.keys(), ...[...seeded].map(defaultFile).filter(isDefaultFile)])].filter((f) => under(f, dir));
+    return { files: files.length, bytes: files.reduce((n, f) => n + Buffer.byteLength(composeIo.read(f)), 0) };
+  },
 };
 
 // Stand-in for `docker compose config`: catches the mistakes people make most often.
 function demoValidate(_project, _spec, file, text) {
   const lines = text.split(/\r?\n/);
   const at = (i, msg) => ({ ok: false, error: `${file}: yaml: line ${i + 1}: ${msg}`, line: i + 1 });
+  if (path.basename(file) === '.env') {
+    for (const [i, l] of lines.entries()) {
+      if (!/^\s*(#.*)?$/.test(l) && !/^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_.]*\s*=/.test(l)) {
+        return { ok: false, error: `failed to read ${file}: line ${i + 1}: unexpected character in variable name`, line: i + 1 };
+      }
+    }
+    return { ok: true, warnings: [] };
+  }
   for (const [i, l] of lines.entries()) {
     if (/^\s*\t/.test(l)) return at(i, "found character that cannot start any token (a tab; use spaces)");
     const quotes = (l.replace(/#.*$/, '').match(/"/g) || []).length;
@@ -955,12 +1018,43 @@ function demoValidate(_project, _spec, file, text) {
   return { ok: true, warnings: [] };
 }
 
+// Compose projects as the demo containers make them up, with each one's compose spec.
+function demoGroups() {
+  const groups = new Map();
+  for (const c of state) {
+    if (!c.project) continue;
+    const g = groups.get(c.project) || {
+      project: c.project, self: false, containers: [],
+      spec: composeStacks.rootSpec(c.project) || { dir: stackDir(c.project), files: [defaultFile(c.project)] },
+    };
+    g.self ||= c.self;
+    g.containers.push({ name: c.name, state: c.state });
+    groups.set(c.project, g);
+  }
+  return [...groups.values()];
+}
+
+// The services and images of a compose file, enough to make demo containers for a new project.
+function demoServices(text) {
+  const out = [];
+  let inServices = false;
+  for (const l of text.split(/\r?\n/)) {
+    if (/^\S/.test(l)) inServices = /^services\s*:/.test(l);
+    else if (inServices && /^ {2}([\w.-]+):\s*$/.test(l)) out.push({ name: /^ {2}([\w.-]+):/.exec(l)[1], image: 'busybox:latest' });
+    else if (inServices && out.length && /^\s{4}image:\s*(\S+)/.test(l)) out.at(-1).image = /^\s{4}image:\s*["']?([^"'\s]+)/.exec(l)[1];
+  }
+  return out;
+}
+
 const composeEdits = createComposeEdits({
   io: composeIo,
   validate: async (...a) => demoValidate(...a),
   resolveProject: async (name) => {
-    if (!state.some((c) => c.project === name)) throw err(404, 'project not found');
-    return { spec: { dir: stackDir(name), files: [`${stackDir(name)}/docker-compose.yml`] }, self: false };
+    const g = demoGroups().find((x) => x.project === name);
+    if (g) return { spec: g.spec, self: g.self };
+    const spec = composeStacks.rootSpec(name);
+    if (!spec) throw err(404, 'project not found');
+    return { spec, self: false };
   },
   fixFor: (id, check) => securityFix(id, check),
   startRebuild: (project) => startRebuild(project),
@@ -969,7 +1063,34 @@ const composeEdits = createComposeEdits({
   enabled: () => process.env.COMPOSE_EDIT !== 'false',
 });
 
+const composeStacks = createComposeProjects({
+  io: composeIo,
+  listGroups: async () => demoGroups(),
+  listVolumes: async (project) => (state.some((c) => c.project === project && c.vols) ? [`${project}_data`] : []),
+  validate: async (...a) => demoValidate(...a),
+  down: async (project, _spec, { volumes = false } = {}) => {
+    const gone = state.filter((c) => c.project === project);
+    state = state.filter((c) => c.project !== project);
+    return {
+      ok: true,
+      output: [`$ docker compose -p ${project} down --remove-orphans${volumes ? ' --volumes' : ''}`,
+        ...gone.map((c) => ` Container ${c.name}  Removed`),
+        ...(volumes && gone.some((c) => c.vols) ? [` Volume ${project}_data  Removed`] : [])].join('\n'),
+    };
+  },
+  edits: composeEdits,
+  startRebuild: (project) => startRebuild(project),
+  locks: createProjectLocks(),
+  actionLog: composeLog,
+  root: () => process.env.COMPOSE_ROOT ?? DEMO_ROOT,
+  enabled: () => process.env.COMPOSE_EDIT !== 'false',
+});
+
 export const composeFiles = composeEdits.composeFiles;
 export const composeVersion = composeEdits.composeVersion;
 export const composeSave = composeEdits.composeSave;
 export const composeRestore = composeEdits.composeRestore;
+export const composeProjects = composeStacks.list;
+export const composeCreate = composeStacks.create;
+export const composeDeletePreview = composeStacks.deletePreview;
+export const composeDelete = composeStacks.remove;
