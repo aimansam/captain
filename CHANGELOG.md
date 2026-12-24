@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - **Bigger text and a new font**: Captain now ships the Inter font (SIL Open Font License, in `web/src/assets/fonts/`) instead of falling back to whatever the system has, and text is bigger by default. The **Aa** button in the header cycles Compact, Default, Large and Larger; the choice is remembered in the browser, and icons and table columns grow with the text
 - **New layout**: a narrow icon rail replaces the sidebar (widen it to show labels; it is remembered) and becomes a bar along the bottom on phones. Each page has a sticky header, and the dashboard's figures (running, CPU, memory, disk, security score) are one line in it instead of five cards
