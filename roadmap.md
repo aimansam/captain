@@ -17,7 +17,7 @@
 - Trivy image scanning, update checks, package fixes and per-image remediation guidance.
 - Copa OS package patching with auto-switch, backups, revert and `TMPDIR` prep handling.
 - App-patch build commands with labelled images and automatic switch when detected.
-- Update all with OS-patch reapplication, pull-before-recreate, logs and update history.
+- Advisory update checks (newer builds, versions and `latest`) with compare scans and copyable commands; updates themselves go through CI/CD or compose. Manual project rebuild with health gate, rollback and action history.
 - Cleanup preview and removal for containers, images, volumes and build cache.
 - Self-contained deployment, login/read-only mode, host/origin checks and debug details.
 
@@ -44,7 +44,7 @@
 - [x] Pre-pull all images before stopping/recreating containers (update pulls before `up -d`).
 - [x] Health-gated deploys: wait for container health/running state with timeout, then mark deploy successful or failed (`DEPLOY_HEALTH_CHECK`, `DEPLOY_HEALTH_TIMEOUT_SEC`).
 - [x] Automatic rollback to the previous image tags on failed health check, plus manual **Rollback** on the latest update/rebuild action; previous/current image digests recorded per project (`/data/deploys.json`).
-- [x] Per-project deploy locks prevent overlapping update/rebuild/apply/revert/rollback actions; automatic updates can be limited to a UTC maintenance window (`MAINTENANCE_WINDOW=02:00-04:00`).
+- [x] Per-project deploy locks prevent overlapping update/rebuild/apply/revert/rollback actions.
 - [x] Optional one-service-at-a-time rollout (`ROLLOUT_ONE_BY_ONE=true`) using compose `depends_on` order, `--wait --no-deps` between services and `ROLLOUT_WAIT_TIMEOUT_SEC`.
 - [x] Deployment history with diffs: digest changes, changed refs/config and scan finding delta per deploy, plus action/job links (`/data/deploys.json`, Recent actions).
 - [x] Webhook notifications (`NOTIFY_WEBHOOK_URL`) for failed action jobs, automatic rollbacks and healthy deploys (`deploy_healthy`); email/Discord-specific formatting still pending.
@@ -54,12 +54,12 @@
 **Goal:** make CI the builder/security gate and Captain the deploy/remediation layer.
 
 - [x] Ship reusable CI templates (GitHub Actions first) that build, test, scan, generate SBOM, optionally sign and publish immutable tags/digests (`docs/ci-template.yml`, `docs/ci-cd.md`).
-- [x] Add a deploy-catalog view mapping compose projects/services to image repositories, patch/deploy state and update policies (`GET /api/security/catalog`, Updates page).
+- [ ] ~~Deploy-catalog view mapping compose projects/services to image repositories~~ — shipped, then removed in 0.5.0 along with automatic updates; project promote/rollback endpoints remain.
 - [x] Support private registry credentials via an opt-in read-only `DOCKER_CONFIG` path (e.g. `/auth/config.json`) passed only to compose/copa child processes without inheriting other secrets; registry update metadata checks remain anonymous/public.
 - [x] Guided CI app-patch flow: Image page shows a copyable `Dockerfile.patch` + CI workflow snippet alongside the local one-liner, pointing to the shared CI template for immutable scan/publish.
 - [x] Patch-expiry policy: applied patches are flagged when an upstream build/version is newer or older than `PATCH_MAX_AGE_DAYS` (default 30, 0 disables), with image-detail prompt and list badge to update/re-patch or revert.
-- [x] Candidate pre-scan/diff: image Updates tab **Scan to compare** scans candidate tags/digests from the registry and shows fixed/remaining/new findings before switching; Update all confirmation points users to preview it (registry metadata/compare remains best-effort for public registries).
-- [x] Policy controls via env: `POLICY_REQUIRE_DIGEST_PIN` gates automatic/update-all eligibility, `POLICY_BLOCK_MAJOR_VERSIONS` (version jumps stay manual), `POLICY_REQUIRE_HEALTH_CHECK` forces the health gate, `POLICY_REQUIRE_APPROVAL` pauses scheduled auto-updates until manual Update all approval; catalog/auto-update UI surfaces policies.
+- [x] Candidate pre-scan/diff: image Updates tab **Scan to compare** scans candidate tags/digests from the registry and shows fixed/remaining/new findings before switching (registry metadata/compare remains best-effort for public registries).
+- [x] Policy controls via env: `POLICY_REQUIRE_HEALTH_CHECK` forces the health gate. (Digest-pin, major-version and approval policies were removed with automatic updates in 0.5.0.)
 
 ### Phase 3 — Team and multi-host product (Later)
 
@@ -68,10 +68,10 @@
 - [ ] Multi-host/multi-agent mode with one dashboard and per-host read/write roles.
 - [x] Granular API roles via bearer tokens (`CAPTAIN_VIEWER_TOKEN`, `CAPTAIN_OPERATOR_TOKEN`, `CAPTAIN_ADMIN_TOKEN`) enforced on API writes/restore.
 - [x] SSO via trusted OIDC/reverse-proxy header (`CAPTAIN_SSO_HEADER`, `CAPTAIN_SSO_TRUST_PROXY`, `CAPTAIN_SSO_ROLE`, requires `TRUST_PROXY`; roles enforced); native OIDC authorization-code flow still pending.
-- [x] Maintenance windows (`MAINTENANCE_WINDOW`) and approval queues: with `POLICY_REQUIRE_APPROVAL=true`, scheduled runs queue pending approvals (persisted in `auto-update.json`) with Approve/Dismiss in Updates UI/API.
+- [ ] ~~Maintenance windows and approval queues for scheduled updates~~ — removed in 0.5.0 with automatic updates; Captain no longer schedules updates.
 - [x] Audit log export (JSON `/api/security/audit`, CSV `/api/security/audit.csv`, Updates page export links) and policy/report API (`GET /api/security/report`).
-- [x] Inbound CI webhook (`POST /api/webhooks/ci`, `CAPTAIN_WEBHOOK_TOKEN`, timing-safe header) to trigger update checks or project/all updates from CI; outbound deploy notifications already supported.
-- [x] Host groups/environments (prod/staging): `CAPTAIN_ENVIRONMENTS` labels, environment tags in Deploy catalog, and staging→other-environment promotion (`POST /api/projects/:name/promote`, Promote buttons) through the normal update/health/rollback pipeline.
+- [x] Inbound CI webhook (`POST /api/webhooks/ci`, `CAPTAIN_WEBHOOK_TOKEN`, timing-safe header) to trigger update checks, or a pull-and-recreate of one project, from CI; outbound deploy notifications already supported.
+- [x] Host groups/environments (prod/staging): `CAPTAIN_ENVIRONMENTS` labels and staging→other-environment promotion (`POST /api/projects/:name/promote`) through the normal update/health/rollback pipeline. API only since the Deploy catalog panel was removed; a UI is still pending.
 - [x] Backup/restore of Captain state (`/data`): versioned JSON export/import (`/api/system/backup`, `/api/system/restore`), atomic restore, host-volume migration guide (`docs/backup.md`).
 
 ### Phase 4 — Ecosystem and commercial packaging (Later)

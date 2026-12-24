@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Removed four settings that stopped doing anything when automatic updates went away: `POLICY_REQUIRE_DIGEST_PIN`, `POLICY_BLOCK_MAJOR_VERSIONS`, `POLICY_REQUIRE_APPROVAL` and `MAINTENANCE_WINDOW`. They are no longer listed in `.env.example` or reported by `/api/security/report`; `POLICY_REQUIRE_HEALTH_CHECK` stays
+- Server lint moved to ESLint 10; the web app stays on ESLint 9 until `eslint-plugin-react` supports 10, and Dependabot now bumps `eslint` and `@eslint/*` together
+- Docs: `docs/architecture.md`, `roadmap.md` and the 0.5.0 notes below no longer describe Update all, automatic updates, approval queues or the Deploy catalog as current features
+
 ## 0.5.0
 
 - Refactored the server into a modular monolith: `docker.js` is a thin composition root over a shared `ctx` object and domain modules grouped under `server/src/` (`core/`, `containers/`, `deploy/`, `security/`, `patching/`, `catalog/`, `http/`); behavior and the API are unchanged
@@ -31,38 +37,34 @@
 - Image details show a **Retry recreate** button for containers still on old layers after a patch switch, retagging to the latest `<tag>-patched` and recreating accessible compose services, plus expandable/copyable debug details explaining blocked compose paths or standalone containers; server logs include the same patch/apply diagnostics
 - Vulnerabilities list and image detail refresh automatically every 5 seconds (and on tab focus/visibility) so images changed from a terminal are picked up
 - App-patch build commands label the image with the base image ID; Captain detects a newly built `<tag>-patched` app patch and retags/recreates automatically even without a browser tab open and without a prior OS patch (stale patched tags from before an update are ignored)
-- Update checks now offer the floating `latest` tag as a candidate; updates are advisory only — removed **Update all**, automatic/scheduled updates, approval queue, `auto-update.json`, and compose tag rewriting/switch-to-latest actions, so images are updated through CI/CD or compose and Captain focuses on patching (registry checks, compare scans, deploy catalog and project promote/rollback remain)
-- **Update all** / automatic updates handle OS-patched projects by pulling/recreating the newer upstream build and then re-running copa and switching to the new patched copy automatically; app-patched projects are skipped with a revert-first explanation, and stale applied patch records whose tag was pulled back upstream are cleared automatically
+- Update checks now offer the floating `latest` tag as a candidate; updates are advisory only — removed **Update all**, automatic/scheduled updates, approval queue, `auto-update.json`, and compose tag rewriting/switch-to-latest actions, so images are updated through CI/CD or compose and Captain focuses on patching (registry checks, compare scans and project promote/rollback remain)
+- Stale applied-patch records whose tag was pulled back upstream are cleared automatically
 - Update pulls no longer skip or rebuild services that have both `image:` and `build:` (fixes MISP failing on a source `composer install`); they pull the registry image and recreate without `--build`
 - Re-patch-after-update no longer hangs after a failed copa run and can re-patch multiple images in one project; stale temporary TMPDIR prep tags are not reused
 - Update/patch/rebuild actions check free disk space first (`MIN_FREE_DISK_MB`, default 2048 MB) and stop with an actionable error; a copa `no space left on device` failure now says Docker storage is full instead of a raw build error
 - Patch, update/rebuild, apply/recreate and cleanup failures are translated into consistent actionable messages (disk full, port conflict, permissions, registry auth, DNS/network, timeout, missing compose files, in-use resources); failed rebuild/update jobs show the summary in the log modal and update history
-- Updates page shows a persistent **Recent actions** history (updates, rebuilds, patches, applies, reverts, rollbacks, cleanup) with status, timing, errors and job-log links; retention is configurable with `ACTION_HISTORY_MAX` (default 200) and `ACTION_HISTORY_DAYS` (default 90)
+- **Changes** page shows a persistent **Recent actions** history (updates, rebuilds, patches, applies, reverts, rollbacks, cleanup) with status, timing, errors and job-log links; retention is configurable with `ACTION_HISTORY_MAX` (default 200) and `ACTION_HISTORY_DAYS` (default 90)
 - Hardened image/tag handling: long tags truncate safely before `-patched`, malformed refs are refused, registry-port/implicit-latest refs normalize correctly, digest-only refs don't offer an unretaggable app-patch build, and server/web share the same patched-tag naming rules
 - Accessibility/web polish: skip-to-content link, visible keyboard focus styles, accessible names for icon/switch controls, `aria-modal` dialogs, responsive wrapping in panel headers, live status/error announcements; added `docs/troubleshooting.md` linked from README
 - Safe CD health gate: after update/rebuild Captain remembers the previous image tags, waits for containers/healthchecks (`DEPLOY_HEALTH_TIMEOUT_SEC`, default 90s), records the deployed image IDs, and automatically restores previous tags and recreates the project when health fails (`DEPLOY_HEALTH_CHECK=false` disables)
 - Latest deployment records (`/data/deploys.json`) keep previous/current image tags and digests; Recent actions shows **Rollback** for the latest healthy update/rebuild, restoring previous tags and recreating the project (POST `/api/projects/:name/rollback`)
 - Project locks prevent overlapping update/rebuild/apply/revert/rollback actions on the same compose project; optional `NOTIFY_WEBHOOK_URL` receives JSON POST events for failed action jobs, automatic rollbacks and healthy deploys
-- Optional UTC maintenance window for automatic updates (`MAINTENANCE_WINDOW=02:00-04:00`, may cross midnight); manual updates ignore it
 - Optional one-service-at-a-time rollout (`ROLLOUT_ONE_BY_ONE=true`): orders compose services by `depends_on`, pulls once, then recreates each with `--wait --no-deps` and rolls back if a service rollout fails
 - Deployment history records digest/config changes and scan finding totals before/after; Recent actions shows ref digest transitions and finding deltas
 - Added reusable GitHub Actions CI template (`docs/ci-template.yml`) and CI/CD guide (`docs/ci-cd.md`) covering build/test/Trivy/SBOM/optional Cosign signing and immutable digest publishing
-- Added **Deploy catalog** on the Updates page and `GET /api/security/catalog`: compose projects/services mapped to image refs, auto-update/manual policy, patch state, rollout mode and latest deploy status
 - Private registry support: opt-in `DOCKER_CONFIG=/auth` path is passed to compose/copa child processes (mount a read-only Docker config); all other Captain env secrets remain hidden from jobs
 - Patch-expiry policy: applied patches are flagged as `patch stale` / `patch older than Nd` when upstream has a newer build/version or when older than `PATCH_MAX_AGE_DAYS` (default 30, 0 disables), prompting update/re-patch or revert
 - App package section shows a copyable **CI patch workflow** (`Dockerfile.patch` + workflow pointer) alongside the local patch command so app fixes can be built/scanned/published as an immutable CI image
-- Deployment policy controls: `POLICY_REQUIRE_DIGEST_PIN`, `POLICY_BLOCK_MAJOR_VERSIONS`, `POLICY_REQUIRE_HEALTH_CHECK`, `POLICY_REQUIRE_APPROVAL`; policies are exposed in catalog/auto-update UI and enforced for eligibility/health/auto-run
-- Update all confirmation reminds users that **Scan to compare** on an image’s Updates tab previews fixed/remaining/new findings for candidate tags/digests before switching
+- `POLICY_REQUIRE_HEALTH_CHECK=true` keeps the health gate on even when `DEPLOY_HEALTH_CHECK=false`
 - Audit log export and policy/report API: JSON/CSV audit exports (`/api/security/audit`, `/api/security/audit.csv`) with Updates page export links, plus `/api/security/report` summarizing policies, latest deploys and action counts
 - Backup/restore of Captain state: versioned allow-listed JSON export (`GET /api/system/backup`) and atomic restore (`POST /api/system/restore`, restart required) with host-volume migration guide in `docs/backup.md`
-- Optional inbound CI webhook (`POST /api/webhooks/ci` with `CAPTAIN_WEBHOOK_TOKEN`) to trigger update checks or updates for a project/all from CI; timing-safe token check and read-only/disabled safeguards
-- Approval queue for scheduled updates: when `POLICY_REQUIRE_APPROVAL=true`, scheduled runs create pending approvals (`auto-update.json`) with Approve/Dismiss buttons in Automatic updates and `POST /api/security/auto-update/approve|dismiss`
+- Optional inbound CI webhook (`POST /api/webhooks/ci` with `CAPTAIN_WEBHOOK_TOKEN`) to trigger update checks, or a pull-and-recreate of one project, from CI; timing-safe token check and read-only/disabled safeguards
 - Granular API bearer-token roles: `CAPTAIN_VIEWER_TOKEN` (read-only), `CAPTAIN_OPERATOR_TOKEN` (actions, restore blocked), `CAPTAIN_ADMIN_TOKEN` (all); timing-safe matching, `/api/me` returns role
-- Project environment labels via `CAPTAIN_ENVIRONMENTS` (e.g. `prod:shop,api;staging:dev-shop`), surfaced in Deploy catalog/API policies
+- Project environment labels via `CAPTAIN_ENVIRONMENTS` (e.g. `prod:shop,api;staging:dev-shop`)
 - SSO via trusted reverse-proxy/OIDC-proxy header (`CAPTAIN_SSO_HEADER`, `CAPTAIN_SSO_TRUST_PROXY=true`, `TRUST_PROXY`, `CAPTAIN_SSO_ROLE`) with viewer/operator/admin enforcement and `/api/me` user/role reporting
-- Environment-aware promotion: healthy `staging` projects can be promoted to another environment from Deploy catalog (`POST /api/projects/:name/promote`), running the target through normal update, health gate and rollback with a `promote` action record
+- Environment-aware promotion: healthy `staging` projects can be promoted to another environment (`POST /api/projects/:name/promote`, API only), running the target through normal update, health gate and rollback with a `promote` action record
 - Added starter compose templates under `docs/templates/` (web app + Postgres, Postgres, Uptime Kuma) with localhost bindings, healthchecks, pinned tags, named volumes and bounded logging
-- Added in-app **Starter templates** gallery on Updates page (`GET /api/templates`) with copyable compose templates and safe defaults
+- Added in-app **Starter templates** gallery on the Updates page (`GET /api/templates`) with copyable compose templates and safe defaults
 - Patched copies (system and app-patched) can be switched in one click: Captain retags the copy onto the tags the containers use and force-recreates those services, records the previous image per tag in `/data/applied-patches.json`, reverts automatically if recreating fails, and has a **Revert to original image** button
 - Modals and the log drawer trap keyboard focus and restore it on close; error banners are announced to screen readers
 - CI runs ESLint for the server and web app and the web unit tests (`node --test`)

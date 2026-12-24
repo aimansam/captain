@@ -57,7 +57,6 @@ export function createAudit(ctx) {
       generatedAt: Date.now(),
       policies: {
         ...deployPolicy(),
-        maintenanceWindow: process.env.MAINTENANCE_WINDOW || null,
         rolloutOneByOne: process.env.ROLLOUT_ONE_BY_ONE === 'true',
         minFreeDiskMb: Number(process.env.MIN_FREE_DISK_MB ?? 2048),
         patchMaxAgeDays: ctx.PATCH_MAX_AGE_DAYS,
