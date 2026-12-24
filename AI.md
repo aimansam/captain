@@ -128,6 +128,9 @@ Web (`web/src/`): React app grouped by feature.
   `execCommand('insertText')`.
 - `styles.css`: global design tokens and component styles. Use CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
+  Font sizes and grid column widths are in `rem`, and icons in `em`, so the header's text size
+  setting (`data-text` on `<html>`, 14/16/18/20px root) scales everything: don't add `px` font sizes.
+  The Inter font is bundled in `web/src/assets/fonts/` with its OFL license; don't load fonts from a CDN.
 
 ## High-risk areas and conventions
 

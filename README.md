@@ -109,6 +109,7 @@ volumes:
 - **Logs**: the last 200 lines of any container, in its drawer next to the list.
 - **Search and filter** by name, image, project or port number (`8080`, `53/udp`). **Search** in the header (⌘K, Ctrl+K or `/`) jumps to any container, compose project, image or page from anywhere; a port number finds the container that publishes it.
 - **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
+- **Text size**: the **Aa** button in the top bar makes text smaller or bigger (Compact, Default, Large, Larger), and is remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](web/src/assets/fonts/Inter-LICENSE.txt)).
 - **Light**: one small container, no external database (state is in a bundled SQLite file), no agent.
 
 | Dashboard | Container details and logs |
@@ -336,4 +337,4 @@ Ideas and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled Inter font is under the [SIL Open Font License 1.1](web/src/assets/fonts/Inter-LICENSE.txt).

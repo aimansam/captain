@@ -1,5 +1,5 @@
 const base = {
-  width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+  width: '1.15em', height: '1.15em', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
   strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
 };
 
@@ -20,7 +20,7 @@ export const Search = () => (
   <svg {...base}><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
 );
 export const Anchor = () => (
-  <svg {...base} width="22" height="22">
+  <svg {...base} width="1.6em" height="1.6em">
     <circle cx="12" cy="5" r="2" /><line x1="12" y1="7" x2="12" y2="21" />
     <path d="M5 12H3a9 9 0 0 0 18 0h-2" /><line x1="8" y1="11" x2="16" y2="11" />
   </svg>
@@ -32,7 +32,7 @@ export const Layers = () => (
   <svg {...base}><polygon points="12 3 3 8 12 13 21 8 12 3" /><polyline points="3 12 12 17 21 12" /><polyline points="3 16 12 21 21 16" /></svg>
 );
 export const Shield = () => (
-  <svg {...base} width="13" height="13"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" /></svg>
+  <svg {...base} width=".95em" height=".95em"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" /></svg>
 );
 export const Sun = () => (
   <svg {...base}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -44,10 +44,10 @@ export const Monitor = () => (
   <svg {...base}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
 );
 export const Lock = () => (
-  <svg {...base} width="11" height="11"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+  <svg {...base} width=".8em" height=".8em"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
 );
 export const External = () => (
-  <svg {...base} width="11" height="11"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+  <svg {...base} width=".8em" height=".8em"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
 );
 export const Plug = () => (
   <svg {...base}><path d="M9 2v6M15 2v6" /><path d="M6 8h12v4a6 6 0 0 1-12 0V8z" /><path d="M12 18v4" /></svg>

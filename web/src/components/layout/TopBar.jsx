@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { href } from '../../router.js';
 import { LogOut, Search } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import TextSize from './TextSize.jsx';
 
 /** One figure in the header's stat line; a link when it has somewhere to go. */
 function Stat({ label, value, hint, to, tone }) {
@@ -65,6 +66,7 @@ export default function TopBar({ title, strip, tabs, readOnly, demo, onLogout, o
           )}
           {readOnly && <span className="pill">read-only</span>}
           {demo && <span className="pill warn">demo</span>}
+          <TextSize />
           <ThemeToggle />
           <button className="icon" onClick={onLogout} aria-label="Log out" title="Log out"><LogOut /></button>
         </div>
