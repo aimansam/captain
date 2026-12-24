@@ -6,12 +6,28 @@ updates:
     groups:
       actions: { patterns: ["*"] }
 
+  # eslint and @eslint/* only install at matching majors, so they always come as one PR.
   - package-ecosystem: npm
-    directories: [/server, /web]
+    directory: /server
     schedule: { interval: weekly }
     groups:
+      eslint: { patterns: ["eslint", "@eslint/*"] }
       minor-and-patch:
         update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    groups:
+      eslint: { patterns: ["eslint", "@eslint/*"] }
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # eslint-plugin-react 7.x supports ESLint up to 9. Drop this once it supports 10.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /
