@@ -9,7 +9,8 @@ async function request(path, options = {}) {
   if (res.status === 401 && path !== '/login') throw new UnauthorizedError();
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `request failed (${res.status})`);
+    // `line` points the compose editor at the line `docker compose config` complained about.
+    throw Object.assign(new Error(body.error || `request failed (${res.status})`), { status: res.status, line: body.line ?? null });
   }
   return res;
 }
@@ -35,6 +36,24 @@ export const api = {
   rollbackProject: (name) =>
     json(`/projects/${encodeURIComponent(name)}/rollback`, { method: 'POST', body: '{}' }),
   job: (id) => json(`/jobs/${id}`),
+  composeFiles: (project, { fix = null, image = null } = {}) => {
+    const q = new URLSearchParams();
+    if (fix) {
+      q.set('container', fix.container);
+      q.set('check', fix.check);
+      if (fix.accept) q.set('accept', '1');
+    } else if (image) {
+      q.set('from', image.from);
+      q.set('to', image.to);
+    }
+    const qs = q.toString();
+    return json(`/projects/${encodeURIComponent(project)}/compose${qs ? `?${qs}` : ''}`);
+  },
+  composeVersion: (project, id) => json(`/projects/${encodeURIComponent(project)}/compose/versions/${encodeURIComponent(id)}`),
+  composeSave: (project, body) =>
+    json(`/projects/${encodeURIComponent(project)}/compose`, { method: 'PUT', body: JSON.stringify(body) }),
+  composeRestore: (project, id, rebuild = false) =>
+    json(`/projects/${encodeURIComponent(project)}/compose/restore`, { method: 'POST', body: JSON.stringify({ id, rebuild }) }),
   securityChecks: () => json('/security/checks'),
   securityStatus: () => json('/security/status'),
   securityProgress: () => json('/security/progress'),

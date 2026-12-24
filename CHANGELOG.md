@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Compose editor**: each project card has a **Compose** link that shows the project's compose files. With `COMPOSE_EDIT=true` and the project folder mounted without `:ro`, admins can edit them: **Review changes** shows a diff and runs `docker compose config` first, saving refuses a file changed on disk since it was opened, the previous text is kept (last 20 per project) for **History** and restore, and **Save and rebuild** puts the old file back if the rebuild, its health check or a later **Roll back** fails. Off by default in your own compose file, admin-only (reading included), refused in `READ_ONLY` mode
+- The install script now turns everything on by default: it finds the folders of the host's compose projects (from container labels, on every run) and mounts them at the same path with the compose editor on, so Rebuild and editing work without options. `--stacks DIR` still picks folders by hand, `--stacks none` mounts none, and `--no-compose-edit` mounts them read-only. Earlier installs pick up these defaults on their next run
+- **Edit in compose** under **Show fix**, and **Edit in <project>’s compose** on the Update tab, open the editor with the change already made for you to review; changes Captain can't make safely say why and point at the line
 - Removed four settings that stopped doing anything when automatic updates went away: `POLICY_REQUIRE_DIGEST_PIN`, `POLICY_BLOCK_MAJOR_VERSIONS`, `POLICY_REQUIRE_APPROVAL` and `MAINTENANCE_WINDOW`. They are no longer listed in `.env.example` or reported by `/api/security/report`; `POLICY_REQUIRE_HEALTH_CHECK` stays
 - Server lint moved to ESLint 10; the web app stays on ESLint 9 until `eslint-plugin-react` supports 10, and Dependabot now bumps `eslint` and `@eslint/*` together
 - Docs: `docs/architecture.md`, `roadmap.md` and the 0.5.0 notes below no longer describe Update all, automatic updates, approval queues or the Deploy catalog as current features

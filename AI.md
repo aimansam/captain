@@ -82,7 +82,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
   locks, notifications, policy, job errors.
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
-- `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates.
+- `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
+  the compose editor (`compose-editor.js`) and its pure text edits (`compose-text.js`).
 - `security/`: Trivy scanner and parsing, config checks, security score, image detail/list
   assembly, findings/remedies, update checks, patch targets.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
@@ -155,6 +156,12 @@ Web (`web/src/`): React app grouped by feature.
   compose; Captain shows newer builds/versions (including `latest` candidates), comparisons, and
   copyable commands.
 - Manual project rebuild remains available. Keep compose path safety checks and read-only guards.
+- Never change compose files without the person reviewing the change. The compose editor
+  (`deploy/compose-editor.js`) writes only on an explicit save of text the person has seen as a
+  diff, behind `COMPOSE_EDIT=true`, admin-only, refused in `READ_ONLY` mode, validated with
+  `docker compose config`, refused on a stale `baseHash`, and recorded in history so it can be
+  restored. Proposals (`deploy/compose-text.js`) only prefill the editor; they never save. A
+  rollback restores the file only if it still matches the edit (`hashAfter`). Keep these guards.
 - The Deploy catalog panel and `GET /api/security/catalog` were removed; project promote/rollback
   backend endpoints remain. Recent actions live on the **Changes** page, not Updates.
 

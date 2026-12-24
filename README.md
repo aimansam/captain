@@ -4,7 +4,7 @@
 
 **Secure your Docker containers: audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard.**
 
-Captain scores how secure your setup is, shows which containers are misconfigured or exposed and which images carry known vulnerabilities, and tells you what to fix first. Then it lets you fix things from the same page: copy the compose change, update or patch an image, start, stop and rebuild, and clean up with a preview of exactly what will be removed.
+Captain scores how secure your setup is, shows which containers are misconfigured or exposed and which images carry known vulnerabilities, and tells you what to fix first. Then it lets you fix things from the same page: copy the compose change (or review and save it in the built-in compose editor), update or patch an image, start, stop and rebuild, and clean up with a preview of exactly what will be removed.
 
 [![CI](https://github.com/aimansam/captain/actions/workflows/ci.yml/badge.svg)](https://github.com/aimansam/captain/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/aimansam/captain)](https://github.com/aimansam/captain/releases)
@@ -23,7 +23,7 @@ Run this on the Linux machine whose containers you want to watch (needs Docker a
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
 ```
 
-It writes `docker-compose.yml` and `.env` to `/opt/captain` (`~/captain` when not root), generates a password, starts Captain and prints the address and password. If your user can't use Docker, pipe it to `sudo sh` instead. Run it again to upgrade; your password and settings are kept. Options go after `sh -s --`:
+It writes `docker-compose.yml` and `.env` to `/opt/captain` (`~/captain` when not root), generates a password, starts Captain and prints the address and password. Everything is on by default: it finds the folders of your compose projects (from the containers on the host) and mounts each at the same path, so [Rebuild](#enabling-rebuild) and the [compose editor](#editing-compose-files) work straight away. Run it again after adding a compose project to mount its folder too. If your user can't use Docker, pipe it to `sudo sh` instead. Run it again to upgrade; your password and settings are kept. Options go after `sh -s --`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000 --bind 127.0.0.1
@@ -37,7 +37,8 @@ curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/insta
 | `--password PASS` | Use this password instead of a generated one |
 | `--version TAG` | Run a specific release, e.g. `0.2.0` (default `latest`) |
 | `--read-only` | View-only dashboard |
-| `--stacks DIR` | Mount a folder of compose projects read-only to enable [Rebuild](#enabling-rebuild); repeatable |
+| `--stacks DIR` | Mount only this folder of compose projects instead of finding them; repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
+| `--no-compose-edit` | Mount the project folders read-only: view and Rebuild, but no editing in Captain (`--compose-edit` turns it back on) |
 
 To remove it, run the uninstall script. It removes Captain's container, network, image and the folder the install script made, and asks before deleting its data volume. A folder the install script didn't create, such as a git clone, is left alone, and so are your other containers.
 
@@ -99,6 +100,7 @@ volumes:
 - **One-click control**: start, stop and restart any container. Stopping Captain itself is blocked.
 - **Compose projects**: containers are grouped by project, with a single **Up** and **Down** button per project. Down only stops containers; nothing is removed.
 - **Rebuild a project**: one click runs `docker compose up -d --build` with live output, optionally pulling newer images first. Containers whose image or settings changed are recreated; volumes are kept. See [Enabling Rebuild](#enabling-rebuild).
+- **Compose editor**: view each project's compose files, and (opt-in) edit them with a reviewed diff, a `docker compose config` check, history and undo, and a rebuild that puts the old file back if it fails. **Show fix** and the Update tab can open the editor with the change already made. See [Editing compose files](#editing-compose-files).
 - **Auto-start switch**: choose per container whether it comes back after a reboot or Docker restart (`unless-stopped` vs `no`).
 - **Cleanup with a preview**: see stopped containers, unused images, dangling images, build cache, unused networks and unused volumes, then tick exactly what to remove. Containers and volumes are grouped by compose project, biggest volumes first, with leftover anonymous volumes in a group of their own. Only containers that are safe to drop are pre-selected: stopped 7+ days, part of a compose project (so compose can recreate them) and holding no data outside a volume. Ones that do hold data are flagged with how much. **Unused images and volumes are never pre-selected**, because deleting a volume destroys its data. Running containers, images in use and in-use volumes are refused, and the result shows the space freed per type.
 - **Open vs internal ports**: each container shows two labelled groups. **Open** ports are published on the host, so you can reach them from your network (click one to open it); a lock marks ports open only to the Docker host. **Internal** ports are what the container listens on inside Docker; one that isn't open can only be reached by other containers on the same network. Ranges are collapsed and UDP is marked. The **Ports** page lists every open port in one table sorted by port number, with an **Internal only** section below it; it flags ports wanted by two containers, tells you when a port number is free, and names containers on the host network (whose ports Docker can't list).
@@ -170,7 +172,7 @@ services:
 
 Captain's own Docker socket mount is accepted automatically. Containers with a high or medium finding get a small badge on the main dashboard.
 
-Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Fixes that replace or edit lines mark the old ones and copy only the added lines, and a note warns when a key like `environment:` may already exist in your service. Captain doesn't edit your files: copy the change, then apply it with `docker compose up -d` or **Rebuild**. The **Changes** page lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
+Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Fixes that replace or edit lines mark the old ones and copy only the added lines, and a note warns when a key like `environment:` may already exist in your service. Copy the change and apply it with `docker compose up -d` or **Rebuild**, or press **Edit in compose** to have Captain make the change in the file for you to review and save (see [Editing compose files](#editing-compose-files)). The **Changes** page lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
 
 **Vulnerabilities** scans the images used by running containers with Trivy; images used only by stopped containers aren't included in the list or score. Images that come into use unscanned are scanned automatically, **Scan all** skips images already scanned (use **Rescan** on one image to force it), and scans run two at a time once the database is ready. Open an image to see each CVE, its package, the fixed version and a link to details. Images are sorted **Fix first** by default: fixable critical and high findings first, weighed by how reachable the image's containers are (see [Security score](#security-score)); you can also sort by number of findings or by name.
 
@@ -191,7 +193,7 @@ Security has five pages in the sidebar: **Overview** (the score), **Config check
 
 - **Check for updates** asks each image's registry whether its tag has a newer build, and lists newer patch, minor and major versions of the same tag line (`1.27-alpine` → `1.29-alpine`). Only public registry metadata is read, anonymously; nothing is pulled. Images that aren't in a public registry are marked *built here*.
 - **Scan to compare** scans a newer build or version straight from its registry and says how many findings it fixes, how many remain and how many it brings. Newer software sometimes has new findings of its own, so compare before you switch.
-- **Updates are advisory**: Captain no longer runs **Update all**, scheduled/automatic updates, or edits compose image tags. The Updates page shows newer builds, newer versions (including the `latest` tag) and what each would fix, with copyable compose lines and pull commands so your CI/CD pipeline or compose workflow can apply them. The Update tab also lists which bind mounts and volumes to back up first.
+- **Updates are advisory**: Captain no longer runs **Update all** or scheduled/automatic updates, and never changes compose image tags on its own. The Updates page shows newer builds, newer versions (including the `latest` tag) and what each would fix, with copyable compose lines and pull commands so your CI/CD pipeline or compose workflow can apply them. **Edit in <project>’s compose** opens the project's file with the new tag filled in, for you to review and save in the [compose editor](#editing-compose-files) (saving needs `COMPOSE_EDIT=true`). The Update tab also lists which bind mounts and volumes to back up first.
 - Use **Patch** for images without a newer upstream image: it fixes system and app packages in a local `<tag>-patched` copy and can switch containers to it.
 - **Recent actions** on the Changes page records updates, rebuilds, patches, applies, reverts, rollbacks and cleanup with status, timing, errors and log links. History is kept in `/data/captain.db` (legacy `/data/action-history.json` is imported automatically); retention is set with `ACTION_HISTORY_MAX` (default 200) and `ACTION_HISTORY_DAYS` (default 90). The section loads independently of the rest of the page, keeps the last list if a refresh fails, and polls while actions are running; repeatable actions with the same key are deduped while active.
 - **Fix packages** lists each package with fixes and the lowest version that fixes it, system packages and app libraries apart, with the base system (flagged when it's end of life), even on images with more than 500 findings. If a newer upstream build or version exists, a banner points you to the Update tab first; if the scan is old or still running, it says so (and old scans offer a rescan). For images you build, it gives the upgrade line for your Dockerfile; for app libraries it gives per-package commands and a one-line terminal command that builds the `<tag>-patched` copy.
@@ -218,7 +220,7 @@ On an image's **Fix packages** page, **Patch** runs [copa](https://github.com/pr
 
 ## Enabling Rebuild
 
-Rebuild needs the compose files, which live on your host, not in Docker. Mount the folders that hold your compose projects **read-only, at the same path as on the host**:
+The install script does this for you. Rebuild needs the compose files, which live on your host, not in Docker. Otherwise, mount the folders that hold your compose projects **read-only, at the same path as on the host**:
 
 ```yaml
 services:
@@ -236,6 +238,29 @@ Captain reads each project's location from its compose labels and shows a **Rebu
 - Rebuild runs the build steps in your compose files, so only mount folders you trust. It's disabled in `READ_ONLY` mode.
 - The image includes the Docker CLI, Compose and Buildx for this feature, which makes it larger than a bare Node image.
 
+## Editing compose files
+
+Each project card has a **Compose** link that shows the project's compose files (read from the same labels as Rebuild). Viewing needs only a read-only mount. Editing is off until you turn it on:
+
+```yaml
+services:
+  captain:
+    environment:
+      COMPOSE_EDIT: "true"
+    volumes:
+      - /srv/stacks:/srv/stacks          # writable now: no :ro
+```
+
+The install script turns this on by default (`--no-compose-edit` turns it off). Then:
+
+- **Nothing is saved without review.** **Review changes** shows a line diff and runs `docker compose config` on the new text (the file is never touched for this). Errors point at the line and **Go to line** jumps there. Saving refuses a file that changed on disk since you opened it, files over 256 KB, and files that are mounted read-only.
+- **Every save is undoable.** Captain keeps the text from before each save (the last 20 per project, in `/data/captain.db`; not included in backups, since compose files can hold passwords), and **History** lets you review and restore any of them. Saves and restores are listed in **Recent actions**.
+- **Save and rebuild** saves, then rebuilds the project with the health gate on. If the rebuild or health check fails, or you press **Roll back** later, the previous file is put back too, unless you edited it again in the meantime.
+- **Fixes come ready-made.** **Edit in compose** under **Show fix**, and **Edit in <project>’s compose** on the Update tab, open the editor with the change already applied for you to review. When a change can't be made safely (a key written on one line, an image set through a variable), Captain says why and which line to edit by hand.
+- If the folder is a git repository, Captain says so: commit the change there too.
+- The file is rewritten in place, so its owner and permissions stay the same. Line endings are kept.
+- Only admins can view or edit compose files (session login, admin token or SSO admin role); they can hold passwords. Editing is refused in `READ_ONLY` mode, and Captain can't rebuild its own project after an edit.
+
 ## Configuration
 
 | Variable | Default | Description |
@@ -246,6 +271,7 @@ Captain reads each project's location from its compose labels and shows a **Rebu
 | `SECURE_COOKIE` | `false` | Set `true` when served over HTTPS. |
 | `TRUST_PROXY` | `false` | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
 | `READ_ONLY` | `false` | View-only mode: every action and cleanup is disabled. |
+| `COMPOSE_EDIT` | `false` | Let admins edit compose files in Captain. The project folders must be mounted without `:ro`. See [Editing compose files](#editing-compose-files). |
 | `SCAN_INTERVAL_HOURS` | `0` | Rescan images automatically every N hours (`0` = only when you press Scan). |
 | `TRIVY_DB_REPOSITORY` | Trivy default | Mirror for the vulnerability database, e.g. `public.ecr.aws/aquasecurity/trivy-db`. |
 | `COPA_BUILDKIT_ADDR` | Docker's BuildKit | BuildKit address for **Patch**, for Docker setups without the containerd image store, e.g. `docker-container://buildkitd` or `tcp://buildkitd:1234`. |
@@ -259,7 +285,7 @@ Captain mounts the Docker socket. **Anyone who can sign in can control every con
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 
-Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch all, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag (alongside patch records and scan results in the same database) so it can be restored. It contacts image registries only when you press **Check for updates** or **Scan to compare**. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers, and it writes compose files only when `COMPOSE_EDIT=true` and an admin saves a reviewed change. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch all, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag (alongside patch records and scan results in the same database) so it can be restored. It contacts image registries only when you press **Check for updates** or **Scan to compare**. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Troubleshooting
 

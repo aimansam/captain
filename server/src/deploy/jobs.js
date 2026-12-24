@@ -90,7 +90,11 @@ export function createJobs(ctx) {
     }
     if (jobStatusResult === 'failed') {
       const prevRec = ctx.deployStore.get(project);
-      if (prevRec) ctx.deployStore.set(project, { ...prevRec, status: 'rolled-back', rolledBackAt: Date.now(), rollbackReason: 'rolling update failed' });
+      const reason = prevRec?.composeEdit ? 'rebuild after a compose edit failed' : 'rolling update failed';
+      if (prevRec) ctx.deployStore.set(project, { ...prevRec, status: 'rolled-back', rolledBackAt: Date.now(), rollbackReason: reason });
+      if (ctx.compose?.restoreForRollback(project, prevRec?.composeEdit)) {
+        console.error(`[deploy] ${project}: ${reason}; restored the previous ${prevRec.composeEdit.file}`);
+      }
       for (const { ref, imageId } of snapshot) {
         const parts = tagParts(ref);
         if (!parts) continue;
@@ -104,9 +108,9 @@ export function createJobs(ctx) {
       if (isRebuildable(spec)) {
         try {
           const j = trackedJob(`rollback ${project}`, [recreateCommand(project, { dir: spec.dir, files: spec.files })], {
-            kind: 'rollback', target: project, locks: [project], detail: 'rolling update failed',
+            kind: 'rollback', target: project, locks: [project], detail: reason,
           });
-          ctx.notify({ type: 'rollback', project, reason: 'rolling update failed', jobId: j.jobId });
+          ctx.notify({ type: 'rollback', project, reason, jobId: j.jobId });
         } catch { /* reported by job */ }
       }
       return;
@@ -163,7 +167,9 @@ export function createJobs(ctx) {
     if (actionId) ctx.actionLog.update(actionId, { status: 'rolled-back', error: `health gate failed: ${result.reason}` });
     const prevRec = ctx.deployStore.get(project);
     if (prevRec) ctx.deployStore.set(project, { ...prevRec, status: 'rolled-back', rolledBackAt: Date.now(), rollbackReason: result.reason });
-    if (!restored) {
+    // A deploy started by Save and rebuild also gets its previous compose file back.
+    const composeRestored = Boolean(ctx.compose?.restoreForRollback(project, prevRec?.composeEdit));
+    if (!restored && !composeRestored) {
       console.error(`[deploy] ${project}: no previous image tags to restore; recreate manually`);
       ctx.actionLog.add({
         kind: 'rollback', target: project, project, status: 'failed', at: Date.now(), endedAt: Date.now(),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
+import { composeHref } from '../../router.js';
 
 // Render `inline code` in catalog and fix text.
 export const Text = ({ children }) => String(children).split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
@@ -144,7 +145,9 @@ export function FixBlock({ id, check }) {
       )}
       {hasChange && c && (
         <p className="muted small">
-          Then apply it: <code>docker compose up -d {c.service}</code> in <code>{dirOf(c.files[0])}</code>, or Rebuild the project.
+          <a className="btn-link small-btn" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>{' '}
+          Captain makes this change in the file for you to review and save, or copy it and apply it yourself:{' '}
+          <code>docker compose up -d {c.service}</code> in <code>{dirOf(c.files[0])}</code>, or Rebuild the project.
         </p>
       )}
       <button className="link small" onClick={() => setAccept(!accept)}>
@@ -159,6 +162,12 @@ export function FixBlock({ id, check }) {
             copyLabel={acceptRemoves ? 'Copy added lines' : undefined}
           />
           {acceptRemoves && <p className="muted small">Remove the lines marked −, then add the lines marked +.</p>}
+          {c && (
+            <p className="muted small">
+              <a className="btn-link ghost small-btn" href={composeHref(c.project, { fix: { container: id, check, accept: true } })}>Edit in compose</a>{' '}
+              to add the label in the file.
+            </p>
+          )}
         </>
       )}
     </div>

@@ -53,8 +53,14 @@ export function createApp({
   app.use(requestLogger);
   const jsonSmall = express.json({ limit: '10kb' });
   const jsonRestore = express.json({ limit: '5mb' });
+  // A compose file (up to 256 KB) grows when JSON-escaped.
+  const jsonCompose = express.json({ limit: '1mb' });
+  const COMPOSE_PATH = /^\/api\/projects\/[^/]+\/compose$/;
   app.use('/api/system/restore', jsonRestore);
-  app.use((req, res, next) => (req.path === '/api/system/restore' ? next() : jsonSmall(req, res, next)));
+  app.use((req, res, next) => {
+    if (req.path === '/api/system/restore') return next();
+    return (COMPOSE_PATH.test(req.path) ? jsonCompose : jsonSmall)(req, res, next);
+  });
 
   app.use('/api', (req, res, next) =>
     SAFE_METHODS.has(req.method) || sameOrigin(req) ? next() : res.status(403).json({ error: 'cross-origin request refused' }));
@@ -124,6 +130,9 @@ export function createApp({
       ? res.status(403).json({ error: 'read-only mode' })
       : next();
 
+  // Compose files can hold inline secrets, and editing them is host-level power: admins only,
+  // reading included.
+  const ADMIN_ONLY = /^\/projects\/[^/]+\/compose(?:\/|$)/;
   const tokenAuth = (req, res, next) => {
     if (!/^Bearer\s+/i.test(req.get('authorization') || '')) {
       const user = ssoUser(req);
@@ -134,6 +143,7 @@ export function createApp({
       if (ssoRole === 'operator' && req.method !== 'GET' && req.path === '/system/restore') {
         return res.status(403).json({ error: 'SSO admin role required' });
       }
+      if (ssoRole !== 'admin' && ADMIN_ONLY.test(req.path)) return res.status(403).json({ error: 'SSO admin role required' });
       return next();
     }
     const role = tokenRole(req);
@@ -142,6 +152,7 @@ export function createApp({
     if (role === 'operator' && req.method !== 'GET' && req.path === '/system/restore') {
       return res.status(403).json({ error: 'admin token required' });
     }
+    if (role !== 'admin' && ADMIN_ONLY.test(req.path)) return res.status(403).json({ error: 'admin token required' });
     req.captainRole = role;
     return next();
   };

@@ -5,7 +5,7 @@
 ## Product principles
 
 - **Existing Docker hosts first.** Work with the compose projects, labels, mounts and registries people already have.
-- **Never rewrite compose files.** Recommend, retag, recreate and revert; do not silently edit source-of-truth configuration.
+- **Never change compose files without review.** Recommend, retag, recreate and revert. The opt-in compose editor (`COMPOSE_EDIT=true`) writes a file only after the person has seen the diff and pressed Save, keeps the previous version and can undo it; nothing edits compose files automatically.
 - **Pull-based CD, not a build farm.** Building source images belongs in CI. Captain deploys immutable results and handles recovery.
 - **Prefer upstream fixes over runtime patches.** Copa is a temporary mitigation; upstream updates and CI-built images are the supported path.
 - **Safety before automation.** Preflight checks, health gates, rollback, retention and clear failure reasons are product features, not edge cases.
@@ -18,6 +18,7 @@
 - Copa OS package patching with auto-switch, backups, revert and `TMPDIR` prep handling.
 - App-patch build commands with labelled images and automatic switch when detected.
 - Advisory update checks (newer builds, versions and `latest`) with compare scans and copyable commands; updates themselves go through CI/CD or compose. Manual project rebuild with health gate, rollback and action history.
+- Compose view per project and an opt-in, reviewed compose editor (diff, `docker compose config` check, history/undo, save-and-rebuild with rollback), prefilled from **Show fix** and the Update tab.
 - Cleanup preview and removal for containers, images, volumes and build cache.
 - Self-contained deployment, login/read-only mode, host/origin checks and debug details.
 
@@ -57,6 +58,7 @@
 - [ ] ~~Deploy-catalog view mapping compose projects/services to image repositories~~ — shipped, then removed in 0.5.0 along with automatic updates; project promote/rollback endpoints remain.
 - [x] Support private registry credentials via an opt-in read-only `DOCKER_CONFIG` path (e.g. `/auth/config.json`) passed only to compose/copa child processes without inheriting other secrets; registry update metadata checks remain anonymous/public.
 - [x] Guided CI app-patch flow: Image page shows a copyable `Dockerfile.patch` + CI workflow snippet alongside the local one-liner, pointing to the shared CI template for immutable scan/publish.
+- [x] Reviewed compose editor (`COMPOSE_EDIT=true`, writable mount): validated diff before saving, per-project history with restore, save-and-rebuild that restores the file on rollback, and **Edit in compose** proposals from config fixes and image updates.
 - [x] Patch-expiry policy: applied patches are flagged when an upstream build/version is newer or older than `PATCH_MAX_AGE_DAYS` (default 30, 0 disables), with image-detail prompt and list badge to update/re-patch or revert.
 - [x] Candidate pre-scan/diff: image Updates tab **Scan to compare** scans candidate tags/digests from the registry and shows fixed/remaining/new findings before switching (registry metadata/compare remains best-effort for public registries).
 - [x] Policy controls via env: `POLICY_REQUIRE_HEALTH_CHECK` forces the health gate. (Digest-pin, major-version and approval policies were removed with automatic updates in 0.5.0.)
@@ -84,7 +86,7 @@
 ## Non-goals
 
 - Replacing GitHub Actions, GitLab CI or other build systems.
-- Editing user compose files or environment secrets automatically.
+- Editing user compose files or environment secrets automatically (the compose editor only saves changes the person has reviewed).
 - General-purpose remote shell/command execution.
 - Kubernetes/Argo/Flux cluster orchestration.
 - Permanent runtime patching of app libraries outside CI or upstream images.

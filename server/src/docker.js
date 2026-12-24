@@ -10,7 +10,8 @@ import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
 import { createScoreHistory } from './security/score.js';
-import { configureJobs } from './deploy/rebuild.js';
+import { checkComposeConfig, composeSpec, configureJobs, validProjectName } from './deploy/rebuild.js';
+import { createComposeEdits, createFsComposeIo } from './deploy/compose-editor.js';
 import { createPatchState } from './patching/patch-state.js';
 import { createContainers, detectSelfId } from './containers/containers.js';
 import { createCleanup } from './containers/cleanup.js';
@@ -115,6 +116,23 @@ ctx.jobs = createJobs(ctx);
 ctx.apply = createApply(ctx);
 ctx.patches = createPatch(ctx);
 ctx.deploy = createDeploy(ctx);
+ctx.compose = createComposeEdits({
+  dataDir,
+  io: createFsComposeIo(fs),
+  validate: checkComposeConfig,
+  resolveProject: async (name) => {
+    if (!validProjectName(name)) throw httpError(400, 'bad project name');
+    const items = await docker.listContainers({ all: true, filters: { label: [`${PROJECT_LABEL}=${name}`] } });
+    if (!items.length) throw httpError(404, 'project not found');
+    const spec = composeSpec(items[0].Labels);
+    if (!spec) throw httpError(409, "This project's containers don't record their compose files.");
+    return { spec, self: items.some((c) => isSelf(c.Id)) };
+  },
+  fixFor: (id, check) => ctx.securityConfig.securityFix(id, check),
+  startRebuild: (project, opts) => ctx.deploy.startRebuild(project, opts),
+  locks: ctx.projectLocks,
+  actionLog: ctx.actionLog,
+});
 ctx.securityRead = createSecurityRead(ctx);
 ctx.securityImage = createSecurityImage(ctx);
 ctx.catalog = createCatalog(ctx);
@@ -193,6 +211,12 @@ export const startRebuild = ctx.deploy.startRebuild;
 export const getJob = ctx.jobs.jobStatus;
 export const promoteProject = ctx.catalog.promoteProject;
 export const rollbackProject = ctx.catalog.rollbackProject;
+
+// compose editor
+export const composeFiles = ctx.compose.composeFiles;
+export const composeVersion = ctx.compose.composeVersion;
+export const composeSave = ctx.compose.composeSave;
+export const composeRestore = ctx.compose.composeRestore;
 
 // security config checks
 export const securityChecks = ctx.securityConfig.securityChecks;
