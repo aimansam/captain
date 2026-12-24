@@ -38,6 +38,9 @@ jobs:
           npm run lint
           npm run build
       - name: Build image
-        run: docker build -t captain:ci .
-      - name: Lint install scripts
-        run: shellcheck -s sh scripts/install.sh scripts/uninstall.sh
+        run: docker build --pull -t captain:ci .
+      # Fails on fixable high and critical findings in the image's Alpine and Node packages.
+      - name: Scan image
+        run: sh scripts/scan-image.sh captain:ci
+      - name: Lint shell scripts
+        run: shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh

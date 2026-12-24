@@ -1,7 +1,7 @@
 # Tool versions are global so the final image can report them (System page); the release workflow
 # sets CAPTAIN_VERSION from the tag.
-ARG TRIVY_VERSION=0.76.2
-ARG COPA_VERSION=0.15.1
+ARG TRIVY_VERSION=0.77.0
+ARG COPA_VERSION=0.16.0
 ARG CAPTAIN_VERSION=
 
 FROM --platform=$BUILDPLATFORM node:26-alpine AS web
@@ -15,8 +15,8 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM alpine:3.25 AS trivy
 ARG TARGETARCH
 ARG TRIVY_VERSION
-ARG TRIVY_SHA256_AMD64=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-ARG TRIVY_SHA256_ARM64=ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
+ARG TRIVY_SHA256_AMD64=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+ARG TRIVY_SHA256_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
 RUN apk add --no-cache curl \
  && case "$TARGETARCH" in \
       amd64) A=64bit; SUM="$TRIVY_SHA256_AMD64" ;; \
@@ -32,8 +32,8 @@ RUN apk add --no-cache curl \
 FROM --platform=$BUILDPLATFORM alpine:3.25 AS copa
 ARG TARGETARCH
 ARG COPA_VERSION
-ARG COPA_SHA256_AMD64=569efe826e1ad80fe1fb4c284cfc41cb2834f3d7dce2518263365428f30770dd
-ARG COPA_SHA256_ARM64=a4c0211a59f0722409baaf1950699936ea4c4ce5dc4ef0926446085215760be9
+ARG COPA_SHA256_AMD64=49fcebeaf5456b7aaaf9f9d2d03d89601e87138107d6567dd1e7b19ad81fa196
+ARG COPA_SHA256_ARM64=e19d15468226f26c651b34c66a51a941c6edf691261d7022ff55b23677c2cdf6
 RUN apk add --no-cache curl \
  && case "$TARGETARCH" in \
       amd64) SUM="$COPA_SHA256_AMD64" ;; \
@@ -50,7 +50,9 @@ LABEL org.opencontainers.image.title="Captain" \
       org.opencontainers.image.description="Secure your Docker containers: audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard." \
       org.opencontainers.image.source="https://github.com/aimansam/captain" \
       org.opencontainers.image.licenses="MIT"
-RUN apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx
+# Upgrade the base image's packages too, so a rebuild picks up Alpine fixes the base image
+# doesn't have yet.
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 COPY --from=copa /usr/local/bin/copa /usr/local/bin/copa
 RUN mkdir -p /data
@@ -60,7 +62,10 @@ ARG COPA_VERSION
 ENV NODE_ENV=production WEB_DIR=/app/web-dist DATA_DIR=/data \
     TRIVY_VERSION=$TRIVY_VERSION COPA_VERSION=$COPA_VERSION
 COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev --omit=optional
+# npm is only needed to install; Captain never runs it, so it and its dependencies don't ship.
+RUN npm ci --omit=dev --omit=optional \
+ && rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY server/src ./src
 COPY --from=web /web/dist ./web-dist
 # Last, so a new version doesn't invalidate the layers above.
