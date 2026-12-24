@@ -507,11 +507,16 @@ button.link.small { font-size: .857rem; font-weight: 500; color: var(--accent); 
 .crumb:hover { color: var(--accent); }
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .page-tabs { display: flex; gap: 2px; margin: -4px 0 0; overflow-x: auto; }
+.page-tabs a { white-space: nowrap; }
 .page-tabs .tab-count, .page-tabs .tab-grade { margin-left: 6px; }
 .tab-grade { font-size: .786rem; font-weight: 700; padding: 0 6px; border-radius: 999px; }
 .tab-count.warn { background: var(--warn-bg); color: var(--warn); }
 .strip { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; }
-.stat { display: flex; flex-direction: column; justify-content: center; padding: 2px 18px; border-left: 1px solid var(--line); color: inherit; text-decoration: none; line-height: 1.25; }
+/* Labels line up across the strip whether or not a figure has a hint under it. */
+.stat { display: flex; flex-direction: column; justify-content: flex-start; padding: 2px 18px; border-left: 1px solid var(--line); color: inherit; text-decoration: none; line-height: 1.25; }
+/* In the header the figures share the room between the title and the controls evenly. */
+.topbar-row > .strip { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.topbar-row > .strip .stat { flex: 1 1 auto; max-width: 22rem; }
 .stat:first-child { border-left: 0; padding-left: 0; }
 a.stat:hover .stat-value { color: var(--accent); }
 .stat-label { font-size: .786rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
@@ -531,7 +536,8 @@ a.stat:hover .stat-value { color: var(--accent); }
   .rail [data-tip]:hover::after { display: none; }
   .topbar { margin: 0 -14px 14px; padding: 0 14px; }
   .topbar-row { min-height: 52px; gap: 8px 14px; }
-  .strip { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .strip, .topbar-row > .strip { order: 3; width: 100%; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .topbar-row > .strip .stat { flex: 0 0 auto; }
   .stat { padding: 0 12px; }
 }
 
@@ -736,8 +742,10 @@ button.danger-text:hover:not(:disabled) { border-color: var(--bad); }
 .check-body > p { margin: 0 0 8px; max-width: 820px; }
 .check-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .check-items li { display: flex; align-items: center; gap: 10px; }
-.strip-panel { padding: 10px 16px; }
-.strip-panel .stat-label { text-transform: capitalize; }
+.strip-panel { padding: 12px 16px; }
+/* In a panel the figures are equal columns across its full width. */
+.strip-panel .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+@media (max-width: 860px) { .strip-panel .strip { grid-auto-columns: max-content; } }
 
 .irow, .prow { display: grid; gap: 12px; align-items: center; padding: 8px 0; min-height: 48px; border-top: 1px solid var(--line); }
 .irow { grid-template-columns: minmax(14.286rem, 2.2fr) minmax(12.143rem, 1.2fr) 4.571rem minmax(10.714rem, 1.1fr) 6rem 5.429rem; cursor: pointer; }
