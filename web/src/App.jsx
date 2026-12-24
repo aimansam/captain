@@ -16,6 +16,7 @@ import TopBar, { SecurityTabs, StatStrip } from './components/layout/TopBar.jsx'
 import Login from './components/layout/Login.jsx';
 import { Broom, Search } from './components/layout/Icons.jsx';
 import { useSecurityCounts } from './hooks/useSecurityCounts.js';
+import { useRowNav } from './hooks/useRowNav.js';
 import { go, href, pageOf, useRoute } from './router.js';
 
 const POLL_MS = 3000;
@@ -46,6 +47,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
   const page = pageOf(route);
   const view = page.section;
   const counts = useSecurityCounts(`${page.section}/${page.page || ''}`);
+  useRowNav();
   const [focus, setFocus] = useState('');
   const [showCleanup, setShowCleanup] = useState(false);
   const [rebuildProject, setRebuildProject] = useState(null);

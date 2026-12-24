@@ -120,13 +120,14 @@ def compose_shots(page):
 
     # A new project from a starter template, left unstarted so the dashboard stays as it was.
     nav(page, "Compose")
-    page.wait_for_selector(".compose-projects")
+    page.wait_for_selector(".ptable-c")
     page.get_by_role("link", name="New project").click()
-    page.wait_for_selector(".compose-new")
+    page.wait_for_selector(".side-drawer .compose-new")
     page.fill(".compose-fields input", "uptime")
     page.select_option(".compose-fields select", "uptime-kuma")
     page.get_by_role("button", name="Create", exact=True).click()
-    page.wait_for_selector(".compose-projects")
+    page.wait_for_selector(".side-drawer", state="detached")
+    page.wait_for_selector(".compose-msg")
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "compose.png")

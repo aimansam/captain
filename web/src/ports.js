@@ -6,6 +6,8 @@ const range = (a, b) => (a === b ? `${a}` : `${a}–${b}`);
 export const hostLabel = (p) => range(p.host, p.hostEnd);
 export const internalLabel = (i) => range(i.port, i.portEnd);
 export const insideLabel = (p) => range(p.container, p.containerEnd);
+/** A port label with its protocol when it isn't TCP: `8080`, `53/udp`. */
+export const withProto = (label, proto) => (proto && proto !== 'tcp' ? `${label}/${proto}` : label);
 export const sameInside = (p) => p.host === p.container && p.hostEnd === p.containerEnd;
 
 export const bindLabel = (p) =>
@@ -60,3 +62,19 @@ export function portMatches(ports, query, internal = []) {
 export const clash = (a, b) =>
   a.proto === b.proto && a.host <= b.hostEnd && b.host <= a.hostEnd
   && (a.bind === 'all' || b.bind === 'all' || a.bind === b.bind);
+
+/**
+ * One entry per published port, sorted by port number, each with the other containers that want
+ * the same host port (`clashes`).
+ */
+export function portEntries(containers = []) {
+  const list = containers.flatMap((c) => (c.ports || []).map((p) => ({ c, p, running: c.state === 'running' })));
+  for (const e of list) {
+    e.clashes = list.filter((o) => o.c.id !== e.c.id && clash(e.p, o.p)).map((o) => o.c);
+  }
+  return list.sort((a, b) => a.p.host - b.p.host || a.p.proto.localeCompare(b.p.proto) || a.c.name.localeCompare(b.c.name));
+}
+
+/** How many distinct host ports more than one container wants. */
+export const clashCount = (entries) =>
+  new Set(entries.filter((e) => e.clashes.length).map((e) => `${e.p.proto}|${e.p.host}`)).size;

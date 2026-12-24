@@ -18,6 +18,11 @@
 - **Activity** (every update, rebuild, patch, compose edit and cleanup, with logs, rollback and JSON/CSV export) moved from Security → Changes to the System page, with chips to filter by kind or show only failures
 - New read-only `GET /api/system/info`. Release images now carry `CAPTAIN_VERSION`, `TRIVY_VERSION` and `COPA_VERSION`
 - The header's **Disk** figure links to the System page
+- **Compose** projects are a table (name, status, files, last change) with **Edit** and a **⋯** menu for Start, Stop, Rebuild, Deploy and Delete; an unreachable project shows a warning icon with the reason. **New project** opens in a drawer over the list
+- The compose editor's review shows **before and after side by side** on wide screens (switch to **Unified**; the choice is remembered), and **History** is a column beside the editor that can be hidden
+- **Ports**: the protocol is part of the port (`53/udp`), filter chips (All, All networks, This machine only, **Conflicts**), one banner for ports wanted by more than one container, a summary line of figures, and clicking a row opens the container's drawer
+- Keyboard: **Up/Down** (and Home/End) move between rows of every list, opening a drawer focuses it so screen readers read its title, and closing it returns focus to the row
+- Phones: the bottom bar fits all six pages, and the current Security tab scrolls into view
 
 ## 0.7.0
 

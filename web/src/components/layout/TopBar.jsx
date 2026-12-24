@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { href } from '../../router.js';
 import { LogOut } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
@@ -31,8 +32,11 @@ const SECURITY_TABS = [
 /** The Security pages as tabs under the page title. */
 export function SecurityTabs({ page, counts }) {
   const n = { config: counts.config, updates: counts.updates, changes: counts.changes };
+  const nav = useRef(null);
+  // On a phone the tabs scroll sideways: keep the current one in view.
+  useEffect(() => { nav.current?.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [page]);
   return (
-    <nav className="page-tabs" aria-label="Security">
+    <nav className="page-tabs" aria-label="Security" ref={nav}>
       {SECURITY_TABS.map(([k, label]) => (
         <a key={k} href={href('security', k)} className={page === k ? 'active' : ''} aria-current={page === k ? 'page' : undefined}>
           {label}

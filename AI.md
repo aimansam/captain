@@ -117,7 +117,8 @@ Web (`web/src/`): React app grouped by feature.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
 - `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
-- `hooks/`: polling/security/security-counts/focus-trap hooks. Use `usePolling` for intervals; do not
+- `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
+  Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
 - `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, filter chips, theme toggle, icons, login.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.

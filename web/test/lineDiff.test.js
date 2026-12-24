@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countChanges, diffLines, hunks } from '../src/lineDiff.js';
+import { countChanges, diffLines, hunks, sideBySide } from '../src/lineDiff.js';
 
 const kinds = (lines) => lines.map((l) => `${l.t === 'add' ? '+' : l.t === 'rem' ? '-' : ' '}${l.s}`);
 
@@ -27,4 +27,19 @@ test('hunks keep context around changes and collapse the rest', () => {
   assert.deepEqual(kinds(h.slice(1, 7)), [' l8', ' l9', '-l10', '+L10', ' l11', ' l12']);
   assert.deepEqual(h.at(-1), { t: 'gap', skipped: 7 });
   assert.deepEqual(hunks(diffLines('a', 'a')), [], 'no changes, no hunks');
+});
+
+test('side by side: a changed line sits next to its replacement, extra lines get a blank side', () => {
+  const rows = sideBySide(diffLines('a\nb\nc\nd', 'a\nB\nB2\nc\nd'));
+  const show = (r) => (r.gap ? `gap ${r.gap}` : `${r.left ? `${r.left.n}${r.left.t[0]}` : '-'}|${r.right ? `${r.right.n}${r.right.t[0]}` : '-'}`);
+  assert.deepEqual(rows.map(show), ['1c|1c', '2r|2a', '-|3a', '3c|4c', '4c|5c']);
+});
+
+test('side by side keeps the gaps of collapsed hunks', () => {
+  const before = Array.from({ length: 20 }, (_, i) => `l${i}`).join('\n');
+  const after = before.replace('l10', 'X');
+  const rows = sideBySide(hunks(diffLines(before, after)));
+  assert.equal(rows[0].gap, 7);
+  assert.equal(rows.filter((r) => r.left?.t === 'rem' && r.right?.t === 'add').length, 1);
+  assert.equal(rows.at(-1).gap, 6);
 });

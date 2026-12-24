@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  withProto,
+  portEntries,
+  clashCount,
   hostLabel,
   internalLabel,
   insideLabel,
@@ -139,4 +142,22 @@ test('portTitle describes an open port', () => {
 test('internalTitle describes an internal port', () => {
   const i = { port: 3000, portEnd: 3000, proto: 'tcp', published: false };
   assert.match(internalTitle(i, []), /Not open on the host/);
+});
+
+test('withProto shows the protocol only when it is not TCP', () => {
+  assert.equal(withProto('8080', 'tcp'), '8080');
+  assert.equal(withProto('53', 'udp'), '53/udp');
+});
+
+test('portEntries sorts by port and finds containers wanting the same host port', () => {
+  const p = (host, bind = 'all', proto = 'tcp') => ({ host, hostEnd: host, container: host, containerEnd: host, proto, bind });
+  const entries = portEntries([
+    { id: 'a', name: 'a', state: 'running', ports: [p(8080), p(53, 'all', 'udp')] },
+    { id: 'b', name: 'b', state: 'exited', ports: [p(8080, 'local')] },
+    { id: 'c', name: 'c', state: 'running', ports: [p(53, 'all', 'tcp')] },
+  ]);
+  assert.deepEqual(entries.map((e) => `${e.c.name}:${e.p.host}/${e.p.proto}`), ['c:53/tcp', 'a:53/udp', 'a:8080/tcp', 'b:8080/tcp']);
+  assert.deepEqual(entries.find((e) => e.c.name === 'b').clashes.map((c) => c.name), ['a']);
+  assert.equal(entries.find((e) => e.c.name === 'c').clashes.length, 0, 'udp and tcp do not clash');
+  assert.equal(clashCount(entries), 1);
 });
