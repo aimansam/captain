@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - **Compose editor**: each project card has a **Compose** link that shows the project's compose files. With `COMPOSE_EDIT=true` and the project folder mounted without `:ro`, admins can edit them: **Review changes** shows a diff and runs `docker compose config` first, saving refuses a file changed on disk since it was opened, the previous text is kept (last 20 per project) for **History** and restore, and **Save and rebuild** puts the old file back if the rebuild, its health check or a later **Roll back** fails. Off by default in your own compose file, admin-only (reading included), refused in `READ_ONLY` mode
 - The install script now turns everything on by default: it finds the folders of the host's compose projects (from container labels, on every run) and mounts them at the same path with the compose editor on, so Rebuild and editing work without options. `--stacks DIR` still picks folders by hand, `--stacks none` mounts none, and `--no-compose-edit` mounts them read-only. Earlier installs pick up these defaults on their next run
