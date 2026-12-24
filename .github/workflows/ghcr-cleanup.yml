@@ -8,6 +8,14 @@ on:
     workflows: [Release]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list what would be deleted
+        type: boolean
+        default: true
+      keep_days:
+        description: Keep untagged versions newer than this many days
+        default: "14"
   pull_request:
     paths:
       - scripts/ghcr-cleanup.sh
@@ -30,5 +38,6 @@ jobs:
       - name: Delete old untagged image versions
         env:
           GH_TOKEN: ${{ github.token }}
-          DRY_RUN: ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+          DRY_RUN: ${{ (github.event_name == 'pull_request' || inputs.dry_run) && '--dry-run' || '' }}
+          KEEP_DAYS: ${{ inputs.keep_days || '14' }}
         run: sh scripts/ghcr-cleanup.sh "$GITHUB_REPOSITORY" $DRY_RUN
