@@ -97,7 +97,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
   `line` (compose validation) pass it through to the client.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
-  locks, notifications, policy, job errors.
+  locks, notifications, policy, job errors, `system-info.js` (the System page's data; it reports
+  only allow-listed settings, and secrets only as set or not set).
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
@@ -114,11 +115,12 @@ Web (`web/src/`): React app grouped by feature.
   `router.js`: hash routing; build links with its helpers (`composeHref` for
   `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
+- `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
 - `hooks/`: polling/security/security-counts/focus-trap hooks. Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
 - `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, filter chips, theme toggle, icons, login.
-- `components/containers/`, `deploy/`, `security/`, `patch/`, `cleanup/`: feature UI.
+- `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
@@ -203,7 +205,7 @@ Web (`web/src/`): React app grouped by feature.
   `--no-compose-edit`.
   Paths with `,` `:` `"` `\` or `$` are skipped, since they would break the generated compose file.
 - The Deploy catalog panel and `GET /api/security/catalog` were removed; project promote/rollback
-  backend endpoints remain. Recent actions live on the **Changes** page, not Updates.
+  backend endpoints remain. Recent actions live on the **System** page (Activity), not Updates or Changes.
 - `POLICY_REQUIRE_HEALTH_CHECK` is the only remaining policy setting (`core/policy.js`); it keeps
   the health gate on even when `DEPLOY_HEALTH_CHECK=false`.
 

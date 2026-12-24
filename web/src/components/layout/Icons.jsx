@@ -95,3 +95,9 @@ export const Bandage = () => (
     <path d="M10 10l4 4" /><circle cx="10.6" cy="13.4" r=".4" /><circle cx="13.4" cy="10.6" r=".4" />
   </svg>
 );
+export const Server = () => (
+  <svg {...base}>
+    <rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" />
+    <line x1="7" y1="7.5" x2="7.01" y2="7.5" /><line x1="7" y1="16.5" x2="7.01" y2="16.5" />
+  </svg>
+);

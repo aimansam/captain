@@ -32,6 +32,7 @@ export function pageOf(route) {
     return { section: 'containers', container: sub, tab: CONTAINER_TABS.includes(id) ? id : 'overview' };
   }
   if (section === 'ports') return { section: 'ports' };
+  if (section === 'system') return { section: 'system' };
   // #/compose (every project) and #/compose/new (create one)
   if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]

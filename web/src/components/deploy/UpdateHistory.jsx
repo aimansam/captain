@@ -1,20 +1,26 @@
 import { ago } from '../../api.js';
 import { CopyButton } from '../security/Remedy.jsx';
 
-/** Recent update/patch/deploy actions with rollback/log actions. */
-export function RecentActions({ actions, loading, error, onRetry, rolling, readOnly, onRollback, onLog }) {
-  const items = actions?.items || [];
+/**
+ * Recent actions (updates, rebuilds, patches, compose edits, cleanup) with their log and rollback.
+ * `items` is the filtered list to show (all of `actions.items` by default); `toolbar` sits under
+ * the heading.
+ */
+export function RecentActions({ title = 'Recent actions', actions, items: shown, toolbar, loading, error, onRetry, rolling, readOnly, onRollback, onLog }) {
+  const all = actions?.items || [];
+  const items = shown || all;
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>Recent actions</h2>
+        <h2>{title}</h2>
         <span className="muted small">
-          last {actions?.retention?.max ?? 200} / {actions?.retention?.maxAgeDays ?? 90} days
+          latest {all.length}; Captain keeps {actions?.retention?.max ?? 200} for up to {actions?.retention?.maxAgeDays ?? 90} days, all in the export
           {loading && <span className="status-line"> <span className="spinner" />refreshing…</span>}
         </span>
         <a className="ghost small-btn" href="/api/security/audit" target="_blank" rel="noreferrer">Export JSON</a>
         <a className="ghost small-btn" href="/api/security/audit.csv" download>Export CSV</a>
       </div>
+      {toolbar}
       {error && (
         <p className="banner">
           Couldn't load recent actions: {error}.{' '}
@@ -24,7 +30,7 @@ export function RecentActions({ actions, loading, error, onRetry, rolling, readO
       {loading && !items.length ? (
         <p className="status-line small"><span className="spinner" />Loading actions…</p>
       ) : !items.length ? (
-        error ? null : <p className="muted small">No actions recorded yet.</p>
+        error ? null : <p className="muted small">{all.length ? 'No actions match.' : 'No actions recorded yet.'}</p>
       ) : (
         <div className="action-list">
           {items.map((a) => {

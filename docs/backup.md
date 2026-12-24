@@ -8,6 +8,10 @@ Captain keeps its state in `/data` on the host (by default the `docker-captain_c
 | `deploys.json` | Latest deploy record per project (previous/current images and digests) |
 | `rebuild-jobs.json`, `score-history.json`, `config-review.json` | Jobs, scores and review notes |
 
+## From the System page
+
+**System → Backup → Download backup** saves the same JSON file as the API below. **Restore…** reads a backup file, shows what it holds (its date and each kind of record with how many entries) and replaces Captain's records only after you confirm; it offers to download the current state first. Restoring is refused in read-only mode and for operator tokens and SSO operators, and Captain needs a restart afterwards. Containers, images and compose files are never touched by a restore.
+
 ## API export/import
 
 ```bash

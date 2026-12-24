@@ -20,7 +20,7 @@ server/src/
   demo.js                    parallel in-memory backend (demo + tests)
   http/                      routes.js, auth.js
   core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
-                             notify, jobError, policy
+                             notify, jobError, policy, system-info (System page)
   containers/                containers, cleanup, cleanup-rules, ports
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates, compose-editor
@@ -60,7 +60,7 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 ```
 web/src/
   main.jsx / App.jsx         entry + shell
-  api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js
+  api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js
   hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap
   components/
     layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, Icons, Login,
@@ -72,6 +72,7 @@ web/src/
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              AppliedNote, Remedy, Changes
     patch/                   PatchPage, PatchDrawer
+    system/                  SystemPage (disk, Docker, Captain, settings, backup, activity)
     deploy/                  Updates (advisory update list), UpdateHistory
                              (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits

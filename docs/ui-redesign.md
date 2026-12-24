@@ -1,6 +1,6 @@
 # UI redesign plan
 
-Status: steps 1 (shell), 2 (containers), 3 (security) and 4 (patch) are built; the rest is a proposal.
+Status: steps 1 (shell), 2 (containers), 3 (security), 4 (patch) and 5 (system) are built; the rest is a proposal.
 
 ## Why
 
@@ -176,6 +176,8 @@ Backend work:
 - **Docker:** version, daemon settings (the chips from Config checks), Captain version, update check.
 - **Activity:** Recent actions (rebuilds, deploys, patches, compose edits) with filters and export (the audit JSON/CSV links move here from Updates).
 - **Backup:** export and restore of Captain's state.
+
+As built: a read-only `GET /api/system/info` (pure `core/system-info.js`, real and demo) gives Docker, disk, free space, Captain's, Trivy's and copa's versions and an allow-list of settings (secrets only as set or not set). Captain's version comes from the release build (`CAPTAIN_VERSION`). There is no automatic update check, since it would contact GitHub from the host; the page links to the releases instead. The daemon chips stay on Config checks as well. Activity moved here from Security → Changes. Restore shows what the chosen file holds before anything is replaced.
 
 ### 7. Login
 

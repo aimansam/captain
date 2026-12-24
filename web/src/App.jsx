@@ -9,6 +9,7 @@ import PortsView from './components/containers/PortsView.jsx';
 import ComposeEditor from './components/compose/ComposeEditor.jsx';
 import ComposeProjects from './components/compose/ComposeProjects.jsx';
 import PatchPage from './components/patch/PatchPage.jsx';
+import SystemPage from './components/system/SystemPage.jsx';
 import { portMatches } from './ports.js';
 import Rail from './components/layout/Rail.jsx';
 import TopBar, { SecurityTabs, StatStrip } from './components/layout/TopBar.jsx';
@@ -26,6 +27,7 @@ function pageTitle(page) {
   if (page.section === 'security') return 'Security';
   if (page.section === 'ports') return 'Ports';
   if (page.section === 'patch') return 'Patch';
+  if (page.section === 'system') return 'System';
   if (page.section === 'compose') {
     return page.project || page.create
       ? <><a className="crumb" href={href('compose')}>Compose</a><span className="muted"> / </span>{page.project || 'New project'}</>
@@ -132,7 +134,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
       { label: 'CPU', value: `${(totals.cpu / system.cpus).toFixed(1)}%`, hint: `${system.cpus} cores` },
       { label: 'Memory', value: fmtBytes(totals.mem), hint: `of ${fmtBytes(system.memTotal)}` },
       system.disk && {
-        label: 'Disk', value: fmtBytes(system.disk.images + system.disk.volumes),
+        label: 'Disk', to: href('system'), value: fmtBytes(system.disk.images + system.disk.volumes),
         hint: `images ${fmtBytes(system.disk.images)} · volumes ${fmtBytes(system.disk.volumes)}`,
       },
       counts.grade && {
@@ -175,6 +177,8 @@ function Dashboard({ onLogout, readOnly, demo }) {
       )}
 
       {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} />}
+
+      {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} />}
 
       {view === 'ports' && (
         <PortsView containers={containers} onShow={(name) => go('containers', name)} />

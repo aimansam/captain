@@ -13,6 +13,11 @@
 - **Vulnerabilities** is a table with one line per image and a **Best fix** column (update, patch, wait for upstream, patched, scan); the severity totals are one line
 - **Fix first** on the Overview links to the exact fix: the container's config fix, or the Patch page when patching is the way to fix an image
 - The demo has two applied patches, one of them past its age limit, so the Patch page has something in each section
+- **System page** (`#/system`, in the rail): Docker's disk use by kind with **Cleanup** and a warning when free space is below `MIN_FREE_DISK_MB`; the Docker host (version, OS, kernel, seccomp, AppArmor, rootless, storage driver, cgroup); Captain's version and those of Trivy and copa; its current settings, with secrets shown only as set or not set; and **Backup**
+- **Download backup** and **Restore** in the browser: restore previews the file (its date and what it holds), offers to save the current state first and asks before replacing anything. The API is unchanged
+- **Activity** (every update, rebuild, patch, compose edit and cleanup, with logs, rollback and JSON/CSV export) moved from Security → Changes to the System page, with chips to filter by kind or show only failures
+- New read-only `GET /api/system/info`. Release images now carry `CAPTAIN_VERSION`, `TRIVY_VERSION` and `COPA_VERSION`
+- The header's **Disk** figure links to the System page
 
 ## 0.7.0
 

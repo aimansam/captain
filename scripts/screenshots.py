@@ -85,6 +85,12 @@ def security_shots(page):
     page.mouse.move(1200, 900)
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "patch.png")
+
+    nav(page, "System")
+    page.wait_for_selector(".sys-grid")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "system.png")
     nav(page, "Containers")
     page.wait_for_selector(ROW)
 

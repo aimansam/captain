@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { href } from '../../router.js';
-import { Anchor, Bandage, Box, FileStack, PanelLeft, Plug, ShieldNav } from './Icons.jsx';
+import { Anchor, Bandage, Box, FileStack, PanelLeft, Plug, Server, ShieldNav } from './Icons.jsx';
 
 const KEY = 'captain-nav';
 
@@ -49,6 +49,7 @@ export default function Rail({ page, counts, system }) {
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
         <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
         <Item to={href('patch')} active={page.section === 'patch'} icon={<Bandage />} label="Patch" badge={patchBadge} />
+        <Item to={href('system')} active={page.section === 'system'} icon={<Server />} label="System" />
       </nav>
       <button className="rail-toggle" onClick={toggle} aria-pressed={wide}
         aria-label={wide ? 'Collapse navigation' : 'Expand navigation'} data-tip={wide ? 'Collapse' : 'Expand'}>

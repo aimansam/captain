@@ -35,6 +35,25 @@ test('overview bundles containers, stats and system in one call', async () => {
   await t.close();
 });
 
+test('system info: docker, disk, versions and settings without secrets', async () => {
+  const t = await start();
+  await t.login();
+  const s = await get(t, '/api/system/info');
+  assert.ok(s.docker.version);
+  assert.ok(s.disk.used > 0);
+  assert.ok(s.captain.node);
+  assert.ok(s.settings.some((x) => x.key === 'PATCH_MAX_AGE_DAYS'));
+  assert.ok(s.settings.filter((x) => x.secret).every((x) => !('value' in x)));
+  const backup = await get(t, '/api/system/backup');
+  assert.equal(backup.format, 'captain-backup');
+  const r = await t.call('/api/system/restore', { method: 'POST', body: backup });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.restartRequired, true);
+  const bad = await t.call('/api/system/restore', { method: 'POST', body: { format: 'captain-backup', version: 1, files: { 'x.json': 1 } } });
+  assert.equal(bad.status, 400);
+  await t.close();
+});
+
 test('stop, start and restart a container', async () => {
   const t = await start();
   await t.login();

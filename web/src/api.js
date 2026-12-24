@@ -29,6 +29,8 @@ export const api = {
   stats: () => json('/stats'),
   system: () => json('/system'),
   overview: () => json('/overview'),
+  systemInfo: () => json('/system/info'),
+  systemRestore: (backup) => json('/system/restore', { method: 'POST', body: JSON.stringify(backup) }),
   containerAction: (id, action) => json(`/containers/${id}/${action}`, { method: 'POST' }),
   setAutoStart: (id, enabled) =>
     json(`/containers/${id}/autostart`, { method: 'POST', body: JSON.stringify({ enabled }) }),

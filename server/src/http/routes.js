@@ -29,6 +29,7 @@ export function createRoutes(d) {
   r.get('/templates', wrap(async (_q, res) => res.json({ templates: TEMPLATES })));
   r.get('/stats', wrap(async (_q, res) => res.json(await d.allStats())));
   r.get('/system', wrap(async (_q, res) => res.json(await d.system())));
+  r.get('/system/info', wrap(async (_q, res) => res.json(await d.systemInfo())));
   r.get('/overview', wrap(async (_q, res) => res.json(await d.overview())));
 
   r.get('/security/checks', wrap(async (_q, res) => res.json(await d.securityChecks())));

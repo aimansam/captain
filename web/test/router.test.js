@@ -72,6 +72,11 @@ test('a config check, and one container fix for it, have their own links', () =>
   });
 });
 
+test('the System page', () => {
+  assert.deepEqual(pageOf(['system']), { section: 'system' });
+  assert.deepEqual(pageOf(['system', 'anything']), { section: 'system' });
+});
+
 test('the Patch page, with one image open', () => {
   assert.deepEqual(pageOf(['patch']), { section: 'patch', imageId: null });
   assert.deepEqual(pageOf(['patch', 'sha256:abc']), { section: 'patch', imageId: 'sha256:abc' });
