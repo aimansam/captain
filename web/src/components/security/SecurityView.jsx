@@ -16,7 +16,7 @@ export default function SecurityView({ demo, readOnly, page, imageId, check, con
       {page === 'overview' && <SecurityOverview />}
       {page === 'config' && <ConfigChecks filter={filter} onFilter={setFilter} check={check} container={container} />}
       {page === 'vulns' && <Vulnerabilities demo={demo} readOnly={readOnly} openId={imageId} onOpen={openImage} />}
-      {page === 'updates' && <Updates onOpenImage={openImage} />}
+      {page === 'updates' && <Updates onOpenImage={openImage} openId={imageId} />}
       {page === 'changes' && <Changes onOpenImage={openImage} />}
     </div>
   );

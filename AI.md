@@ -115,6 +115,7 @@ Web (`web/src/`): React app grouped by feature.
   `router.js`: hash routing; build links with its helpers (`composeHref` for
   `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
+- `search.js`: the search palette's index and ranking (pure); `days.js`: grouping by day for timelines.
 - `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list

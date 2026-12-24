@@ -14,6 +14,7 @@ import { portMatches } from './ports.js';
 import Rail from './components/layout/Rail.jsx';
 import TopBar, { SecurityTabs, StatStrip } from './components/layout/TopBar.jsx';
 import Login from './components/layout/Login.jsx';
+import SearchPalette, { useSearchShortcut } from './components/layout/SearchPalette.jsx';
 import { Broom, Search } from './components/layout/Icons.jsx';
 import { useSecurityCounts } from './hooks/useSecurityCounts.js';
 import { useRowNav } from './hooks/useRowNav.js';
@@ -48,6 +49,9 @@ function Dashboard({ onLogout, readOnly, demo }) {
   const view = page.section;
   const counts = useSecurityCounts(`${page.section}/${page.page || ''}`);
   useRowNav();
+  const [searching, setSearching] = useState(false);
+  const openSearch = useCallback(() => setSearching(true), []);
+  useSearchShortcut(openSearch);
   const [focus, setFocus] = useState('');
   const [showCleanup, setShowCleanup] = useState(false);
   const [rebuildProject, setRebuildProject] = useState(null);
@@ -161,6 +165,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
         readOnly={readOnly}
         demo={demo}
         onLogout={logout}
+        onSearch={openSearch}
       />
       <div className="content">
 
@@ -251,6 +256,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
         <RebuildModal project={rebuildProject} onClose={() => { setRebuildProject(null); refresh(); }} />
       )}
 
+      {searching && <SearchPalette containers={containers} onClose={() => setSearching(false)} />}
       {showCleanup && <CleanupModal onClose={() => { setShowCleanup(false); refresh(); }} />}
       </main>
     </div>

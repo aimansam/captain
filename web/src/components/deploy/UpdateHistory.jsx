@@ -1,4 +1,5 @@
 import { ago } from '../../api.js';
+import { groupByDay } from '../../days.js';
 import { CopyButton } from '../security/Remedy.jsx';
 
 /**
@@ -33,7 +34,10 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
         error ? null : <p className="muted small">{all.length ? 'No actions match.' : 'No actions recorded yet.'}</p>
       ) : (
         <div className="action-list">
-          {items.map((a) => {
+          {groupByDay(items, (a) => a.at).map((g) => (
+          <div key={g.key} className="day-group">
+          <h3 className="day-head">{g.label}</h3>
+          {g.items.map((a) => {
             const deploy = (actions.deploys || []).find((d) => d.project === a.project);
             const canRollback = a.project && ['update', 'rebuild'].includes(a.kind) && a.status === 'done'
               && deploy?.status === 'healthy' && deploy.previous?.length > 0;
@@ -72,6 +76,8 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
               </div>
             );
           })}
+          </div>
+          ))}
         </div>
       )}
     </section>

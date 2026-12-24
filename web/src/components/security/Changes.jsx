@@ -6,6 +6,7 @@ import { ScanChanges } from './ImageFix.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 import { imageName } from './Vulnerabilities.jsx';
 import { href } from '../../router.js';
+import { groupByDay } from '../../days.js';
 
 function FindingList({ title, items, tone }) {
   if (!items.length) return null;
@@ -117,7 +118,12 @@ export default function Changes({ onOpenImage }) {
           <p className="muted small review-none">
             No image has changed since its previous scan. After an update or a rescan, what was fixed and what is new shows here.
           </p>
-        ) : changed.map((i) => <ImageChange key={i.imageId} image={i} onOpenImage={onOpenImage} />)}
+        ) : groupByDay(changed, (i) => i.scannedAt).map((g) => (
+          <div key={g.key} className="day-group">
+            <h3 className="day-head">{g.label}</h3>
+            {g.items.map((i) => <ImageChange key={i.imageId} image={i} onOpenImage={onOpenImage} />)}
+          </div>
+        ))}
       </section>
 
       <p className="muted small">Updates, rebuilds, patches and rollbacks are listed under <a href={href('system')}>System → Activity</a>.</p>

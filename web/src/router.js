@@ -52,7 +52,7 @@ export function pageOf(route) {
     return { section: 'security', page: 'config', imageId: null, check: id || null, container: (id && route[3]) || null };
   }
   if (section === 'security') {
-    return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: sub === 'vulns' ? id || null : null };
+    return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: ['vulns', 'updates'].includes(sub) ? id || null : null };
   }
   return { section: 'containers' };
 }

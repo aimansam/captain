@@ -23,6 +23,9 @@
 - **Ports**: the protocol is part of the port (`53/udp`), filter chips (All, All networks, This machine only, **Conflicts**), one banner for ports wanted by more than one container, a summary line of figures, and clicking a row opens the container's drawer
 - Keyboard: **Up/Down** (and Home/End) move between rows of every list, opening a drawer focuses it so screen readers read its title, and closing it returns focus to the row
 - Phones: the bottom bar fits all six pages, and the current Security tab scrolls into view
+- **Search** (⌘K, Ctrl+K or `/`, or the button in the header): containers by name, image, project or port number, compose projects, images and pages, with arrow keys and Enter
+- **Updates** is a table like Vulnerabilities; an image's update details (what each newer build or version fixes, the command to copy, **Edit in compose**) open in a drawer with its own link (`#/security/updates/<image>`)
+- **Changes** groups image scan changes by day, and **System → Activity** groups actions by day
 
 ## 0.7.0
 

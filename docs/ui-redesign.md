@@ -1,6 +1,6 @@
 # UI redesign plan
 
-Status: all six rollout steps are built. Not built from the plan: header search (`⌘K`), Security → Changes as a timeline grouped by day, and moving each Updates row's command into a drawer.
+Status: built, all six rollout steps plus header search, the Changes and Activity timelines by day, and the Updates drawer.
 
 ## Why
 

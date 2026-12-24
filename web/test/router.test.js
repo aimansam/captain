@@ -21,12 +21,15 @@ test('pageOf routes known security pages and defaults unknown ones', () => {
   assert.deepEqual(pageOf(['security', 'nope']), { section: 'security', page: 'overview', imageId: null });
 });
 
-test('pageOf captures the image id only on the vulns page', () => {
+test('pageOf captures the image id on the vulns and updates pages only', () => {
   assert.deepEqual(pageOf(['security', 'vulns', 'sha256:abc']), {
     section: 'security', page: 'vulns', imageId: 'sha256:abc',
   });
   assert.deepEqual(pageOf(['security', 'updates', 'x']), {
-    section: 'security', page: 'updates', imageId: null,
+    section: 'security', page: 'updates', imageId: 'x',
+  });
+  assert.deepEqual(pageOf(['security', 'changes', 'x']), {
+    section: 'security', page: 'changes', imageId: null,
   });
 });
 

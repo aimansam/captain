@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { href } from '../../router.js';
-import { LogOut } from './Icons.jsx';
+import { LogOut, Search } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 
 /** One figure in the header's stat line; a link when it has somewhere to go. */
@@ -48,14 +48,21 @@ export function SecurityTabs({ page, counts }) {
   );
 }
 
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+
 /** The sticky page header: title, the page's stat line, account controls, then optional tabs. */
-export default function TopBar({ title, strip, tabs, readOnly, demo, onLogout }) {
+export default function TopBar({ title, strip, tabs, readOnly, demo, onLogout, onSearch }) {
   return (
     <header className="topbar">
       <div className="topbar-row">
         <h1 className="page-title">{title}</h1>
         {strip}
         <div className="topbar-end">
+          {onSearch && (
+            <button className="ghost search-btn" onClick={onSearch} aria-label="Search" title={`Search (${MAC ? '⌘K' : 'Ctrl+K'} or /)`}>
+              <Search /><span className="search-btn-label">Search</span><kbd>{MAC ? '⌘K' : 'Ctrl K'}</kbd>
+            </button>
+          )}
           {readOnly && <span className="pill">read-only</span>}
           {demo && <span className="pill warn">demo</span>}
           <ThemeToggle />
