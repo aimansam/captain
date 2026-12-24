@@ -17,6 +17,7 @@ test('pageOf routes security with an overview default', () => {
 
 test('pageOf routes known security pages and defaults unknown ones', () => {
   assert.deepEqual(pageOf(['security', 'updates']), { section: 'security', page: 'updates', imageId: null });
+  assert.deepEqual(pageOf(['security', 'config']), { section: 'security', page: 'config', imageId: null, check: null, container: null });
   assert.deepEqual(pageOf(['security', 'nope']), { section: 'security', page: 'overview', imageId: null });
 });
 
@@ -62,4 +63,16 @@ test('a container opens in the drawer, with an overview default tab', () => {
   assert.deepEqual(pageOf(['containers', 'jellyfin', 'logs']), { section: 'containers', container: 'jellyfin', tab: 'logs' });
   assert.deepEqual(pageOf(['containers', 'jellyfin', 'nope']), { section: 'containers', container: 'jellyfin', tab: 'overview' });
   assert.equal(href('containers', 'my app', 'logs'), '#/containers/my%20app/logs');
+});
+
+test('a config check, and one container fix for it, have their own links', () => {
+  assert.deepEqual(pageOf(['security', 'config', 'db-port']), { section: 'security', page: 'config', imageId: null, check: 'db-port', container: null });
+  assert.deepEqual(pageOf(['security', 'config', 'db-port', 'shop-postgres']), {
+    section: 'security', page: 'config', imageId: null, check: 'db-port', container: 'shop-postgres',
+  });
+});
+
+test('the Patch page, with one image open', () => {
+  assert.deepEqual(pageOf(['patch']), { section: 'patch', imageId: null });
+  assert.deepEqual(pageOf(['patch', 'sha256:abc']), { section: 'patch', imageId: 'sha256:abc' });
 });

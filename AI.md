@@ -114,10 +114,11 @@ Web (`web/src/`): React app grouped by feature.
   `router.js`: hash routing; build links with its helpers (`composeHref` for
   `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
-- `hooks/`: polling/security/patch-all/focus-trap hooks. Use `usePolling` for intervals; do not
+- `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
+- `hooks/`: polling/security/security-counts/focus-trap hooks. Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, theme toggle, icons, login.
-- `components/containers/`, `deploy/`, `security/`, `cleanup/`: feature UI.
+- `components/layout/`: navigation rail, top bar (stat line, Security tabs), side drawer, row ⋯ menu, filter chips, theme toggle, icons, login.
+- `components/containers/`, `deploy/`, `security/`, `patch/`, `cleanup/`: feature UI.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.

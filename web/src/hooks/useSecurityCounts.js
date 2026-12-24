@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { patchGroups } from '../patching.js';
 
 // Counts for the navigation and the Security tabs: open config issues, images with an update,
 // unreviewed changes, and the score. Fetched once for the whole shell.
@@ -19,6 +20,7 @@ async function securityCounts() {
     score: score.score,
     delta: score.change?.delta || 0,
     since: score.change?.from || null,
+    ...(({ attention, patchable }) => ({ patchAttention: attention.length, patchable: patchable.length }))(patchGroups(images)),
   };
 }
 

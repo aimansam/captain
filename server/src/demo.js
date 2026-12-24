@@ -11,6 +11,7 @@ import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './conta
 import { createComposeEdits } from './deploy/compose-editor.js';
 import { createComposeProjects } from './deploy/compose-projects.js';
 import { createProjectLocks } from './core/locks.js';
+import { patchState } from './core/policy.js';
 import { createActionLog } from './core/actions.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -604,8 +605,10 @@ export async function securityImages() {
   const byName = new Map((await listContainers()).map((c) => [c.name, c]));
   return demoTargets()
     .map(({ image, users, ...t }) => {
+      const update = updateState(image);
       const i = {
-        ...t, ref: image, ...scanState(image), update: updateState(image),
+        ...t, ref: image, ...scanState(image), update, pendingRecreate: [], backup: false,
+        patchState: patchState(appliedFor(t.imageId, image), update, { maxAgeDays: 30 }),
         patch: demoPatchSummary(t.imageId, image), exposure: imageExposure(t.containers, byName),
       };
       return { ...i, priority: priorityOf(i) };
@@ -637,7 +640,7 @@ export async function securityImage(id) {
   const s = scanState(t.image);
   const scanned = s.status === 'done';
   const vulns = scanned ? currentVulns(t.image) : [];
-  const ap = demoApplied.get(id) || null;
+  const ap = appliedFor(id, t.image);
   let update = updateState(t.image);
   if (update.status === 'done' && update.inRegistry) {
     const name = t.image.split(':')[0];
@@ -859,6 +862,19 @@ export async function securityReport() {
 }
 
 const demoApplied = new Map();
+// Two patches applied before the demo started: a recent one, and one past PATCH_MAX_AGE_DAYS with
+// a newer upstream build, so the Patch page has copies in use and something needing attention.
+const SEEDED_PATCHES = { 'prom/prometheus:v2.54': 9, 'linuxserver/radarr:5': 41 };
+const seededOut = new Set();
+function appliedFor(id, image) {
+  if (!demoApplied.has(id) && SEEDED_PATCHES[image] && !seededOut.has(id)) {
+    demoApplied.set(id, {
+      source: 'os', patchedId: imageId(`${image}-patched`), tags: { [image]: id },
+      at: Date.now() - SEEDED_PATCHES[image] * 86_400_000, original: null,
+    });
+  }
+  return demoApplied.get(id) || null;
+}
 
 export async function securityApplyPatch({ imageId: id, source = 'os' } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
@@ -877,6 +893,7 @@ export async function securityRevert({ imageId: id } = {}) {
   const t = demoTargets().find((x) => x.imageId === id);
   if (!t) throw err(404, 'image is not used by any container');
   demoApplied.delete(id);
+  seededOut.add(id);
   return { reverted: [t.image], jobId: null, projects: [], manual: [], standalone: [], blocked: [] };
 }
 

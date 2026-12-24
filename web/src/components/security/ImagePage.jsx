@@ -1,39 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { ago, api, fmtBytes } from '../../api.js';
+import { ago, fmtBytes } from '../../api.js';
 import { busy } from '../../hooks/useSecurity.js';
 import { CveTable } from './CveTable.jsx';
 import { Counts, Exposure, imageName } from './ImageBits.jsx';
-import { Packages, RevertButton, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
+import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
+import { AppliedNote, useApplyPatch } from './AppliedNote.jsx';
 import { CopyButton, ScanChangeChips } from './Remedy.jsx';
+import { href } from '../../router.js';
 
 // One image on its own page: findings, packages to upgrade and updates, one at a time.
 export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild, onLog }) {
   const [view, setView] = useState('findings');
-  const [switching, setSwitching] = useState(false);
-  const [switchMsg, setSwitchMsg] = useState('');
   const { detail, error, compare, patch, reload } = useImageDetail(
     image.imageId, `${image.status}|${image.scannedAt}|${image.update?.status}|${image.update?.checkedAt}`,
   );
+  const { switching, switchMsg, applyPatch } = useApplyPatch(image, reload, onLog);
   const autoApplied = useRef('');
-  const applyPatch = async (source, auto = false) => {
-    setSwitching(true);
-    setSwitchMsg(auto ? 'Patched copy detected — switching automatically…' : '');
-    try {
-      const r = await api.securityApply(image.imageId, source);
-      const reasons = new Map((r.blocked || []).map((b) => [b.project, b.reason]));
-      const manual = [
-        ...(r.manual || []).map((p) => (reasons.has(p) ? `${p}: ${reasons.get(p)}` : p)),
-        ...(r.standalone || []).map((c) => `${c} (standalone container)`),
-      ];
-      setSwitchMsg(manual.length ? `${auto ? 'Patched copy applied; ' : 'Retagged; '}recreate manually: ${manual.join('; ')}` : `${auto ? 'Patched copy applied; ' : 'Retagged; '}recreating containers…`);
-      await reload();
-      if (!auto && r.jobId) onLog(r.jobId, `Switch to ${imageName(image)}`);
-    } catch (e) {
-      setSwitchMsg(e.message);
-    }
-    setSwitching(false);
-  };
-  const retryRecreate = () => applyPatch(detail.applied?.source || 'os');
   useEffect(() => {
     const a = detail?.applied;
     const ready = detail?.patchedReady;
@@ -82,6 +64,7 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
           {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
           <Exposure e={image.exposure} />
           <UpdateBadge u={image.update} />
+          <a className="btn-link ghost" href={href('patch', image.imageId)}>Patch</a>
           <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>
         </div>
         <p className="muted small img-meta">
@@ -90,41 +73,8 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
           {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
           {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
         </p>
-        {detail?.applied && (() => {
-          const a = detail.applied;
-          const orig = a.original;
-          const still = a.unrecreated || [];
-          const n = orig?.total != null ? `${orig.total} ${orig.total === 1 ? 'finding' : 'findings'}` : null;
-          let note;
-          if (a.isBackup) {
-            note = `this is the original image kept for revert${still.length ? `; it is still used by ${still.join(', ')} (recreate to use the patched copy).` : '.'}`;
-          } else if (still.length) {
-            note = `the original backup${n ? ` has ${n}` : ''} (not counted); the old layers are still running in ${still.join(', ')} — recreate them to finish switching.`;
-          } else if (n) {
-            note = `the original backup has ${n} (not counted) and is kept so it can be reverted.`;
-          } else if (['queued', 'scanning'].includes(orig?.status)) {
-            note = 'counting findings on the original backup (not counted) for the revert note.';
-          } else {
-            note = 'the original backup is kept for revert and not counted.';
-          }
-          const policyNote = !a.isBackup && a.upstreamNewer
-            ? ' A newer upstream image is available: update/re-patch or revert.'
-            : !a.isBackup && a.expired
-              ? ` This patch is older than ${a.maxAgeDays} days: re-patch or revert.`
-              : '';
-          return (
-            <div className="muted small">
-              {a.isBackup ? '' : `This image is a patched copy applied to ${a.tags.join(', ')}; `}{note}{policyNote}
-              {!readOnly && !a.isBackup && still.length > 0 && (
-                <button className="link small" disabled={switching} onClick={retryRecreate}>
-                  {switching ? 'Recreating…' : 'Retry recreate'}
-                </button>
-              )}
-              {switchMsg && <span className="banner inline-banner" role="status">{switchMsg}</span>}
-              {!readOnly && !a.isBackup && <RevertButton imageId={image.imageId} onLog={onLog} />}
-            </div>
-          );
-        })()}
+        <AppliedNote detail={detail} readOnly={readOnly} onLog={onLog} switching={switching} switchMsg={switchMsg}
+          onRetry={() => applyPatch(detail.applied?.source || 'os')} imageId={image.imageId} />
         {debugText && (
           <details className="debug-box">
             <summary className="small">Debug details</summary>

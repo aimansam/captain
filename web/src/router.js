@@ -44,6 +44,12 @@ export function pageOf(route) {
       image: kind === 'image' && x && y ? { from: x, to: y } : null,
     };
   }
+  // #/patch[/<imageId>]: every patchable and patched image, one open in the drawer
+  if (section === 'patch') return { section: 'patch', imageId: sub || null };
+  // #/security/config/<check>[/<container>]: that check opened, and one container's fix in the drawer
+  if (section === 'security' && sub === 'config') {
+    return { section: 'security', page: 'config', imageId: null, check: id || null, container: (id && route[3]) || null };
+  }
   if (section === 'security') {
     return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: sub === 'vulns' ? id || null : null };
   }

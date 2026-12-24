@@ -8,6 +8,7 @@ import SecurityView from './components/security/SecurityView.jsx';
 import PortsView from './components/containers/PortsView.jsx';
 import ComposeEditor from './components/compose/ComposeEditor.jsx';
 import ComposeProjects from './components/compose/ComposeProjects.jsx';
+import PatchPage from './components/patch/PatchPage.jsx';
 import { portMatches } from './ports.js';
 import Rail from './components/layout/Rail.jsx';
 import TopBar, { SecurityTabs, StatStrip } from './components/layout/TopBar.jsx';
@@ -24,6 +25,7 @@ const WORD = { A: 'strong', B: 'good', C: 'fair', D: 'weak', F: 'poor' };
 function pageTitle(page) {
   if (page.section === 'security') return 'Security';
   if (page.section === 'ports') return 'Ports';
+  if (page.section === 'patch') return 'Patch';
   if (page.section === 'compose') {
     return page.project || page.create
       ? <><a className="crumb" href={href('compose')}>Compose</a><span className="muted"> / </span>{page.project || 'New project'}</>
@@ -161,7 +163,8 @@ function Dashboard({ onLogout, readOnly, demo }) {
       {error && <p className="banner" role="alert">{error}</p>}
 
       {view === 'security' && (
-        <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId} initialFilter={focus} />
+        <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId}
+          check={page.check} container={page.container} initialFilter={focus} />
       )}
 
       {view === 'compose' && page.project && (
@@ -170,6 +173,8 @@ function Dashboard({ onLogout, readOnly, demo }) {
       {view === 'compose' && !page.project && (
         <ComposeProjects create={page.create} readOnly={readOnly} onUnauthorized={onLogout} />
       )}
+
+      {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} />}
 
       {view === 'ports' && (
         <PortsView containers={containers} onShow={(name) => go('containers', name)} />

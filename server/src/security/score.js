@@ -69,6 +69,15 @@ const plural = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
  * @param o.daemon  securityChecks().daemon: { findings: [{ title }] }
  * @param o.images  securityImages() entries, with exposure
  */
+/** Whether copa (system packages) or an app build can patch the image now. */
+export const canPatch = (i) => Boolean((i.patch?.available && i.patch?.plan?.ok) || i.patch?.appPlan?.ok);
+
+/** Whether the registry has a newer build, patch or minor version of the image's tag. */
+export const hasUpdate = (i) => {
+  const u = i.update;
+  return Boolean(u?.status === 'done' && u.inRegistry !== false && (u.newerBuild || u.candidates?.patch || u.candidates?.minor));
+};
+
 export function computeScore({ checks = [], daemon = {}, images = [] }) {
   const items = { config: [], vulns: [], upkeep: [], daemon: [] };
 
@@ -80,7 +89,8 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
       detail: open.length === 1 ? open[0].name : plural(open.length, 'container'),
       severity: c.severity,
       points: round1(open.length * CONFIG_POINTS[c.severity]),
-      to: ['security', 'config'],
+      // One container: straight to its fix; several: the check, opened.
+      to: ['security', 'config', c.check, ...(open.length === 1 ? [open[0].name] : [])],
     });
   }
 
@@ -97,7 +107,8 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
           label: name,
           detail: `${parts.length ? `${parts.join(', ')} fixable` : 'unfixed critical findings'}${i.exposure?.level === 'public' ? ', reachable from the network' : ''}`,
           points,
-          to: ['security', 'vulns', i.imageId],
+          // Patching is offered only when no newer upstream image would fix it instead.
+          to: canPatch(i) && !hasUpdate(i) ? ['patch', i.imageId] : ['security', 'vulns', i.imageId],
         });
       }
       if (i.os?.eosl) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { href } from '../../router.js';
-import { Anchor, Box, FileStack, PanelLeft, Plug, ShieldNav } from './Icons.jsx';
+import { Anchor, Bandage, Box, FileStack, PanelLeft, Plug, ShieldNav } from './Icons.jsx';
 
 const KEY = 'captain-nav';
 
@@ -33,6 +33,11 @@ export default function Rail({ page, counts, system }) {
     <span className={`rail-badge g-${counts.grade}`} title={`Security score ${counts.score}`}>{counts.grade}</span>
   );
 
+  // Something needing a person outranks how much could be patched.
+  const patchBadge = counts.patchAttention > 0
+    ? <span className="rail-badge warn" title={`${counts.patchAttention} need attention`}>{counts.patchAttention}</span>
+    : counts.patchable > 0 && <span className="rail-badge on" title={`${counts.patchable} images can be patched`}>{counts.patchable}</span>;
+
   return (
     <aside className={`rail ${wide ? 'wide' : ''}`}>
       <a className="rail-brand" href={href('containers')} title={system ? `Captain · Docker ${system.dockerVersion}` : 'Captain'}>
@@ -43,6 +48,7 @@ export default function Rail({ page, counts, system }) {
         <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
         <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
+        <Item to={href('patch')} active={page.section === 'patch'} icon={<Bandage />} label="Patch" badge={patchBadge} />
       </nav>
       <button className="rail-toggle" onClick={toggle} aria-pressed={wide}
         aria-label={wide ? 'Collapse navigation' : 'Expand navigation'} data-tip={wide ? 'Collapse' : 'Expand'}>

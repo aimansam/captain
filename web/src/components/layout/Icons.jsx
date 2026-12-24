@@ -89,3 +89,9 @@ export const Close = () => (
 export const PanelLeft = () => (
   <svg {...base}><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" /></svg>
 );
+export const Bandage = () => (
+  <svg {...base}>
+    <rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-45 12 12)" />
+    <path d="M10 10l4 4" /><circle cx="10.6" cy="13.4" r=".4" /><circle cx="13.4" cy="10.6" r=".4" />
+  </svg>
+);

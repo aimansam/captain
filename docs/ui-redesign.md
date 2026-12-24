@@ -1,6 +1,6 @@
 # UI redesign plan
 
-Status: steps 1 (shell) and 2 (containers) are built; the rest is a proposal.
+Status: steps 1 (shell), 2 (containers), 3 (security) and 4 (patch) are built; the rest is a proposal.
 
 ## Why
 
@@ -21,7 +21,7 @@ The current layout makes people scroll for basic answers:
 3. **One action menu per row.** The `⋯` menu holds every action; the one or two most used also appear when hovering the row.
 4. **Summary in one line.** Stats are a strip of clickable items in the page header, not cards.
 5. **Progressive disclosure.** Show the verdict first ("Fixes 6, 5 remain"); the explanation, diff and commands come one click later.
-6. **Nothing changes in behaviour.** Same API, same safety rules (preview, typed confirm, read-only, admin-only); only where things are shown moves. The exception is the Patch page, which needs one new read-only endpoint.
+6. **Nothing changes in behaviour.** Same API, same safety rules (preview, typed confirm, read-only, admin-only); only where things are shown moves. The Patch page needed no new endpoint: `GET /api/security/images` already carries each image's patch plan, last result, applied state, expiry and upstream flags.
 
 ## App shell
 
@@ -166,8 +166,8 @@ Rules that carry over unchanged:
 
 Backend work:
 
-- A read-only `GET /api/security/patches` that gathers, per image, the patch plan summary, the latest patch result, the applied state (`applied-patches.json`), the expiry and upstream flags, and the not-patchable reason. Today these are only in `GET /api/security/images/:id`, one image at a time.
-- The same endpoint in `demo.js`, with demo data covering each section.
+- None for reading: `GET /api/security/images` already returns, per image, the patch plan summary, the latest patch result, the applied state (`patchState`: source, age, expired, upstream newer), pending recreates and the not-patchable reason. The page sorts them with the pure `web/src/patching.js`.
+- `demo.js` seeds two applied patches (one fresh, one past `PATCH_MAX_AGE_DAYS`) so every section has data.
 - No new write endpoints: patching, applying and reverting use `/security/patch`, `/security/apply` and `/security/revert`.
 
 ### 6. System (`#/system`) — new home for host things
@@ -200,6 +200,6 @@ Each step is its own pull request, keeps every test passing, updates the screens
 1. **Shell:** icon rail, header with stats strip, `Drawer`, `DataTable`, `RowMenu`, `FilterChips`; Security sub-pages become tabs. Pages keep their content.
 2. **Containers:** table rows and the container drawer.
 3. **Security:** config checks and Fix first in the drawer; Vulnerabilities table with Best fix.
-4. **Patch:** `GET /api/security/patches` (real and demo, with tests), the Patch page and drawer; the image page's Patch box is replaced by **Open in Patch**.
+4. **Patch:** the Patch page and drawer (built from the existing image list); the image page links to it with **Patch**.
 5. **System:** disk and cleanup, Docker, activity, backup.
 6. **Compose and Ports polish**, mobile pass, accessibility pass (focus order in the drawer, keyboard row navigation).

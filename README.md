@@ -110,17 +110,19 @@ volumes:
 - **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
 - **Light**: one small container, no external database (state is in a bundled SQLite file), no agent.
 
-| Security score | Security checks |
+| Dashboard | Container details and logs |
 |---|---|
+| ![Dashboard](docs/dashboard-dark.png) | ![Logs](docs/logs.png) |
+| **Security score** | **Config check fix** |
 | ![Security score](docs/security-score.png) | ![Security checks](docs/security.png) |
-| **Vulnerability scan** | **Dashboard** |
-| ![Vulnerabilities](docs/vulnerabilities.png) | ![Dashboard](docs/dashboard-dark.png) |
-| **Ports** | **Cleanup preview** |
-| ![Ports](docs/ports.png) | ![Cleanup](docs/cleanup.png) |
-| **Rebuild with live output** | **Logs** |
-| ![Rebuild](docs/rebuild.png) | ![Logs](docs/logs.png) |
+| **Vulnerability scan** | **Patch** |
+| ![Vulnerabilities](docs/vulnerabilities.png) | ![Patch](docs/patch.png) |
 | **Compose projects** | **Compose editor: review before saving** |
 | ![Compose projects](docs/compose.png) | ![Compose editor](docs/compose-editor.png) |
+| **Ports** | **Cleanup preview** |
+| ![Ports](docs/ports.png) | ![Cleanup](docs/cleanup.png) |
+| **Rebuild with live output** | |
+| ![Rebuild](docs/rebuild.png) | |
 
 ## Where it fits
 
@@ -200,15 +202,19 @@ Security has five tabs: **Overview** (the score), **Config checks**, **Vulnerabi
 - Use **Patch** for images without a newer upstream image: it fixes system and app packages in a local `<tag>-patched` copy and can switch containers to it.
 - **Recent actions** on the Changes page records updates, rebuilds, patches, applies, reverts, rollbacks and cleanup with status, timing, errors and log links. History is kept in `/data/captain.db` (legacy `/data/action-history.json` is imported automatically); retention is set with `ACTION_HISTORY_MAX` (default 200) and `ACTION_HISTORY_DAYS` (default 90). The section loads independently of the rest of the page, keeps the last list if a refresh fails, and polls while actions are running; repeatable actions with the same key are deduped while active.
 - **Fix packages** lists each package with fixes and the lowest version that fixes it, system packages and app libraries apart, with the base system (flagged when it's end of life), even on images with more than 500 findings. If a newer upstream build or version exists, a banner points you to the Update tab first; if the scan is old or still running, it says so (and old scans offer a rescan). For images you build, it gives the upgrade line for your Dockerfile; for app libraries it gives per-package commands and a one-line terminal command that builds the `<tag>-patched` copy.
-- **Patch** upgrades an image's outdated system packages with copa and stacks any app-library upgrades on top into the same `<tag>-patched` copy, for when the image's maintainer hasn't published a newer build yet, then offers to switch to it in one click. Images with only app-library fixes build an app-only patched copy without copa. **Patch all** on the Vulnerabilities page queues that for every scanned image with fixable system or app packages that isn't patched yet, one at a time. **Switch automatically** (on by default for both) retags each patched copy and recreates its containers as soon as the patch finishes; uncheck it to review the copy first. See [Patching images](#patching-images).
+- **Patch** upgrades an image's outdated system packages with copa and stacks any app-library upgrades on top into the same `<tag>-patched` copy, for when the image's maintainer hasn't published a newer build yet, then offers to switch to it in one click. Images with only app-library fixes build an app-only patched copy without copa. The **Patch** page lists every image that can be patched: tick them (or tick all) and **Patch selected** queues them, one at a time. **Switch automatically** (on by default for both) retags each patched copy and recreates its containers as soon as the patch finishes; uncheck it to review the copy first. See [Patching images](#patching-images).
 - After an update or switching to a patched copy, the new image is scanned automatically when it comes into use, and **Changes** shows what was fixed and what is new since the previous scan.
 
 ## Patching images
 
-On an image's **Fix packages** page, **Patch** runs [copa](https://github.com/project-copacetic/copacetic) (bundled in the image) to upgrade its system packages, builds the app-library upgrades on top when there are any (or builds an app-only copy without copa), then scans the result and shows what it fixed and what remains:
+On the **Patch** page (or an image's **Fix packages** tab), **Patch** runs [copa](https://github.com/project-copacetic/copacetic) (bundled in the image) to upgrade its system packages, builds the app-library upgrades on top when there are any (or builds an app-only copy without copa), then scans the result and shows what it fixed and what remains:
 
 - The result is one combined tag next to the original, `nginx:1.27-alpine` → `nginx:1.27-alpine-patched`, containing both system and app fixes. With **Switch automatically** ticked (the default), Captain also retags the copy and force-recreates its compose services when the patch finishes, just like **Switch to patched copy**; untick it to review the copy first. A failed switch is reported and leaves the original image in use, so you can retry with the switch button.
-- **Patch all** on the Vulnerabilities page patches every scanned image with fixable system packages that isn't already patched or queued, one at a time. Progress, switch state and failures show in the image list; with **Switch automatically** ticked each image is switched as its patch completes.
+- The **Patch** page gathers it all in one place:
+  - **Needs attention**: patched copies older than `PATCH_MAX_AGE_DAYS` or with a newer upstream build or version (with **Update**, **Re-patch** and **Revert**), containers still on the old layers (**Retry recreate**), failed patches and failed switches (**Patch again**, **Switch to it**, the log), and copies built but never switched to.
+  - **Patchable**: every scanned image with fixable system or app packages, with how many each fixes. Images that have a newer upstream build or version are marked **Update available** and left out of **Select all**, since updating is the supported fix. **Patch selected** queues the ticked ones, one at a time; with **Switch automatically** ticked each is switched as its patch completes.
+  - **In progress**, **Patched copies in use** (age, copa or app build, current or stale, **Re-patch** and **Revert**), **Can't patch** (with the reason) and the **History** of patches, switches and reverts.
+  - Click an image for its patch drawer: the packages a patch upgrades, the **Patch** button and its options, the last result, how to use the copy and **Revert**.
 - To use it, add the `docker-compose.override.yml` snippet Captain shows (pinning the service to the patched tag with `pull_policy: never`) and run `docker compose up -d`, or click **Switch to patched copy (retag + recreate)**: Captain retags the copy onto the tags the containers already use and force-recreates those compose services, so no compose file changes. The previous image for each tag is recorded in Captain's state database (`/data/captain.db`) and kept tagged as `<tag>-original` so it isn't a dangling image; its finding count is shown on the image page and cleanup hides those backups while the switch is active. A failed recreate puts the old tags back automatically, and **Revert to original image** restores the original and removes the backup tag (a later `docker compose pull` also brings upstream back).
 - If a container can't be recreated (compose files not mounted, or a container started without compose), Captain retags the tag, lists the containers to recreate manually, and marks the patched image *recreate pending*. Vulnerability counts follow the patched copy and the original backup is excluded while the switch is active; recreate the listed containers to run the patched layers.
 - Captain does not apply image updates itself; apply newer upstream images through CI/CD or compose, then patch again if needed. If a tag is pulled back to upstream outside Captain, the stale applied record is cleared and counts follow the image actually running; revert an app patch before replacing its image.
@@ -295,7 +301,7 @@ Captain mounts the Docker socket. **Anyone who can sign in can control every con
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 
-Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers, and it writes compose files only when `COMPOSE_EDIT=true` and an admin saves a reviewed change, and creates or deletes project folders only inside `COMPOSE_ROOT`. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch all, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag (alongside patch records and scan results in the same database) so it can be restored. It contacts image registries only when you press **Check for updates** or **Scan to compare**. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers, and it writes compose files only when `COMPOSE_EDIT=true` and an admin saves a reviewed change, and creates or deletes project folders only inside `COMPOSE_ROOT`. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch selected, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag (alongside patch records and scan results in the same database) so it can be restored. It contacts image registries only when you press **Check for updates** or **Scan to compare**. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Troubleshooting
 

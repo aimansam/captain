@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ago, api } from '../../api.js';
-import { usePatchAll } from '../../hooks/usePatchAll.js';
 import { useSecurity } from '../../hooks/useSecurity.js';
 import { ImagePage } from './ImagePage.jsx';
 import { ImageRow } from './ImageRow.jsx';
 import { Counts, Exposure, imageName } from './ImageBits.jsx';
 import RebuildModal from '../containers/RebuildModal.jsx';
 import { SeverityTally } from './SeverityTally.jsx';
+import { href } from '../../router.js';
 
 // Re-exported for Changes.jsx and Updates.jsx.
 export { Counts, Exposure, imageName };
@@ -19,10 +19,9 @@ const SORTS = {
 
 export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const { images, status, error, setError, load, mergeProgress, scanning, checking, patching } = useSecurity();
-  const { notice, setNotice, patchAll } = usePatchAll(load, setError);
+  const [notice, setNotice] = useState('');
   const [rebuild, setRebuild] = useState(null); // { project, pull, jobId, title }
   const [sort, setSort] = useState('priority');
-  const [autoSwitch, setAutoSwitch] = useState(true);
 
   const wasBusy = useRef(false);
   useEffect(() => {
@@ -78,22 +77,6 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
     );
   }
 
-  const needsSwitch = (i) => {
-    const r = i.patch?.result;
-    return r?.status === 'done' && r.autoApply && !r.applyDone && r.applyError;
-  };
-  const needsRePatch = (i) => {
-    const r = i.patch?.result;
-    return r?.status === 'done' && r.autoApply && r.applyDone && !i.patchState;
-  };
-  const canPatch = images?.some((i) => (
-    (((i.patch?.available && i.patch?.plan?.ok) || i.patch?.appPlan?.ok)
-      && !['queued', 'running', 'done'].includes(i.patch?.result?.status))
-    || needsSwitch(i)
-    || needsRePatch(i)
-  ));
-  const patchReason = images?.find((i) => i.patch && !i.patch.available && !i.patch.appPlan?.ok)?.patch.reason || '';
-
   return (
     <>
       {demo && <p className="demo-hint wide">Demo data. These are illustrative results, not real findings.</p>}
@@ -117,17 +100,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
               {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
-          <label className="opt inline small" title="Retag each patched copy onto the image's tag and recreate its containers">
-            <input type="checkbox" checked={autoSwitch} disabled={readOnly} onChange={() => setAutoSwitch(!autoSwitch)} />
-            Switch automatically
-          </label>
-          <button disabled={readOnly || patching || !canPatch} title={
-            readOnly ? 'Read-only mode'
-              : !canPatch && patchReason ? patchReason
-                : !canPatch && !patching ? 'No scanned image has unpatched system or app packages with fixes.' : undefined
-          } onClick={() => patchAll(autoSwitch)}>
-            {patching ? 'Patching…' : 'Patch all'}
-          </button>
+          <a className="btn-link ghost" href={href('patch')}>Patch images</a>
           <button disabled={!available || scanning} onClick={async () => {
             const r = await scan({ all: true });
             if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use is already scanned.');
@@ -140,6 +113,9 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
         )}
         {notice && <p className="muted small" role="status">{notice}</p>}
 
+        <div className="irow irow-head" aria-hidden="true">
+          <span>Image</span><span>Findings</span><span>Fixable</span><span>Best fix</span><span>Scanned</span><span />
+        </div>
         {[...(images || [])].sort(SORTS[sort][1]).map((i) => (
           <ImageRow
             key={i.imageId}

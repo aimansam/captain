@@ -45,22 +45,30 @@ def new_page(browser, scheme, scale=2):
     return ctx, page
 
 
+def open_fix(page):
+    """Config checks -> Database port -> shop-postgres's fix, in the drawer."""
+    sec(page, "Config checks")
+    page.wait_for_selector(".check")
+    item = page.locator(".check-items li", has_text="shop-postgres")
+    if not item.count():
+        page.locator(".check-head", has_text="Database port").click()
+    item.get_by_role("link", name="Fix").click()
+    page.wait_for_selector(".side-drawer .fix .diff")
+
+
 def security_shots(page):
     sec(page, "Overview")
     page.wait_for_selector(".fix-first li")
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "security-score.png")
 
-    sec(page, "Config checks")
-    page.wait_for_selector(".check")
-    page.locator(".check-head", has_text="Database port").click()
-    page.locator(".fix-row", has_text="shop-postgres").get_by_role("button", name="Show fix").click()
-    page.wait_for_selector(".fix .diff")
-    page.wait_for_timeout(300)
+    open_fix(page)
+    page.wait_for_timeout(400)
     page.screenshot(path=OUT / "security.png")
+    page.keyboard.press("Escape")
 
     sec(page, "Vulnerabilities")
-    page.wait_for_selector(".img")
+    page.wait_for_selector(".irow")
     page.locator(".img-link", has_text="nginx:1.27-alpine").first.click()
     page.wait_for_selector(".img-tabs")
     page.locator(".img-tabs button", has_text="Update").click()
@@ -71,6 +79,12 @@ def security_shots(page):
     page.wait_for_function("() => !document.querySelector('.upd-row .spinner')", timeout=15000)
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "vulnerabilities.png")
+
+    nav(page, "Patch")
+    page.wait_for_selector(".patch-top")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "patch.png")
     nav(page, "Containers")
     page.wait_for_selector(ROW)
 
@@ -85,16 +99,9 @@ def ports_shot(page):
 
 
 def compose_shots(page):
-    # The editor's review step: Show fix -> Edit in compose -> Review changes, then save it.
-    sec(page, "Config checks")
-    page.wait_for_selector(".check")
-    head = page.locator(".check-head", has_text="Database port")
-    if not page.locator(".fix-row", has_text="shop-postgres").count():
-        head.click()
-    row = page.locator(".fix-row", has_text="shop-postgres")
-    if row.get_by_role("button", name="Show fix").count():
-        row.get_by_role("button", name="Show fix").click()
-    page.locator(".fix").get_by_role("link", name="Edit in compose").first.click()
+    # The editor's review step: Fix -> Edit in compose -> Review changes, then save it.
+    open_fix(page)
+    page.locator(".side-drawer .fix").get_by_role("link", name="Edit in compose").first.click()
     page.wait_for_selector(".compose-note.ok")
     page.get_by_role("button", name="Review changes").click()
     page.wait_for_selector("section[aria-label='Review changes']")
@@ -178,9 +185,9 @@ def demo_gif(browser):
 
     # 2. vulnerability scan: mid-scan, then the CVE list
     sec(page, "Vulnerabilities")
-    page.wait_for_selector(".img")
-    web = page.locator('.img:has(.img-link:text-is("acme/shop-web:2.4.1"))')
-    web.locator(".img-row > button").last.click()
+    page.wait_for_selector(".irow")
+    web = page.locator('.irow:has(.img-link:text-is("acme/shop-web:2.4.1"))')
+    web.locator(".actions button").last.click()
     page.wait_for_selector(".spinner")
     page.wait_for_timeout(300)
     snap(1500)

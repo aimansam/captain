@@ -7,6 +7,12 @@
 - **Container drawer**: click a container to open its details beside the list: status, image, project, start on boot, CPU, memory and network use, every open and internal port, its security findings, and its **Logs**. It has its own link (`#/containers/<name>`, `#/containers/<name>/logs`)
 - The Security pages are tabs at the top of the Security page instead of entries in the sidebar; their links are unchanged
 - The Ports page opens the container's drawer instead of filtering the dashboard
+- **Patch page** (`#/patch`, in the rail with a badge): **Needs attention** (stale patched copies, containers still on old layers, failed patches or switches, copies never switched to), **Patchable** images with how many findings each fixes, **In progress**, **Patched copies in use** with age and whether upstream has moved on, **Can't patch** with the reason, and a **History** of patches, switches and reverts. Click an image for its patch drawer (`#/patch/<image>`)
+- **Patch all** is replaced by **Patch selected** on the Patch page: tick the images to patch. Images with a newer upstream build or version are marked **Update available** and left out of **Select all**
+- **Config checks**: severity chips (high, medium, low, accepted) instead of cards, the daemon settings on one line, and a **Fix** link per container that opens the fix in a drawer with its own link (`#/security/config/<check>/<container>`)
+- **Vulnerabilities** is a table with one line per image and a **Best fix** column (update, patch, wait for upstream, patched, scan); the severity totals are one line
+- **Fix first** on the Overview links to the exact fix: the container's config fix, or the Patch page when patching is the way to fix an image
+- The demo has two applied patches, one of them past its age limit, so the Patch page has something in each section
 
 ## 0.7.0
 
