@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The figures in the header and in the summary panels (Vulnerabilities, Ports, System) spread evenly across the full width instead of bunching on the left, and their labels line up
+
 ## 0.8.0
 
 - **Bigger text and a new font**: Captain now ships the Inter font (SIL Open Font License, in `web/src/assets/fonts/`) instead of falling back to whatever the system has, and text is bigger by default. The **Aa** button in the header cycles Compact, Default, Large and Larger; the choice is remembered in the browser, and icons and table columns grow with the text
