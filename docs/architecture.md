@@ -19,8 +19,8 @@ server/src/
   docker.js                  composition root + public backend namespace
   demo.js                    parallel in-memory backend (demo + tests)
   http/                      routes.js, auth.js
-  core/                      shared stores/helpers: actions, backup, locks, notify,
-                             jobError, policy
+  core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
+                             notify, jobError, policy
   containers/                containers, cleanup, cleanup-rules, ports
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates
@@ -58,23 +58,23 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 web/src/
   main.jsx / App.jsx         entry + shell
   api.js, router.js, ports.js, patchedRef.js
-  hooks/                     usePolling, useSecurity, usePatchAll, useUpdateAll,
-                             useFocusTrap
+  hooks/                     usePolling, useSecurity, usePatchAll, useFocusTrap
   components/
-    layout/                  Icons, Sidebar, ThemeToggle
+    layout/                  Icons, Login, Sidebar, ThemeToggle
     containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
                              RebuildModal, LogsDrawer
     security/                SecurityView, SecurityOverview, ConfigChecks,
                              Vulnerabilities, ImageRow, SeverityTally, ImageBits,
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              Remedy, Changes
-    deploy/                  Updates, DeployCatalog, UpdateHistory, AutoUpdate
+    deploy/                  Updates (advisory update list), UpdateHistory
+                             (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
 ```
 
 `usePolling` centralises the interval + focus/visibility refresh loop; `useSecurity` owns the
-shared images/status polling and progress merge; `usePatchAll` and `useUpdateAll` wrap the
-actions and their busy/notice state.
+shared images/status polling and progress merge; `usePatchAll` wraps the **Patch all** queue and
+its busy/notice state.
 
 ## Where to add things
 
