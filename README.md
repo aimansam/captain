@@ -23,7 +23,7 @@ Run this on the Linux machine whose containers you want to watch (needs Docker a
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
 ```
 
-It writes `docker-compose.yml` and `.env` to `/opt/captain` (`~/captain` when not root), generates a password, starts Captain and prints the address and password. If your user can't use Docker, pipe it to `sudo sh` instead. Run it again to upgrade; your password and settings are kept. Options go after `sh -s --`:
+It writes `docker-compose.yml` and `.env` to `/opt/captain` (`~/captain` when not root), generates a password, starts Captain and prints the address and password. Everything is on by default: it finds the folders of your compose projects (from the containers on the host) and mounts each at the same path, so [Rebuild](#enabling-rebuild) and the [compose editor](#editing-compose-files) work straight away. Run it again after adding a compose project to mount its folder too. If your user can't use Docker, pipe it to `sudo sh` instead. Run it again to upgrade; your password and settings are kept. Options go after `sh -s --`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000 --bind 127.0.0.1
@@ -37,8 +37,8 @@ curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/insta
 | `--password PASS` | Use this password instead of a generated one |
 | `--version TAG` | Run a specific release, e.g. `0.2.0` (default `latest`) |
 | `--read-only` | View-only dashboard |
-| `--stacks DIR` | Mount a folder of compose projects read-only to enable [Rebuild](#enabling-rebuild); repeatable |
-| `--compose-edit` | Mount the `--stacks` folders writable and turn on the [compose editor](#editing-compose-files) |
+| `--stacks DIR` | Mount only this folder of compose projects instead of finding them; repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
+| `--no-compose-edit` | Mount the project folders read-only: view and Rebuild, but no editing in Captain (`--compose-edit` turns it back on) |
 
 To remove it, run the uninstall script. It removes Captain's container, network, image and the folder the install script made, and asks before deleting its data volume. A folder the install script didn't create, such as a git clone, is left alone, and so are your other containers.
 
@@ -220,7 +220,7 @@ On an image's **Fix packages** page, **Patch** runs [copa](https://github.com/pr
 
 ## Enabling Rebuild
 
-Rebuild needs the compose files, which live on your host, not in Docker. Mount the folders that hold your compose projects **read-only, at the same path as on the host**:
+The install script does this for you. Rebuild needs the compose files, which live on your host, not in Docker. Otherwise, mount the folders that hold your compose projects **read-only, at the same path as on the host**:
 
 ```yaml
 services:
@@ -251,7 +251,7 @@ services:
       - /srv/stacks:/srv/stacks          # writable now: no :ro
 ```
 
-With the install script, re-run it with `--stacks DIR --compose-edit`. Then:
+The install script turns this on by default (`--no-compose-edit` turns it off). Then:
 
 - **Nothing is saved without review.** **Review changes** shows a line diff and runs `docker compose config` on the new text (the file is never touched for this). Errors point at the line and **Go to line** jumps there. Saving refuses a file that changed on disk since you opened it, files over 256 KB, and files that are mounted read-only.
 - **Every save is undoable.** Captain keeps the text from before each save (the last 20 per project, in `/data/captain.db`; not included in backups, since compose files can hold passwords), and **History** lets you review and restore any of them. Saves and restores are listed in **Recent actions**.

@@ -29,14 +29,18 @@ Options:
   --password PASS   Sign-in password, 8+ characters (default: a generated one)
   --version TAG     Image tag to run, e.g. 0.2.0 (default: latest)
   --read-only       View-only dashboard: every action is disabled
-  --stacks DIR      Mount a folder holding compose projects read-only, to enable
-                    Rebuild. Repeat for more folders.
-  --compose-edit    Mount the --stacks folders writable and turn on the compose
-                    editor (COMPOSE_EDIT=true). Turn it off again by setting
-                    COMPOSE_EDIT='false' in .env and re-running this script.
+  --stacks DIR      Mount only this folder of compose projects (repeat for more)
+                    instead of finding them. --stacks auto finds them again,
+                    --stacks none mounts none (no Rebuild or compose editor).
+                    (default: auto, the folders of the compose projects of this
+                    host's containers, looked up again on every run)
+  --no-compose-edit Mount the folders read-only: compose files can be viewed and
+                    rebuilt but not edited in Captain. --compose-edit turns
+                    editing back on. (default: editing on)
   -h, --help        Show this help
 
 Run it again to upgrade or to change an option; options you leave out keep their value.
+Run it again after adding a compose project, to mount its folder.
 EOF
 }
 
@@ -56,6 +60,16 @@ env_set() { # KEY VALUE: replace or append the line in $env_file
   mv "$env_file.tmp" "$env_file"
 }
 
+detect_stacks() { # print the folders of this host's compose projects, comma-separated
+  # Folders inside one already listed are covered by it; / and Captain's own folder are skipped.
+  docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | LC_ALL=C sort -u |
+    while IFS= read -r d; do
+      case $d in "$dir" | / | '' | *[,:\"\\\$]*) continue ;; /*) [ -d "$d" ] && printf '%s\n' "$d" ;; esac
+    done |
+    awk '{ for (i = 1; i <= n; i++) if (index($0, kept[i] "/") == 1) next; kept[++n] = $0 }
+      END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "," : ""), kept[i] }'
+}
+
 random() { # N: N random letters and digits
   LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | dd bs=1 count="$1" 2>/dev/null
 }
@@ -68,6 +82,7 @@ main() {
       -h | --help) usage; exit 0 ;;
       --read-only) read_only=true; shift; continue ;;
       --compose-edit) compose_edit=true; shift; continue ;;
+      --no-compose-edit) compose_edit=false; shift; continue ;;
       --dir | --port | --bind | --password | --version | --stacks)
         [ $# -ge 2 ] || die "$1 needs a value" ;;
       *) die "unknown option: $1 (see --help)" ;;
@@ -89,10 +104,16 @@ main() {
 '*) die "the password can't contain a single quote or a line break" ;; esac
   [ -z "$password" ] || [ ${#password} -ge 8 ] || die "the password needs at least 8 characters"
   case $version in *[!A-Za-z0-9._-]*) die "--version looks wrong: $version" ;; esac
+  case ,$stacks, in
+    ,auto, | ,none,) ;;
+    *,auto,* | *,none,*) die "--stacks auto and --stacks none can't be mixed with folders" ;;
+  esac
+  [ "$stacks" != none ] || stacks=''
   old_ifs=$IFS; IFS=,
   for s in $stacks; do
+    [ "$s" != auto ] || continue
     case $s in /*) ;; *) die "--stacks needs an absolute path: $s" ;; esac
-    case $s in *[,:]*) die "--stacks paths can't contain , or :" ;; esac
+    case $s in *[,:\"\\\$]*) die "--stacks paths can't contain , : \" \\ or \$" ;; esac
     [ -d "$s" ] || die "--stacks folder not found: $s"
   done
   IFS=$old_ifs
@@ -141,6 +162,12 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
   if [ -f "$dir/$MARKER" ] && [ -f "$env_file" ]; then
     upgrade=1
     step "Upgrading Captain in $dir"
+    # Installed before compose editing existed: take the new defaults (find and mount the
+    # project folders, editing on) unless this run says otherwise.
+    if ! grep -q '^COMPOSE_EDIT=' "$env_file"; then
+      env_set COMPOSE_EDIT true
+      [ -n "$(env_get STACKS)" ] || env_set STACKS auto
+    fi
   else
     upgrade=''
     step "Installing Captain in $dir"
@@ -148,21 +175,24 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
     if [ -z "$password" ]; then password=$(random 20); generated=1; fi
     cat >"$env_file" <<EOF
 # Captain settings. Apply a change with:  cd $dir && docker compose up -d
-# Change BIND or STACKS by re-running install.sh with --bind or --stacks.
+# Change BIND, STACKS or COMPOSE_EDIT by re-running install.sh (--bind, --stacks, --no-compose-edit).
+# STACKS: folders of compose projects, mounted at the same path for Rebuild and the compose
+# editor. auto = found from this host's containers on every run of install.sh.
 CAPTAIN_VERSION='latest'
 ADMIN_PASSWORD=''
 # Keeps sessions valid across restarts.
 SESSION_SECRET='$(random 48)'
 PORT='8787'
 BIND=''
-STACKS=''
+STACKS='auto'
 # Set to true when served over HTTPS (reverse proxy, tunnel).
 SECURE_COOKIE='false'
 # Behind a reverse proxy: 1 (one hop), loopback, or the proxy's address or subnet.
 TRUST_PROXY=''
 READ_ONLY='false'
-# true: the --stacks folders are mounted writable and admins can edit compose files in Captain.
-COMPOSE_EDIT='false'
+# true: the STACKS folders are mounted writable and admins can edit compose files in Captain
+# (each save is reviewed, checked and can be undone). false: mounted read-only.
+COMPOSE_EDIT='true'
 # Re-scan images for vulnerabilities every N hours (0 = only when you press Scan).
 SCAN_INTERVAL_HOURS='0'
 # Optional mirror for the vulnerability database, e.g. public.ecr.aws/aquasecurity/trivy-db
@@ -176,11 +206,15 @@ EOF
   [ -z "$bind" ] || env_set BIND "$( [ "$bind" = 0.0.0.0 ] || printf %s "$bind")"
   [ -z "$version" ] || env_set CAPTAIN_VERSION "$version"
   [ -z "$read_only" ] || env_set READ_ONLY true
-  [ -z "$compose_edit" ] || env_set COMPOSE_EDIT true
+  [ -z "$compose_edit" ] || env_set COMPOSE_EDIT "$compose_edit"
   [ -z "$stacks_set" ] || env_set STACKS "$stacks"
   echo "Installed by Captain's install.sh. uninstall.sh deletes this folder only when this file is here." >"$dir/$MARKER"
 
   # The compose file is rewritten on every run from .env, so upgrades pick up changes to it.
+  mounts=$(env_get STACKS)
+  [ "$mounts" != auto ] || mounts=$(detect_stacks)
+  edit=$(env_get COMPOSE_EDIT)
+  [ "$(env_get READ_ONLY)" != true ] || edit=false
   bind=$(env_get BIND)
   # shellcheck disable=SC2016 # ${...} here is for Compose to expand, not the shell
   if [ -n "$bind" ]; then ports='"${BIND}:${PORT:-8787}:8787"'; else ports='"${PORT:-8787}:8787"'; fi
@@ -209,9 +243,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data
 EOF
-    if [ "$(env_get COMPOSE_EDIT)" = true ]; then mode=''; else mode=':ro'; fi
+    if [ "$edit" = true ]; then mode=''; else mode=':ro'; fi
     old_ifs=$IFS; IFS=,
-    for s in $(env_get STACKS); do printf '      - %s:%s%s\n' "$s" "$s" "$mode"; done
+    for s in $mounts; do printf '      - "%s:%s%s"\n' "$s" "$s" "$mode"; done
     IFS=$old_ifs
     printf '\nvolumes:\n  captain-data:\n'
   } >"$dir/docker-compose.yml"
@@ -252,7 +286,14 @@ EOF
   else
     printf '  Password  unchanged (in %s)\n' "$env_file"
   fi
-  printf '  Settings  %s\n\n' "$env_file"
+  printf '  Settings  %s\n' "$env_file"
+  if [ -z "$mounts" ]; then
+    printf '  Projects  none mounted: Rebuild and the compose editor are off%s\n' "$( [ "$(env_get STACKS)" = auto ] && printf ' (no compose projects found)')"
+  else
+    if [ "$edit" = true ]; then how='editable'; else how='read-only'; fi
+    printf '  Projects  %s\n' "$(printf %s "$mounts" | tr , '\n' | awk -v h="$how" 'NR == 1 { printf "%s (%s)", $0, h; next } { printf "\n            %s", $0 }')"
+  fi
+  echo
   echo "Captain can control every container on this host. Keep it on your LAN or behind a VPN,"
   echo "and don't expose it to the internet directly."
   [ -n "$upgrade" ] || printf '\nUpgrade:    re-run this script\nUninstall:  curl -fsSL %s/uninstall.sh | sh\n' "$RAW"
