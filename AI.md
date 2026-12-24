@@ -75,7 +75,7 @@ cd web && npm test && npm run lint && npm run build
   bug fix and new API behavior. Tests must pass without a Docker daemon.
 - Web tests use `node:test` for pure browser helpers; UI changes should still be tested through
   lint and a production build, and checked in a browser for layout/responsive behavior.
-- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh`
+- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh`
   in CI; keep them POSIX `sh`.
 - CI builds the image and runs `scripts/scan-image.sh captain:ci`, which scans it with the Trivy
   it bundles and fails on fixable high or critical findings in its Alpine and Node packages
@@ -255,7 +255,11 @@ passed before announcing the release.
 The same workflow runs every day at 03:17 UTC (and by hand): it rebuilds the newest release from its tag with
 no layer cache and pushes it under the same tags (`X.Y.Z`, `X.Y`, `latest`), so a version tag can
 point to a newer build of the same code. It then scans the image and warns when a newer Trivy or
-copa is out.
+copa is out. After each successful run, the Image cleanup workflow (`scripts/ghcr-cleanup.sh`)
+deletes untagged image versions older than 14 days from GHCR. It keeps every tagged version and
+every manifest a kept version references: in a multi-arch image only the index is tagged, so never
+delete untagged versions without that check. Pull requests that change the cleanup run it with
+`--dry-run`.
 
 The image (`Dockerfile`):
 
