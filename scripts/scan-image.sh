@@ -5,8 +5,9 @@
 #
 # Lists every high and critical finding, then fails if any of them has a fix and sits in Captain's
 # own layers (Alpine packages and Node packages). Findings in the bundled trivy and copa binaries
-# are listed but don't fail: only a newer Trivy or copa release fixes those, so update their pins
-# in the Dockerfile when one is out.
+# are listed but don't fail. Every build already takes the newest Go patch release and golang.org/x
+# modules for them; for anything else, add the fixed module to TRIVY_UPGRADES or COPA_UPGRADES in
+# the Dockerfile, or update to a newer Trivy or copa release.
 set -eu
 
 image="${1:?usage: scan-image.sh IMAGE}"
