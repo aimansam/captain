@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
 - **No `.env` needed**: Captain starts with just the Docker socket and its data volume. Without `ADMIN_PASSWORD`, it prints a one-time setup code in its log (`docker logs captain`); open Captain, enter the code and pick your password, and the guided setup follows. The code works once, and after 5 wrong tries Captain replaces it and prints the new one in its log. Without `SESSION_SECRET`, Captain makes a session key and keeps it in its data volume, so sign-ins survive restarts. `install.sh` no longer generates a password: it writes only Captain's container settings to `.env` and prints the setup code (`--password` still sets one up front). Existing `.env` files keep working unchanged. Resetting a forgotten password now brings back a setup code when no `ADMIN_PASSWORD` is set
 
