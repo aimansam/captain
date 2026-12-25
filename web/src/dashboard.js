@@ -2,6 +2,7 @@
 // attention" list, compose projects at a glance, the busiest containers and the trend lines.
 import { href } from './router.js';
 import { clashCount, portEntries } from './ports.js';
+import { isActive } from './containerState.js';
 
 // Exit codes of a container that was stopped on purpose: 0, Ctrl+C, docker stop (SIGTERM, or SIGKILL
 // after the timeout).
@@ -108,14 +109,15 @@ export function projectStates(containers = []) {
   const map = new Map();
   for (const c of containers) {
     if (!c.project) continue;
-    const p = map.get(c.project) || { name: c.project, running: 0, total: 0 };
+    const p = map.get(c.project) || { name: c.project, running: 0, active: 0, total: 0 };
     p.total += 1;
     if (c.state === 'running') p.running += 1;
+    if (isActive(c)) p.active += 1;
     map.set(c.project, p);
   }
   const rank = { partial: 0, up: 1, down: 2 };
   return [...map.values()]
-    .map((p) => ({ ...p, state: p.running === p.total ? 'up' : p.running ? 'partial' : 'down' }))
+    .map(({ active, ...p }) => ({ ...p, state: p.running === p.total ? 'up' : active ? 'partial' : 'down' }))
     .sort((a, b) => rank[a.state] - rank[b.state] || a.name.localeCompare(b.name));
 }
 

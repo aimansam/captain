@@ -1,6 +1,7 @@
 import { evaluate, riskOf } from '../security/security.js';
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import { composeSpec, isRebuildable } from '../deploy/rebuild.js';
+import { isActive } from './states.js';
 
 // Container listing, stats, system info, and start/stop/restart/logs. Also owns the short-lived
 // inspect cache that security config checks read.
@@ -146,8 +147,9 @@ export function createContainers(ctx) {
     const all = await listContainers();
     const members = all.filter((c) => c.project === project);
     if (!members.length) throw httpError(404, 'project not found');
+    // Down stops a restarting or paused container too, or a crash loop would go on after Stop.
     const targets = members.filter((c) =>
-      action === 'down' ? c.state === 'running' && !c.self : c.state !== 'running',
+      action === 'down' ? isActive(c.state) && !c.self : !isActive(c.state),
     );
     const results = await Promise.allSettled(
       targets.map((c) => containerAction(c.id, action === 'down' ? 'stop' : 'start')),

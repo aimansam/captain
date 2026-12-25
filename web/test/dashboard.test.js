@@ -70,9 +70,11 @@ test('projectStates puts partly running projects first', () => {
     c('a1', 'running', '', { project: 'media' }), c('a2', 'running', '', { project: 'media' }),
     c('b1', 'running', '', { project: 'mon' }), c('b2', 'exited', '', { project: 'mon' }),
     c('c1', 'exited', '', { project: 'old' }),
+    c('d1', 'restarting', '', { project: 'lab' }), c('d2', 'exited', '', { project: 'lab' }),
     c('solo', 'running', ''),
   ]);
   assert.deepEqual(states, [
+    { name: 'lab', running: 0, total: 2, state: 'partial' },
     { name: 'mon', running: 1, total: 2, state: 'partial' },
     { name: 'media', running: 2, total: 2, state: 'up' },
     { name: 'old', running: 0, total: 1, state: 'down' },

@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import { validImageId, validRef } from './scanner.js';
 import { canonicalRef, patchedRefFor } from '../patching/refs.js';
 import { composeSpec, isRebuildable } from '../deploy/rebuild.js';
+import { isActive } from '../containers/states.js';
 
 const isRef = (s) => typeof s === 'string' && s && !s.startsWith('sha256:') && !/^[0-9a-f]{12,64}$/.test(s);
-const ACTIVE_STATES = new Set(['running', 'restarting', 'paused']);
 
 export const updateSummary = (u) => u && {
   status: u.status, error: u.error || null, checkedAt: u.checkedAt || null, tag: u.tag,
@@ -93,7 +93,7 @@ export function createImageTargets(ctx) {
       }
     }
     for (const c of containers) {
-      if (!ACTIVE_STATES.has(c.State)) continue;
+      if (!isActive(c.State)) continue;
       const mappedId = remap.get(c.ImageID) || c.ImageID;
       const t = byId.get(mappedId) || byId.get(c.ImageID);
       if (!t) continue;

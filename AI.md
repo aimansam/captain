@@ -30,8 +30,13 @@ expose the same backend namespace and behavior.
 - Keep the demo backend in sync. Add or change API behavior in the real backend and mirror it in
   `server/src/demo.js` when the demo/tests should support it.
 - Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/scanner.js`
-  helpers, `patching/patch.js`, `patching/refs.js`, `containers/cleanup-rules.js`, etc.) so the
+  helpers, `patching/patch.js`, `patching/refs.js`, `containers/cleanup-rules.js`,
+  `containers/states.js`, etc.) so the
   real backend, demo backend, and tests can all use it.
+- A container that is up is `isActive()` (`containers/states.js`, `web/src/containerState.js`):
+  running, restarting or paused. Stop, Stop all, the Running filter and "is it in use" checks use
+  it, since a crash-looping container is `restarting` between attempts and never stops on its own.
+  Keep `state === 'running'` only for live stats and reachable ports.
 - Match surrounding style. There is no formatter; run ESLint.
 - Add a line under `## Unreleased` in `CHANGELOG.md` for user-visible changes (create the heading
   at the top if the last release removed it). Update README/docs when behavior, API,

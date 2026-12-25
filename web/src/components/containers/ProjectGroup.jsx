@@ -3,11 +3,14 @@ import ContainerRow from './ContainerRow.jsx';
 import { Chevron, Layers } from '../layout/Icons.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import { composeHref } from '../../router.js';
+import { isActive } from '../../containerState.js';
 
 /** A compose project (or the standalone containers) as a band of rows in the containers table. */
 export default function ProjectGroup({ name, isProject, readOnly, containers, stats, pending, onProject, onRebuild, ...handlers }) {
   const [open, setOpen] = useState(true);
   const running = containers.filter((c) => c.state === 'running').length;
+  // Restarting and paused containers aren't running, but Stop all has to stop them.
+  const active = containers.filter(isActive).length;
   const busy = pending.has(`p:${name}`);
   const canRebuild = containers.some((c) => c.rebuildable) && !containers.some((c) => c.self);
 
@@ -31,8 +34,8 @@ export default function ProjectGroup({ name, isProject, readOnly, containers, st
             )}
             {!readOnly && (
               <RowMenu label={`More actions for ${name}`} items={[
-                running < containers.length && { label: 'Start all (up)', disabled: busy, onSelect: () => onProject('up') },
-                running > 0 && { label: 'Stop all (down)', danger: true, disabled: busy, onSelect: () => onProject('down') },
+                active < containers.length && { label: 'Start all (up)', disabled: busy, onSelect: () => onProject('up') },
+                active > 0 && { label: 'Stop all (down)', danger: true, disabled: busy, onSelect: () => onProject('down') },
               ]} />
             )}
           </div>

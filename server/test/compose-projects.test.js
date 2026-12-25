@@ -61,6 +61,7 @@ test('lists projects from labels and from the stacks folder, with what can be do
     { project: 'shop', spec: spec(root, 'shop', 'docker-compose.yml'), containers: [{ name: 'shop-web', state: 'running' }, { name: 'shop-db', state: 'exited' }] },
     { project: 'far', spec: { dir: '/elsewhere/far', files: ['/elsewhere/far/compose.yaml'] }, containers: [{ name: 'far', state: 'running' }] },
     { project: 'captain', spec: null, self: true, containers: [{ name: 'captain', state: 'running' }] },
+    { project: 'loop', spec: null, containers: [{ name: 'loop-edge', state: 'restarting' }, { name: 'loop-db', state: 'exited' }] },
   ] });
   mkProject(s.root, 'blog');
   mkProject(s.root, 'shop', 'docker-compose.yml');
@@ -71,11 +72,13 @@ test('lists projects from labels and from the stacks folder, with what can be do
   assert.equal(list.root, s.root);
   assert.equal(list.canCreate, true);
   const by = Object.fromEntries(list.projects.map((p) => [p.name, p]));
-  assert.deepEqual(Object.keys(by).sort(), ['blog', 'captain', 'far', 'shop'], 'folders without a compose file or a valid name are skipped');
+  assert.deepEqual(Object.keys(by).sort(), ['blog', 'captain', 'far', 'loop', 'shop'], 'folders without a compose file or a valid name are skipped');
   assert.equal(by.blog.state, 'not started');
   assert.equal(by.blog.canDeploy, true);
   assert.equal(by.blog.canDelete, true);
   assert.equal(by.shop.state, 'partly running');
+  assert.equal(by.loop.state, 'partly running', 'a crash-looping container is not stopped');
+  assert.deepEqual([by.loop.running, by.loop.active, by.loop.total], [0, 1, 2]);
   assert.equal(by.shop.editable, true);
   assert.deepEqual(by.shop.files, ['docker-compose.yml']);
   assert.equal(by.far.reachable, false);
