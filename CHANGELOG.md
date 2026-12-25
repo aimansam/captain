@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
 
 - **Dashboard links go where they say**: each container in a **Needs attention** item links to its own logs, and **Logs** opens the first one's logs instead of the container list (which hid restarting and stopped containers). The other items open their page already filtered: Patch on **Needs attention** or **Patchable**, Ports on **Conflicts**, System scrolled to **Updates**, or to **Activity** showing only failed actions
 
