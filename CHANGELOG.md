@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Settings page**: a new **Settings** page (admins only) changes Captain's settings from the browser, used straight away without a restart: scan interval and database mirrors, the health check after updates and rebuilds, patch age and free disk limits, BuildKit, release checks, HTTPS cookie and reverse proxy, the notification webhook, API and CI tokens (with **Generate**), and how long Activity is kept. A value set here replaces the one in `.env`, and **use .env** goes back to it. Secrets are never shown again, only whether they are set. Read-only mode, the health-check policy and single sign-on stay on the host. Every change is recorded in Activity, without its value
+- **Change the password in Captain**: the sign-in password can be changed on the Settings page (the current one is needed). It is stored hashed, signs out every other browser, and replaces `ADMIN_PASSWORD` from `.env`. Forgot it: `docker exec captain node src/reset-password.js`, then restart Captain
+- **Captain's own container settings**: for installs made by `install.sh`, the port, the address Captain listens on, which project folders are mounted, the stacks folder and compose editing can be changed on the Settings page. Captain shows the change to its compose file and `.env`, writes them as `install.sh` would (keeping a copy of each), and restarts itself with them, putting the copies back if it doesn't come up healthy. After a new port or address, open Captain there and press **Keep** within 3 minutes, or it goes back to the previous settings by itself, so a wrong address can't lock you out
+- **First setup**: a new install opens a short guided setup after the first sign-in: your own password, which projects Captain sees, scans and updates, and how Captain is reached. **Skip setup** closes it for good; **Run setup again** on the Settings page opens it again
+- The System page no longer lists the settings; it links to the Settings page
+
 ## 0.11.0
 
 - **A patched copy that breaks the app is rolled back**: after switching to a patched copy, Captain watches the recreated containers, and if one exits, restarts or turns unhealthy before it has run for 20 seconds, it puts the original image back and recreates them with it, recorded as rolled back in Activity. Before, only a failed `docker compose up` was rolled back, so a copy that crashed right after starting stayed in place. The check picks up again if Captain restarts in the middle

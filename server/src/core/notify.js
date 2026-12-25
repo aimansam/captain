@@ -1,9 +1,11 @@
 /** Optional webhook notifications for failed actions and automatic rollbacks. */
-export function createNotifier({ url = process.env.NOTIFY_WEBHOOK_URL, fetchImpl = fetch, timeoutMs = 5000 } = {}) {
+export function createNotifier({ url = null, fetchImpl = fetch, timeoutMs = 5000 } = {}) {
   return async (event) => {
-    if (!url) return false;
+    // Without a fixed URL it is read on use, so a change on the Settings page applies at once.
+    const target = url ?? process.env.NOTIFY_WEBHOOK_URL;
+    if (!target) return false;
     try {
-      const res = await fetchImpl(url, {
+      const res = await fetchImpl(target, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...event, at: event.at || Date.now() }),

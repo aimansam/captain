@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { href } from '../../router.js';
-import { Anchor, Bandage, Box, FileStack, Gauge, PanelLeft, Plug, Server, ShieldNav } from './Icons.jsx';
+import { Anchor, Bandage, Box, FileStack, Gauge, Gear, PanelLeft, Plug, Server, ShieldNav } from './Icons.jsx';
 
 const KEY = 'captain-nav';
 
@@ -22,7 +22,7 @@ function Item({ to, active, icon, label, badge }) {
  * The main navigation: a narrow column of icons (labels on hover) that can be widened to show its
  * labels; the choice is remembered. On phones it becomes a bar along the bottom.
  */
-export default function Rail({ page, counts, system, update }) {
+export default function Rail({ page, counts, system, update, admin = true }) {
   const [wide, setWide] = useState(readWide);
   const toggle = () => {
     const next = !wide;
@@ -55,6 +55,7 @@ export default function Rail({ page, counts, system, update }) {
         <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
         <Item to={href('patch')} active={page.section === 'patch'} icon={<Bandage />} label="Patch" badge={patchBadge} />
         <Item to={href('system')} active={page.section === 'system'} icon={<Server />} label="System" badge={updateBadge} />
+        {admin && <Item to={href('settings')} active={page.section === 'settings'} icon={<Gear />} label="Settings" />}
       </nav>
       <button className="rail-toggle" onClick={toggle} aria-pressed={wide}
         aria-label={wide ? 'Collapse navigation' : 'Expand navigation'} data-tip={wide ? 'Collapse' : 'Expand'}>

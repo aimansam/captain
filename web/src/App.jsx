@@ -11,6 +11,10 @@ import ComposeProjects from './components/compose/ComposeProjects.jsx';
 import PatchPage from './components/patch/PatchPage.jsx';
 import SystemPage from './components/system/SystemPage.jsx';
 import DashboardPage from './components/dashboard/DashboardPage.jsx';
+import SettingsPage from './components/settings/SettingsPage.jsx';
+import Onboarding from './components/settings/Onboarding.jsx';
+import ConfirmBanner from './components/settings/ConfirmBanner.jsx';
+import { usePolling } from './hooks/usePolling.js';
 import { pushSample } from './dashboard.js';
 import { portMatches } from './ports.js';
 import { isActive } from './containerState.js';
@@ -32,6 +36,7 @@ function pageTitle(page) {
   if (page.section === 'ports') return 'Ports';
   if (page.section === 'patch') return 'Patch';
   if (page.section === 'system') return 'System';
+  if (page.section === 'settings') return 'Settings';
   if (page.section === 'compose') {
     return page.project || page.create
       ? <><a className="crumb" href={href('compose')}>Compose</a><span className="muted"> / </span>{page.project || 'New project'}</>
@@ -40,7 +45,19 @@ function pageTitle(page) {
   return 'Containers';
 }
 
-function Shell({ onLogout, readOnly, demo }) {
+// For admins: a container settings change waiting to be confirmed, and the first setup. Asked
+// often only while a change waits.
+function useSettingsWatch(admin, onLogout) {
+  const [data, setData] = useState(null);
+  const load = useCallback(async () => {
+    if (!admin) return;
+    try { setData(await api.settings()); } catch (e) { if (e instanceof UnauthorizedError) onLogout(); }
+  }, [admin, onLogout]);
+  usePolling(load, data?.container?.confirm ? 3000 : 60_000);
+  return [data, load];
+}
+
+function Shell({ onLogout, readOnly, demo, admin }) {
   const [containers, setContainers] = useState([]);
   const [stats, setStats] = useState({});
   const [system, setSystem] = useState(null);
@@ -62,6 +79,10 @@ function Shell({ onLogout, readOnly, demo }) {
   const [rebuildProject, setRebuildProject] = useState(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('running');
+  const [settings, reloadSettings] = useSettingsWatch(admin, onLogout);
+  const [setup, setSetup] = useState(false);
+  const [setupClosed, setSetupClosed] = useState(false);
+  const showSetup = setup || (settings?.onboarding?.show && !setupClosed);
 
   const refresh = useCallback(async () => {
     try {
@@ -142,7 +163,7 @@ function Shell({ onLogout, readOnly, demo }) {
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <Rail page={page} counts={counts} system={system} update={update} />
+      <Rail page={page} counts={counts} system={system} update={update} admin={admin} />
       <main className="main" id="main-content" tabIndex={-1}>
       <TopBar
         title={pageTitle(page)}
@@ -155,6 +176,7 @@ function Shell({ onLogout, readOnly, demo }) {
       <div className="content">
 
       {error && <p className="banner" role="alert">{error}</p>}
+      {settings?.container?.confirm && <ConfirmBanner confirm={settings.container.confirm} onDone={() => reloadSettings()} />}
 
       {view === 'security' && (
         <SecurityView key={focus} demo={demo} readOnly={readOnly} page={page.page} imageId={page.imageId}
@@ -174,6 +196,11 @@ function Shell({ onLogout, readOnly, demo }) {
       )}
 
       {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} view={page.view} />}
+
+      {view === 'settings' && (
+        <SettingsPage key={settings?.container?.confirm ? 'confirm' : 'none'} readOnly={readOnly} demo={demo} onUnauthorized={onLogout}
+          onSetup={() => setSetup(true)} onChanged={reloadSettings} />
+      )}
 
       {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} focus={page.focus} group={page.group} />}
 
@@ -248,6 +275,9 @@ function Shell({ onLogout, readOnly, demo }) {
 
       {searching && <SearchPalette containers={containers} onClose={() => setSearching(false)} />}
       {showCleanup && <CleanupModal onClose={() => { setShowCleanup(false); refresh(); }} />}
+      {showSetup && settings && (
+        <Onboarding data={settings} onClose={() => { setSetup(false); setSetupClosed(true); reloadSettings(); }} />
+      )}
       </main>
     </div>
   );
@@ -255,11 +285,11 @@ function Shell({ onLogout, readOnly, demo }) {
 
 export default function App() {
   const [authed, setAuthed] = useState(null);
-  const [meta, setMeta] = useState({ demo: false, readOnly: false });
+  const [meta, setMeta] = useState({ demo: false, readOnly: false, admin: false });
 
   useEffect(() => {
     api.me()
-      .then((r) => { setAuthed(r.authed); setMeta({ demo: !!r.demo, readOnly: !!r.readOnly }); })
+      .then((r) => { setAuthed(r.authed); setMeta({ demo: !!r.demo, readOnly: !!r.readOnly, admin: r.role === 'admin' }); })
       .catch(() => setAuthed(false));
   }, []);
 
@@ -267,6 +297,6 @@ export default function App() {
 
   if (authed === null) return null;
   return authed
-    ? <Shell onLogout={onLogout} readOnly={meta.readOnly} demo={meta.demo} />
-    : <Login onDone={() => setAuthed(true)} demo={meta.demo} />;
+    ? <Shell onLogout={onLogout} readOnly={meta.readOnly} demo={meta.demo} admin={meta.admin} />
+    : <Login onDone={() => { setAuthed(true); setMeta((m) => ({ ...m, admin: true })); }} demo={meta.demo} />;
 }

@@ -248,3 +248,52 @@ esac
   assert.doesNotMatch(fs.readFileSync(log, 'utf8'), / tag /);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('in settings mode the helper pulls nothing, waits for health even on the same image, and says applied', () => {
+  const [, , script] = helperCommand(compose, OLD);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-helper-'));
+  const log = path.join(dir, 'calls');
+  fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/sh
+echo "$*" >> "${log}"
+case "$*" in
+  *"ps -q"*) echo cid1 ;;
+  *"inspect -f {{.Image}}"*) echo ${OLD} ;;
+  *"inspect -f"*) echo healthy ;;
+esac
+`, { mode: 0o755 });
+  const out = execFileSync('sh', ['-c', script, 'captain-update', 'captain', '/opt/captain', 'captain', OLD, '/opt/a.yml'],
+    { env: { PATH: `${dir}:${process.env.PATH}`, CAPTAIN_MODE: 'settings' }, encoding: 'utf8' });
+  assert.equal(helperResult(out, 0, 'settings').status, 'applied');
+  const calls = fs.readFileSync(log, 'utf8');
+  assert.doesNotMatch(calls, / pull /);
+  assert.match(calls, /inspect -f \{\{if \.State\.Health\}\}/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('in settings mode a container that won’t start puts both files back', () => {
+  const [, , script] = helperCommand(compose, OLD);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-helper-'));
+  fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/sh
+case "$*" in
+  *" up -d --no-deps captain"*) exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const files = ['docker-compose.yml', '.env'].map((f) => path.join(dir, f));
+  files.forEach((f) => { fs.writeFileSync(f, 'new\n'); fs.writeFileSync(`${f}.bak`, 'old\n'); });
+  let out = '';
+  try {
+    execFileSync('sh', ['-c', script, 'captain-update', 'captain', '/opt/captain', 'captain', OLD, '/opt/a.yml'], {
+      env: {
+        PATH: `${dir}:${process.env.PATH}`, CAPTAIN_MODE: 'settings',
+        CAPTAIN_RESTORE_FILE: files[0], CAPTAIN_RESTORE_FROM: `${files[0]}.bak`,
+        CAPTAIN_RESTORE_FILE2: files[1], CAPTAIN_RESTORE_FROM2: `${files[1]}.bak`,
+      },
+      encoding: 'utf8',
+    });
+  } catch (e) { out = e.stdout; }
+  const r = helperResult(out, 1, 'settings');
+  assert.equal(r.status, 'rolled-back');
+  assert.match(r.detail, /previous settings are back/);
+  for (const f of files) assert.equal(fs.readFileSync(f, 'utf8'), 'old\n');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

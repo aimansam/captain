@@ -11,9 +11,11 @@ const items = [
 ];
 
 test('activity: groups and the failed filter', () => {
-  assert.deepEqual(activityCounts(items), { all: 5, deploy: 1, patch: 2, compose: 1, cleanup: 1, failed: 1 });
+  assert.deepEqual(activityCounts(items), { all: 5, deploy: 1, patch: 2, compose: 1, cleanup: 1, settings: 0, failed: 1 });
   assert.deepEqual(filterActivity(items, 'failed').map((a) => a.kind), ['apply']);
   assert.equal(filterActivity(items, 'nope').length, 5, 'an unknown filter shows everything');
+  const settings = [{ kind: 'settings' }, { kind: 'captain-settings' }, { kind: 'self-update-settings' }];
+  assert.deepEqual([activityCounts(settings).settings, activityCounts(settings).deploy], [2, 1]);
 });
 
 test('disk parts: largest first, empty ones left out, shares add up', () => {

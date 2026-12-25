@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
-import { createAuth } from './http/auth.js';
+import { createAuth, parseTrustProxy } from './http/auth.js';
 import { createRoutes } from './http/routes.js';
+import { createSettingsRoutes } from './http/settings-routes.js';
+import { createSettings } from './core/settings.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -42,13 +44,18 @@ function requestLogger(req, res, next) {
 
 export function createApp({
   password, secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
-  dataDir = null,
+  dataDir = null, settings = createSettings({ dataDir: null }),
 }) {
-  const auth = createAuth({ password, secret, secureCookie, dataDir });
+  const auth = createAuth({ password, secret, secureCookie, dataDir, store: settings.password });
   const app = express();
 
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
+  // A setting saved on the Settings page is already in process.env: apply what was read from it.
+  settings.onChange((keys) => {
+    if (keys.includes('TRUST_PROXY')) app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
+    backend.settingsChanged?.(keys);
+  });
   app.use(securityHeaders);
   app.use(requestLogger);
   const jsonSmall = express.json({ limit: '10kb' });
@@ -71,11 +78,12 @@ export function createApp({
     res.status(health.ok ? 200 : 503).json(health);
   });
   const ssoHeader = String(process.env.CAPTAIN_SSO_HEADER || '');
-  const ssoTrusted = Boolean(trustProxy) && process.env.CAPTAIN_SSO_TRUST_PROXY === 'true';
+  // The proxy setting can change on the Settings page; the header and the trust stay host settings.
+  const ssoTrusted = () => Boolean(app.get('trust proxy')) && process.env.CAPTAIN_SSO_TRUST_PROXY === 'true';
   const ssoRole = ['admin', 'operator', 'viewer'].includes(process.env.CAPTAIN_SSO_ROLE)
     ? process.env.CAPTAIN_SSO_ROLE : 'viewer';
   const ssoUser = (req) => {
-    if (!ssoHeader || !ssoTrusted) return null;
+    if (!ssoHeader || !ssoTrusted()) return null;
     const value = String(req.get(ssoHeader) || '').trim();
     return value && value.length <= 200 ? value : null;
   };
@@ -131,10 +139,12 @@ export function createApp({
       : next();
 
   // Compose files can hold inline secrets, and editing them is host-level power: admins only,
-  // reading included. Updating Captain itself (and its pinned-version edit) is admins only too;
-  // anyone signed in may see whether there is an update and ask GitHub again.
+  // reading included. Settings (tokens among them) and updating Captain itself (and its
+  // pinned-version edit) are admins only too; anyone signed in may see whether there is an update
+  // and ask GitHub again.
   const ADMIN_ONLY = /^\/(?:projects\/[^/]+\/)?compose(?:\/|$)/;
   const adminOnly = (req) => ADMIN_ONLY.test(req.path)
+    || /^\/settings(?:\/|$)/.test(req.path)
     || req.path === '/system/update/edit'
     || (req.method !== 'GET' && /^\/system\/update(?:\/settings)?$/.test(req.path));
   const tokenAuth = (req, res, next) => {
@@ -161,7 +171,7 @@ export function createApp({
     return next();
   };
 
-  app.use('/api', tokenAuth, blockWrites, createRoutes(backend));
+  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, auth, backend, readOnly, demo }), createRoutes(backend));
   // An unknown API path is an error, not the web page.
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 

@@ -1,0 +1,135 @@
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  addressFor, currentConfig, envGet, envSet, installCompose, installedByScript, INSTALL_HEADER, mountList, planConfig,
+  validConfig, writeCommand,
+} from '../src/core/captain-config.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const INSTALL = path.resolve(here, '../../scripts/install.sh');
+const temps = [];
+const tempDir = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); temps.push(d); return d; };
+after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
+
+// A `docker` that answers what install.sh asks, with the compose projects in FAKE_STACKS.
+function fakeDocker() {
+  const bin = tempDir('captain-fake-docker-');
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+case "$1" in
+  info) exit 0 ;;
+  compose) if [ "$2" = version ] && [ "$3" = --short ]; then echo 2.29.1; fi; exit 0 ;;
+  ps) case "$*" in *--format*) printf '%s\\n' $FAKE_STACKS ;; esac; exit 0 ;;
+  exec) exit 0 ;;
+  inspect) echo 0.0.0; exit 0 ;;
+  *) exit 0 ;;
+esac
+`, { mode: 0o755 });
+  return bin;
+}
+
+function install(args, { bin, stacks = [] }) {
+  execFileSync('sh', [INSTALL, ...args], {
+    env: { PATH: `${bin}:${process.env.PATH}`, HOME: os.tmpdir(), FAKE_STACKS: stacks.join(' ') },
+    stdio: 'pipe',
+  });
+}
+
+test('Captain writes the same compose file and .env as install.sh', () => {
+  const bin = fakeDocker();
+  const dir = tempDir('captain-install-');
+  const root = path.join(tempDir('captain-root-'), 'stacks');
+  const shop = tempDir('captain-shop-');
+  const blog = tempDir('captain-blog-');
+  fs.mkdirSync(path.join(shop, 'nested'));
+  const detected = [shop, `${shop}/nested`, blog, '/does/not/exist', dir, ''];
+
+  install(['--dir', dir, '--compose-root', root, '--password', 'a-long-password'], { bin, stacks: detected });
+  const env1 = fs.readFileSync(path.join(dir, '.env'), 'utf8');
+  const compose1 = fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8');
+  const mounts1 = mountList([root, ...detected], { selfDir: dir, exists: fs.existsSync });
+  assert.deepEqual(mounts1, [root, shop, blog].sort());
+  assert.equal(compose1, installCompose({ bind: '', mounts: mounts1, edit: true }));
+  assert.deepEqual(currentConfig(env1), { port: 8787, bind: '', stacks: 'auto', composeRoot: root, composeEdit: true, readOnly: false });
+
+  // A change made in Captain, then the same change made by running install.sh again.
+  const wanted = validConfig({ port: 9000, bind: '127.0.0.1', stacks: [blog], composeEdit: false }, currentConfig(env1)).config;
+  const plan = planConfig({ envText: env1, wanted, detected, selfDir: dir, exists: fs.existsSync });
+  install(['--dir', dir, '--port', '9000', '--bind', '127.0.0.1', '--stacks', blog, '--no-compose-edit'], { bin, stacks: detected });
+  assert.equal(plan.envText, fs.readFileSync(path.join(dir, '.env'), 'utf8'));
+  assert.equal(plan.composeText, fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8'));
+  assert.deepEqual(plan.changes.map((c) => c.key), ['PORT', 'BIND', 'STACKS', 'COMPOSE_EDIT']);
+  assert.equal(plan.addressChanged, true);
+  assert.match(plan.composeText, /"\$\{BIND\}:\$\{PORT:-8787\}:8787"/);
+  assert.match(plan.composeText, new RegExp(`"${blog}:${blog}:ro"`));
+
+  // And back to all addresses and every project found.
+  const back = planConfig({
+    envText: plan.envText, wanted: validConfig({ bind: '', stacks: 'auto', composeEdit: true }, currentConfig(plan.envText)).config,
+    detected, selfDir: dir, exists: fs.existsSync,
+  });
+  install(['--dir', dir, '--bind', 'all', '--stacks', 'auto', '--compose-edit'], { bin, stacks: detected });
+  assert.equal(back.envText, fs.readFileSync(path.join(dir, '.env'), 'utf8'));
+  assert.equal(back.composeText, fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8'));
+  assert.equal(back.addressChanged, true);
+  assert.equal(envGet(back.envText, 'ADMIN_PASSWORD'), 'a-long-password', 'the password is left alone');
+});
+
+test('.env reading and writing follow install.sh', () => {
+  assert.equal(envGet("A='1'\nB='x y'\nA='2'\n", 'A'), '2');
+  assert.equal(envGet('A=plain\n', 'A'), 'plain');
+  assert.equal(envGet('# A=1\n', 'A'), null);
+  assert.equal(envSet("A='1'\nB='2'\nA='3'\n", 'A', '9'), "A='9'\nB='2'\n");
+  assert.equal(envSet("B='2'", 'A', ''), "B='2'\nA=''\n");
+});
+
+test('wanted settings are checked', () => {
+  const cur = { port: 8787, bind: '', stacks: 'auto', composeRoot: '/opt/stacks', composeEdit: true, readOnly: false };
+  assert.match(validConfig({ port: 0 }, cur).error, /port/);
+  assert.match(validConfig({ bind: 'evil.example' }, cur).error, /address/);
+  assert.equal(validConfig({ bind: 'all' }, cur).config.bind, '');
+  assert.equal(validConfig({ bind: '::1' }, cur).config.bind, '::1');
+  assert.match(validConfig({ stacks: ['relative'] }, cur).error, /absolute/);
+  assert.match(validConfig({ stacks: ['/a:b'] }, cur).error, /can’t contain/);
+  assert.match(validConfig({ composeRoot: '/' }, cur).error, /other than \//);
+  assert.equal(validConfig({ stacks: [] }, cur).config.stacks, 'none');
+  assert.deepEqual(validConfig({}, cur).config, cur);
+});
+
+test('only an install.sh setup is rewritten', () => {
+  const ok = { composeFiles: ['/opt/captain/docker-compose.yml'], composeText: `${INSTALL_HEADER}\nname: captain\n`, marker: 'x', envText: '' };
+  assert.equal(installedByScript(ok).ok, true);
+  assert.equal(installedByScript({ ...ok, marker: null }).ok, false);
+  assert.equal(installedByScript({ ...ok, composeText: 'services: {}\n' }).ok, false);
+  assert.equal(installedByScript({ ...ok, composeFiles: ['/x/compose.yaml', '/x/override.yml'] }).ok, false);
+  assert.equal(installedByScript({ ...ok, envText: null }).ok, false);
+});
+
+test('the write script changes every file or none', () => {
+  const dir = tempDir('captain-write-');
+  const a = path.join(dir, 'a');
+  const b = path.join(dir, 'b');
+  fs.writeFileSync(a, 'old a');
+  fs.writeFileSync(b, 'old b');
+  const sha = (f) => execFileSync('sha256sum', [f]).toString().split(' ')[0];
+  const items = (shaB) => [
+    { file: a, sha256: sha(a), content: 'new a', backup: `${a}.bak` },
+    { file: b, sha256: shaB, content: 'new b', backup: `${b}.bak` },
+  ];
+  const run = (cmd) => { try { execFileSync(cmd[0], cmd.slice(1), { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
+  assert.equal(run(writeCommand(items('0'.repeat(64)))), 3, 'a changed file stops it');
+  assert.equal(fs.readFileSync(a, 'utf8'), 'old a', 'nothing was written');
+  assert.equal(run(writeCommand(items(sha(b)))), 0);
+  assert.deepEqual([fs.readFileSync(a, 'utf8'), fs.readFileSync(b, 'utf8'), fs.readFileSync(`${b}.bak`, 'utf8')], ['new a', 'new b', 'old b']);
+});
+
+test('the address to open after a change', () => {
+  assert.equal(addressFor({ protocol: 'http:', hostname: '192.168.1.5', bind: '', port: 9000 }), 'http://192.168.1.5:9000');
+  assert.equal(addressFor({ hostname: 'nas', bind: '127.0.0.1', port: 8787 }), 'http://localhost:8787');
+  assert.equal(addressFor({ hostname: 'nas', bind: '10.0.0.2', port: 8787 }), 'http://10.0.0.2:8787');
+  assert.equal(addressFor({ hostname: 'nas', bind: 'fd00::2', port: 80 }), 'http://[fd00::2]:80');
+});

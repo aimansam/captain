@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePolling } from '../../hooks/usePolling.js';
 import { ago, api, UnauthorizedError } from '../../api.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
+import Dialog from '../layout/Dialog.jsx';
 import { HOURS, resultLine, serverClock, updatePhase, updateSummary } from '../../selfUpdate.js';
 
 // How long the page waits for Captain to answer again before saying something looks wrong.
@@ -10,28 +10,6 @@ const POLL_MS = 2000;
 
 /** Lets the System icon's badge follow what this panel learns. */
 export const announceUpdate = (status) => window.dispatchEvent(new CustomEvent('captain:update-status', { detail: status }));
-
-function Dialog({ label, busy, onClose, children, foot }) {
-  const ref = useRef(null);
-  useFocusTrap(ref);
-  useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !busy) onClose(); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [busy, onClose]);
-  return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={label} ref={ref}>
-        <div className="modal-head">
-          <h2>{label}</h2>
-          <button className="ghost" onClick={onClose} disabled={busy}>Close</button>
-        </div>
-        <div className="modal-body">{children}</div>
-        <div className="modal-foot"><span /><div className="confirm-actions">{foot}</div></div>
-      </div>
-    </div>
-  );
-}
 
 function HowItWorks({ s }) {
   return (

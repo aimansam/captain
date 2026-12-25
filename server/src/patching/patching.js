@@ -344,6 +344,7 @@ export function createPatch(ctx) {
   }
 
   return {
+    forgetCopaStatus: () => { copaCache = null; },
     copaStatus, preparePatchPlan, patchInfo, securityPatch, entryForImage,
     appPatchCommands, appPatchBuild, writeAppPatchDockerfile, awaitJob, buildAppPatch, appPatchPlan,
     patcher, appPatcher,

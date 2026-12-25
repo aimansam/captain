@@ -148,39 +148,49 @@ export function helperMounts(compose) {
 
 // Run by the helper as `sh -c SCRIPT captain-update PROJECT DIR SERVICE OLD_IMAGE FILE...`: values
 // arrive as arguments, never inside the script text. Lines starting with [captain-update] are read
-// back by Captain; the last `result=` line is the outcome. After a reviewed edit (a pinned version),
-// CAPTAIN_RESTORE_FILE and CAPTAIN_RESTORE_FROM name the edited file and its copy: rolling back puts
-// the copy back, so compose starts the previous tag, which is still there. Otherwise rolling back
-// points the tag at the previous image again.
+// back by Captain; the last `result=` line is the outcome. After a reviewed edit (a pinned version,
+// or new container settings), CAPTAIN_RESTORE_FILE and CAPTAIN_RESTORE_FROM (and ..._FILE2 and
+// ..._FROM2) name each edited file and its copy: rolling back puts the copies back, so compose
+// starts what ran before. Otherwise rolling back points the tag at the previous image again.
+// CAPTAIN_MODE=settings recreates Captain with its new settings: nothing is pulled, and the same
+// image must still come up healthy (result=applied).
 export const HELPER_SCRIPT = `set -u
 p=$1; d=$2; svc=$3; old=$4; shift 4
 n=$#; i=0
 while [ "$i" -lt "$n" ]; do f=$1; shift; set -- "$@" -f "$f"; i=$((i + 1)); done
+mode=\${CAPTAIN_MODE:-update}
 say() { echo "[captain-update] $*"; }
 dc() { docker compose -p "$p" --project-directory "$d" "$@"; }
 back() {
-  if [ -n "\${CAPTAIN_RESTORE_FROM:-}" ]; then cat "$CAPTAIN_RESTORE_FROM" > "$CAPTAIN_RESTORE_FILE"
+  if [ -n "\${CAPTAIN_RESTORE_FROM:-}" ]; then
+    cat "$CAPTAIN_RESTORE_FROM" > "$CAPTAIN_RESTORE_FILE"
+    if [ -n "\${CAPTAIN_RESTORE_FROM2:-}" ]; then cat "$CAPTAIN_RESTORE_FROM2" > "$CAPTAIN_RESTORE_FILE2"; fi
   elif [ -n "$1" ]; then docker tag "$old" "$1"; fi
 }
-say "pulling $svc"
-if ! dc "$@" pull "$svc"; then say "result=failed pull"; exit 2; fi
+if [ "$mode" != settings ]; then
+  say "pulling $svc"
+  if ! dc "$@" pull "$svc"; then say "result=failed pull"; exit 2; fi
+fi
 say "recreating $svc"
 if ! dc "$@" up -d --no-deps "$svc"; then
-  say "starting the new image failed; putting the previous one back"
+  say "starting it failed; putting the previous setup back"
   back "$(dc "$@" config --images "$svc" 2>/dev/null | head -n 1)"
   dc "$@" up -d --no-deps --pull never "$svc"
   say "result=rolled-back start"; exit 1
 fi
 cid=$(dc "$@" ps -q "$svc" | head -n 1)
 now=$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)
-if [ "$now" = "$old" ]; then say "result=current"; exit 0; fi
+if [ "$mode" != settings ] && [ "$now" = "$old" ]; then say "result=current"; exit 0; fi
 i=0; st=""
 while [ "$i" -lt ${HEALTH_WAIT_SEC / 3} ]; do
   st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null)
-  if [ "$st" = healthy ]; then say "result=updated"; exit 0; fi
+  if [ "$st" = healthy ]; then
+    if [ "$mode" = settings ]; then say "result=applied"; else say "result=updated"; fi
+    exit 0
+  fi
   sleep 3; i=$((i + 1))
 done
-say "the new container stayed $st for ${HEALTH_WAIT_SEC}s; putting the previous image back"
+say "the new container stayed $st for ${HEALTH_WAIT_SEC}s; putting the previous setup back"
 back "$(docker inspect -f '{{.Config.Image}}' "$cid")"
 dc "$@" up -d --no-deps --pull never "$svc"
 say "result=rolled-back unhealthy"; exit 1
@@ -278,17 +288,21 @@ export function proposeImageEdit(files, env, edit) {
   return { ok: false, error: `no \`image: ${edit.from}\` line in Captain’s compose files` };
 }
 
-/** The helper's outcome from its log: { status: 'updated'|'current'|'rolled-back'|'failed', detail, log }. */
-export function helperResult(log = '', exitCode = null) {
+/**
+ * The helper's outcome from its log: { status: 'updated'|'current'|'applied'|'rolled-back'|'failed',
+ * detail, log }. `mode` is 'settings' for new container settings.
+ */
+export function helperResult(log = '', exitCode = null, mode = 'update') {
   const lines = String(log).split('\n');
   const said = lines.filter((l) => l.includes('[captain-update] ')).map((l) => l.slice(l.indexOf('[captain-update] ') + 17));
   const result = [...said].reverse().find((l) => l.startsWith('result='));
   const [status, why] = (result?.slice(7) || '').split(' ');
-  const known = ['updated', 'current', 'rolled-back', 'failed'];
+  const known = ['updated', 'current', 'applied', 'rolled-back', 'failed'];
   const tail = lines.filter(Boolean).slice(-40).join('\n');
+  const what = mode === 'settings' ? 'Captain with the new settings' : 'the new version';
   if (known.includes(status)) {
     const detail = status === 'rolled-back'
-      ? (why === 'unhealthy' ? `the new version didn’t become healthy within ${HEALTH_WAIT_SEC}s, so the previous one is back` : 'the new version didn’t start, so the previous one is back')
+      ? (why === 'unhealthy' ? `${what} didn’t become healthy within ${HEALTH_WAIT_SEC}s, so the previous ${mode === 'settings' ? 'settings are' : 'one is'} back` : `${what} didn’t start, so the previous ${mode === 'settings' ? 'settings are' : 'one is'} back`)
       : status === 'failed' ? 'pulling the new image failed; nothing was changed' : '';
     return { status, detail, log: tail };
   }
