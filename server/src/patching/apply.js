@@ -2,6 +2,8 @@ import { validImageId, validRef } from '../security/scanner.js';
 import { backupRef, canonicalRef, patchedRefFor, tagParts } from './refs.js';
 import { recreateCommand } from '../deploy/rebuild.js';
 import { explainFailure } from '../core/jobError.js';
+import { deployPolicy } from '../core/policy.js';
+import { settleHealth } from '../deploy/deploy.js';
 
 // Tag switching for patches: retag the deploy tag to the patched copy (saving the original for
 // Revert), recreate the compose services, and roll back if the recreate fails.
@@ -78,39 +80,122 @@ export function createApply(ctx) {
     if (changed) ctx.patchState.save();
   }
 
-  // If recreating with the patched copy fails, put the old tags back and recreate again, so no
-  // service is left half-switched.
-  function watchFailedSwitch(jobId, imageId, cmds) {
-    (async () => {
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 2000).unref());
-        let job;
-        try { job = await ctx.jobs.jobStatus(jobId); } catch { return; }
-        if (job.status === 'running') continue;
-        if (job.status === 'done') return;
-        if (job.status === 'failed') {
-          const tail = String(job.output || '').trim().split('\n').slice(-3).join(' | ');
-          console.error(`[patch] recreating containers for ${imageId.slice(7, 19)} failed; reverting tags${tail ? `: ${tail}` : ''}`);
-        }
-        const e = ctx.patchState.applied[imageId];
-        delete ctx.patchState.applied[imageId];
-        ctx.patchState.save();
-        // Forget the patch result too, so "Patch all" re-patches instead of skipping a rolled-back switch.
-        ctx.patches.patcher.forget(imageId);
-        ctx.patches.appPatcher.forget(imageId);
-        if (!e) return;
-        await restoreTags(e.tags);
-        await removeBackups(e.tags);
-        if (cmds.length) {
-          try {
-            ctx.jobs.trackedJob(`restore original image for ${imageId.slice(7, 19)}`, cmds, {
-              kind: 'rollback', target: imageId.slice(7, 19),
-            });
-          } catch { /* nothing more to do */ }
-        }
-        return;
+  const sleep = (ms) => new Promise((r) => { setTimeout(r, ms).unref(); });
+  // Tests shorten the waits; the defaults poll every 2s and need 20s of good health.
+  const pollMs = ctx.timing?.pollMs ?? 2000;
+
+  // The finished job, or null when it was lost.
+  async function waitJob(jobId) {
+    for (;;) {
+      await sleep(pollMs);
+      let job;
+      try { job = await ctx.jobs.jobStatus(jobId); } catch { return null; }
+      if (job.status !== 'running') return job;
+    }
+  }
+
+  // The containers a switch recreated: the switched services of each project.
+  async function switchedContainers(check) {
+    const out = [];
+    for (const { project, services } of check.targets || []) {
+      const list = await docker.listContainers({ all: true, filters: { label: [`${ctx.PROJECT_LABEL}=${project}`] } }).catch(() => []);
+      for (const c of list) {
+        if (services?.length && !services.includes(c.Labels?.['com.docker.compose.service'])) continue;
+        const info = await docker.getContainer(c.Id).inspect().catch(() => null);
+        if (info) out.push(info);
       }
-    })().catch(() => {});
+    }
+    return out;
+  }
+
+  // Put the original image back on every tag and recreate the services with it, so a switch that
+  // failed, or left the app crashing, is undone, and the automatic switch never puts it back.
+  async function rollBack(key, cmds, check, reason) {
+    const e = ctx.patchState.applied[key];
+    delete ctx.patchState.applied[key];
+    ctx.patchState.save();
+    // Forget the patch result too, so "Patch all" re-patches instead of skipping a rolled-back switch.
+    ctx.patches.patcher.forget(key);
+    ctx.patches.appPatcher.forget(key);
+    if (!e) return;
+    ctx.patchState.decline(key, e.patchedId);
+    await restoreTags(e.tags);
+    await removeBackups(e.tags);
+    if (check?.actionId) ctx.actionLog.update(check.actionId, { status: 'rolled-back', error: reason });
+    ctx.notify?.({ type: 'rollback', project: (check?.projects || []).join(', ') || null, target: check?.target || null, reason });
+    if (!cmds.length) return;
+    // The switch job's project lock is released as it finishes; wait for it rather than skip.
+    for (let i = 0; i < 30; i += 1) {
+      try {
+        const job = ctx.jobs.trackedJob(`restore original image for ${check?.target || key.slice(7, 19)}`, cmds, {
+          kind: 'rollback', target: check?.target || key.slice(7, 19), detail: reason, locks: check?.projects || [],
+        });
+        await waitJob(job.jobId);
+        return;
+      } catch (err) {
+        if (err.status !== 409) break;
+        await sleep(pollMs);
+      }
+    }
+    console.error(`[patch] could not recreate ${check?.target || key.slice(7, 19)} with its original image; recreate it manually`);
+  }
+
+  // Switches still being watched, by applied-record key: each resolves to { ok, reason } once the
+  // recreate job, the health check and any rollback are done.
+  const settling = new Map();
+  const awaitSwitch = (imageId) =>
+    settling.get(imageId) || settling.get(ctx.patchState.entryFor(imageId)?.key) || Promise.resolve(null);
+
+  /**
+   * Follow a switch to the end: if the recreate fails, or the recreated containers crash, restart
+   * or turn unhealthy before they have run for a while, roll back to the original image.
+   */
+  function watchSwitch(key, cmds, check, jobId = null) {
+    const run = (async () => {
+      if (jobId) {
+        const job = await waitJob(jobId);
+        if (!job) return { ok: true };
+        if (job.status !== 'done') {
+          const tail = String(job.output || '').trim().split('\n').slice(-3).join(' | ');
+          console.error(`[patch] recreating containers for ${check.target} failed; reverting tags${tail ? `: ${tail}` : ''}`);
+          await rollBack(key, cmds, check, 'recreating the containers failed');
+          return { ok: false, reason: 'Recreating the containers with the patched copy failed, so the original image is back.' };
+        }
+      }
+      if (!ctx.patchState.applied[key]) return { ok: true }; // reverted in the meantime
+      if (deployPolicy().requireHealthCheck && check.targets?.length) {
+        const r = await settleHealth({
+          inspect: () => switchedContainers(check), since: check.since, timeoutMs: ctx.jobs.healthTimeoutMs(),
+          empty: 'no container is running after the switch', pollMs, settleMs: ctx.timing?.settleMs,
+        });
+        if (r.status !== 'healthy' && ctx.patchState.applied[key]) {
+          console.error(`[patch] ${check.target}: ${r.reason} on the patched copy; rolling back`);
+          await rollBack(key, cmds, check, `health check failed: ${r.reason}`);
+          return { ok: false, reason: `The patched copy failed its health check (${r.reason}), so the original image is back.` };
+        }
+      }
+      const e = ctx.patchState.applied[key];
+      if (e?.check) { delete e.check; ctx.patchState.save(); }
+      return { ok: true };
+    })().catch((err) => {
+      console.error(`[patch] watching the switch for ${check.target} failed: ${err.message}`);
+      return { ok: true };
+    }).finally(() => { if (settling.get(key) === run) settling.delete(key); });
+    settling.set(key, run);
+    return run;
+  }
+
+  // Captain restarted while a switch was being checked: check it again, if it is recent.
+  function resumeChecks() {
+    for (const [key, e] of Object.entries(ctx.patchState.applied)) {
+      if (!e?.check) continue;
+      if (Date.now() - (e.check.since || 0) > 30 * 60_000) {
+        delete e.check;
+        ctx.patchState.save();
+        continue;
+      }
+      watchSwitch(key, e.check.cmds || [], e.check);
+    }
   }
 
   /**
@@ -183,12 +268,16 @@ export function createApply(ctx) {
       console.warn(`[patch] ${target.refs[0] || target.tags[0] || key.slice(7, 19)} retagged, but not recreated automatically: ${why.join('; ')}`);
     }
     let jobId = null;
+    let actionId = null;
     const actionTarget = target.refs[0] || target.tags[0] || imageId.slice(7, 19);
+    const since = Date.now();
     try {
       if (cmds.length) {
-        jobId = ctx.jobs.trackedJob(`use patched copy for ${actionTarget}`, cmds, {
+        const job = ctx.jobs.trackedJob(`use patched copy for ${actionTarget}`, cmds, {
           kind: 'apply', target: actionTarget, detail: source, locks: projects,
-        }).jobId;
+        });
+        jobId = job.jobId;
+        actionId = job.actionId || null;
       } else {
         ctx.actionLog.add({
           kind: 'apply', target: actionTarget, detail: source, status: 'done', endedAt: Date.now(),
@@ -212,10 +301,18 @@ export function createApply(ctx) {
     const original = before?.original
       || backupSnapshot(before ? originalIds : [key, imageId, ...originalIds])
       || { imageId: originalIds[0] || key, total: null, fixable: null, counts: null, scannedAt: null };
-    ctx.patchState.applied[key] = { source, patchedId, tags, projects, jobId, at: Date.now(), original };
+    // What the health check after the switch looks at; kept on the record until it passes, so a
+    // restart in the middle checks again.
+    const check = jobId ? {
+      target: actionTarget, projects, since, actionId, cmds,
+      targets: plan.projects.filter((p) => !p.self && p.rebuildable && p.dir && p.files?.length)
+        .map((p) => ({ project: p.project, services: p.services })),
+    } : null;
+    ctx.patchState.applied[key] = { source, patchedId, tags, projects, jobId, at: Date.now(), original, ...(check ? { check } : {}) };
     ctx.patchState.save();
+    ctx.patchState.undecline(key);
     if ((await ctx.scanner.info()).available) ctx.scanner.scan(patchedId, { lineage: target.containers });
-    if (jobId) watchFailedSwitch(jobId, key, cmds);
+    if (jobId) watchSwitch(key, cmds, check, jobId);
     return { tagged, jobId, projects, manual, standalone: plan.standalone, blocked, backups: ctx.patchState.applied[key].tags };
   }
 
@@ -235,6 +332,8 @@ export function createApply(ctx) {
     }
     delete ctx.patchState.applied[key];
     ctx.patchState.save();
+    // Reverted on purpose: the automatic switch must not bring this copy back.
+    ctx.patchState.decline(key, entry.patchedId);
     await removeBackups(entry.tags);
     const target = (await ctx.targets.imageTargets(true)).find((t) => t.imageId === imageId || t.imageId === key);
     let jobId = null;
@@ -277,6 +376,6 @@ export function createApply(ctx) {
 
   return {
     isBackupRef, retagImage, tagBackup, removeBackup, removeBackups, restoreTags,
-    backupSnapshot, backfillBackups, watchFailedSwitch, applyPatchNow, securityApplyPatch, revertNow, securityRevert,
+    backupSnapshot, backfillBackups, watchSwitch, awaitSwitch, resumeChecks, applyPatchNow, securityApplyPatch, revertNow, securityRevert,
   };
 }

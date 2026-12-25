@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A patched copy that breaks the app is rolled back**: after switching to a patched copy, Captain watches the recreated containers, and if one exits, restarts or turns unhealthy before it has run for 20 seconds, it puts the original image back and recreates them with it, recorded as rolled back in Activity. Before, only a failed `docker compose up` was rolled back, so a copy that crashed right after starting stayed in place. The check picks up again if Captain restarts in the middle
+- **Reverted copies stay reverted**: a patched copy that was reverted or rolled back is no longer switched in again by the automatic switch (which could happen within seconds, or after Captain restarted). Switching to it on purpose still works
+- **npm patches leave out devDependencies**: in an image installed without its devDependencies, an npm library upgrade no longer installs them all
+- **Patch all** waits for each switch, including its health check, before the next one, so two images of the same project no longer collide; a rollback now waits for the project to be free instead of running alongside another job
+- App-only patches are refused when the image's tag has moved to a newer image than the one the containers run, instead of being built on the newer one
+- **Health gate after updates and rebuilds**: new containers must also stay up for 20 seconds, so one that crashes a few seconds after starting is rolled back. With `DEPLOY_HEALTH_CHECK=false`, a container whose healthcheck is still starting no longer triggers a rollback
 - **npm fixes are checked against the image's Node**: before offering an npm library fix, Captain reads the fixed version's `engines.node` from the npm registry and marks it not fixable when the image's Node can't run it, with a note naming the Node it needs (as Python fixes already are against PyPI's `requires_python`). This stops a patched copy that crashes on start, for example a library release that needs Node 22 on a Node 20 image. Scans from earlier versions are cleared, so press **Scan all** once to pick up the check
 
 ## 0.10.2

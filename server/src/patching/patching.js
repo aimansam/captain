@@ -167,9 +167,20 @@ export function createPatch(ctx) {
     if (!ref || !validRef(ref) || ref.includes('@')) return null;
     const base = await docker.getImage(imageId).inspect().catch(() => null);
     if (!base?.Id) return null;
+    // The build starts FROM the tag: if the tag has moved on (a newer pull), the patch would be
+    // built on a different image than the one scanned and running.
+    const tagged = await docker.getImage(ref).inspect().catch(() => null);
+    if (tagged?.Id !== imageId) return { moved: true, ref };
     const plan = { output: patchedRefFor(ref), baseId: imageId, dir: null, user: base.Config?.User || '' };
     writeAppPatchDockerfile(plan, ref, commands);
     return plan;
+  }
+
+  // Wait until a switch is over (recreate, health check, any rollback) before the batch moves on,
+  // so the next image of the same project doesn't hit its lock. A rolled-back switch is an error.
+  async function settled(imageId) {
+    const outcome = await ctx.apply.awaitSwitch(imageId);
+    if (outcome && !outcome.ok) throw new Error(outcome.reason);
   }
 
   const patcher = createPatcher({
@@ -192,10 +203,7 @@ export function createPatch(ctx) {
       entry.applyManual = r.manual || [];
       entry.applyStandalone = r.standalone || [];
       entry.applyBlocked = r.blocked || [];
-      // Wait for the recreate so the next image in the same project doesn't hit the project lock.
-      if (entry.applyJobId) {
-        try { await awaitJob(entry.applyJobId); } catch { /* watchFailedSwitch reverts the tags */ }
-      }
+      await settled(imageId);
     },
     cleanup: async (plan) => { if (plan?.copaInput) await removePrepImage(plan.copaInput); },
     dataDir,
@@ -217,6 +225,7 @@ export function createPatch(ctx) {
       entry.applyManual = r.manual || [];
       entry.applyStandalone = r.standalone || [];
       entry.applyBlocked = r.blocked || [];
+      await settled(imageId);
     },
     cleanup: async (plan) => { if (plan?.dir) fs.rmSync(plan.dir, { recursive: true, force: true }); },
     dataDir,
@@ -291,7 +300,7 @@ export function createPatch(ctx) {
           items.push({ imageId: t.imageId, plan, apply });
         } else if (!['queued', 'running', 'done'].includes(appPatcher.get(t.imageId)?.status)) {
           const app = await appPatchPlan(t.imageId);
-          if (app) appItems.push({ imageId: t.imageId, plan: app, apply });
+          if (app && !app.moved) appItems.push({ imageId: t.imageId, plan: app, apply });
         }
       }
       const queued = patcher.startAll(items);
@@ -317,6 +326,9 @@ export function createPatch(ctx) {
       }
     }
     const app = await appPatchPlan(imageId);
+    if (app?.moved) {
+      throw httpError(409, `${app.ref} now points to a newer image than the one these containers run. Recreate them with it (or update) and scan again before patching.`);
+    }
     if (app) {
       assertDiskSpace('patch this image');
       try {

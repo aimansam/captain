@@ -179,6 +179,9 @@ ctx.selfUpdate.startTimers();
 // Existing installs stored replaced images as dangling IDs; give them their backup tags on start.
 ctx.apply.backfillBackups().catch(() => {});
 
+// A patch switch whose health check was cut short by a restart is checked again.
+ctx.apply.resumeChecks();
+
 // Record the score every so often even when nobody opens the Overview, so the trend has no gaps.
 const SCORE_RECORD_MS = 4 * 3_600_000;
 const recordScoreNow = () => ctx.securityRead.computeCurrentScore().then((s) => ctx.scoreHistory.record(s.score)).catch(() => {});
@@ -197,6 +200,8 @@ const appPatchWatch = setInterval(async () => {
     if (ctx.patches.appPatcher.get(t.imageId)?.status) continue;
     const ready = t.patchedReady;
     if (!ready || ready.kind !== 'app') continue;
+    // A copy that was reverted or rolled back stays in Docker, labelled for this image: leave it.
+    if (ctx.patchState.isDeclined(t.imageId, ready.imageId)) continue;
     const key = `${t.imageId}|${ready.imageId}`;
     if (appPatchTried.has(key)) continue;
     appPatchTried.add(key);
