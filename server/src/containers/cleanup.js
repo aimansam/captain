@@ -8,6 +8,11 @@ const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string'
 export function createCleanup(ctx) {
   const { docker, isSelf, httpError, formatBytes } = ctx;
 
+  // Images a patch switch needs: the originals kept for Revert and the patched copies the tags point
+  // at. A patched copy whose containers weren't recreated yet looks unused, but deleting it lost the
+  // switch and left the original under its backup tag only.
+  const keptForPatches = () => new Set([...ctx.patchState.backupIds(), ...ctx.patchState.patchedIds()]);
+
   async function cleanupPreview() {
     const [all, dangling, images, networks, df] = await Promise.all([
       docker.listContainers({ all: true }),
@@ -54,7 +59,7 @@ export function createCleanup(ctx) {
       .sort(bySizeDesc);
 
     const cache = (df.BuildCache || []).filter((b) => !b.InUse);
-    const backups = ctx.patchState.backupIds();
+    const backups = keptForPatches();
 
     return {
       staleDays: STALE_DAYS,
@@ -72,6 +77,7 @@ export function createCleanup(ctx) {
   // refuses if a container (even a stopped one) still uses it.
   async function removeImage(id, usedIds) {
     if (usedIds.has(id)) throw httpError(409, 'image is used by a container');
+    if (keptForPatches().has(id)) throw httpError(409, 'a patch switch still needs it: revert the patch first');
     const info = await docker.getImage(id).inspect();
     for (const tag of (info.RepoTags || []).filter((t) => t !== '<none>:<none>')) {
       await docker.getImage(tag).remove();

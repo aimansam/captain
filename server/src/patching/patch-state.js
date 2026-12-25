@@ -20,6 +20,9 @@ export function createPatchState({ dataDir }) {
   const forImage = (imageId) => entryFor(imageId)?.entry || null;
 
   const backupIds = () => new Set(Object.values(applied).flatMap((e) => Object.values(e.tags || {}).filter(validImageId)));
+  // The patched copies switches point at. Until the containers are recreated (by hand, when their
+  // compose folder isn't mounted) nothing runs them, but the switch still needs them.
+  const patchedIds = () => new Set(Object.values(applied).map((e) => e?.patchedId).filter(validImageId));
 
   // Patched copies that were reverted or rolled back, by the image they were built for: the
   // automatic switch must not put one back (the copy stays in Docker, still labelled for it).
@@ -52,6 +55,7 @@ export function createPatchState({ dataDir }) {
     entryFor,
     for: forImage,
     backupIds,
+    patchedIds,
     decline,
     isDeclined,
     undecline,

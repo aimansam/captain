@@ -28,3 +28,8 @@ export const backupRef = (ref) => {
   if (!parts) return null;
   return `${parts.repo}:${parts.tag.slice(0, 119)}-original`;
 };
+
+// A tag in Captain's backup form, <tag>-original. Never an image's name to patch, check or switch,
+// even once the switch that made it is forgotten: treating one as the name made each new patch
+// back it up again (app:1-original-original-...). A tag of your own can't end in -original.
+export const isBackupTag = (ref) => Boolean(tagParts(ref)?.tag.endsWith('-original'));
