@@ -18,6 +18,7 @@ import SearchPalette, { useSearchShortcut } from './components/layout/SearchPale
 import { Broom, Search } from './components/layout/Icons.jsx';
 import { useSecurityCounts } from './hooks/useSecurityCounts.js';
 import { useRowNav } from './hooks/useRowNav.js';
+import { useUpdateStatus } from './hooks/useUpdateStatus.js';
 import { go, href, pageOf, useRoute } from './router.js';
 
 const POLL_MS = 3000;
@@ -48,6 +49,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
   const page = pageOf(route);
   const view = page.section;
   const counts = useSecurityCounts(`${page.section}/${page.page || ''}`);
+  const update = useUpdateStatus();
   useRowNav();
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => setSearching(true), []);
@@ -156,7 +158,7 @@ function Dashboard({ onLogout, readOnly, demo }) {
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <Rail page={page} counts={counts} system={system} />
+      <Rail page={page} counts={counts} system={system} update={update} />
       <main className="main" id="main-content" tabIndex={-1}>
       <TopBar
         title={pageTitle(page)}

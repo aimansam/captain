@@ -27,6 +27,7 @@ import { createSecurityImage } from './security/security-image.js';
 import { createCatalog } from './catalog/catalog.js';
 import { createAudit } from './catalog/audit.js';
 import { buildSystemInfo } from './core/system-info.js';
+import { createSelfUpdate } from './deploy/self-update.js';
 
 export { detectSelfId };
 
@@ -168,8 +169,12 @@ ctx.securityRead = createSecurityRead(ctx);
 ctx.securityImage = createSecurityImage(ctx);
 ctx.catalog = createCatalog(ctx);
 ctx.audit = createAudit(ctx);
+ctx.selfUpdate = createSelfUpdate({ docker, dataDir, selfId, actionLog: ctx.actionLog, notify: ctx.notify, httpError });
 
 // ---- startup side effects -------------------------------------------------
+
+// Reads a finished self-update helper's result, checks for a new release and runs the automatic update.
+ctx.selfUpdate.startTimers();
 
 // Existing installs stored replaced images as dangling IDs; give them their backup tags on start.
 ctx.apply.backfillBackups().catch(() => {});
@@ -237,6 +242,14 @@ export async function systemInfo() {
   return buildSystemInfo({ info, disk: sys.disk, freeBytes: diskFreeBytes(), env: process.env, node: process.version });
 }
 export const setAutoStart = ctx.containers.setAutoStart;
+
+// updating Captain itself
+export const updateStatus = ctx.selfUpdate.status;
+export const updateCheck = ctx.selfUpdate.check;
+export const updateStart = ctx.selfUpdate.start;
+export const updateEditPreview = ctx.selfUpdate.previewEdit;
+export const updateEditApply = ctx.selfUpdate.applyEdit;
+export const updateSettings = ctx.selfUpdate.setSettings;
 
 // cleanup
 export const cleanupPreview = ctx.cleanup.cleanupPreview;

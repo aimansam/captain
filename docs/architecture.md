@@ -20,13 +20,15 @@ server/src/
   demo.js                    parallel in-memory backend (demo + tests)
   http/                      routes.js, auth.js
   core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
-                             notify, jobError, policy, system-info (System page)
+                             notify, jobError, policy, system-info (System page),
+                             self-update (pure: update plan, helper scripts, pinned edit)
   containers/                containers, cleanup, cleanup-rules, ports
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates, compose-editor
                              (view/save/history/restore, .env), compose-text
                              (pure line edits for fix and image proposals),
-                             compose-projects (Compose tab: list, create, delete)
+                             compose-projects (Compose tab: list, create, delete),
+                             self-update (release check, helper containers, auto update)
   security/                  scanner, security, security-config, security-read,
                              security-image, review, remedy, targets, updates, score
   patching/                  patching, patch, patch-state, apply, refs
@@ -61,9 +63,9 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 web/src/
   main.jsx / App.jsx         entry + shell
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
-                             search.js, days.js
+                             search.js, days.js, selfUpdate.js
   hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap,
-                             useRowNav
+                             useRowNav, useUpdateStatus
   components/
     layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, SearchPalette, Icons, Login,
                              ThemeToggle
@@ -74,7 +76,8 @@ web/src/
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              AppliedNote, Remedy, Changes
     patch/                   PatchPage, PatchDrawer
-    system/                  SystemPage (disk, Docker, Captain, settings, backup, activity)
+    system/                  SystemPage (disk, Docker, Captain, settings, backup, activity),
+                             UpdatePanel (updating Captain itself, automatic switch)
     deploy/                  Updates (advisory update list), UpdateHistory
                              (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits

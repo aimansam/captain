@@ -30,6 +30,18 @@ export function createRoutes(d) {
   r.get('/stats', wrap(async (_q, res) => res.json(await d.allStats())));
   r.get('/system', wrap(async (_q, res) => res.json(await d.system())));
   r.get('/system/info', wrap(async (_q, res) => res.json(await d.systemInfo())));
+  // Updating Captain itself.
+  r.get('/system/update', wrap(async (_q, res) => res.json(await d.updateStatus())));
+  r.post('/system/update/check', wrap(async (_q, res) => res.json(await d.updateCheck())));
+  r.post('/system/update', wrap(async (_q, res) => res.status(202).json(await d.updateStart())));
+  r.get('/system/update/edit', wrap(async (_q, res) => res.json(await d.updateEditPreview())));
+  r.post('/system/update/edit', wrap(async (req, res) => {
+    res.status(202).json(await d.updateEditApply({ file: req.body?.file, hash: req.body?.hash }));
+  }));
+  r.put('/system/update/settings', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await d.updateSettings({ ...('auto' in b ? { auto: b.auto } : {}), ...('hour' in b ? { hour: b.hour } : {}) }));
+  }));
   r.get('/overview', wrap(async (_q, res) => res.json(await d.overview())));
 
   r.get('/security/checks', wrap(async (_q, res) => res.json(await d.securityChecks())));

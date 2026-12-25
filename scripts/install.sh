@@ -216,6 +216,8 @@ READ_ONLY='false'
 COMPOSE_EDIT='true'
 # Re-scan images for vulnerabilities every N hours (0 = only when you press Scan).
 SCAN_INTERVAL_HOURS='0'
+# Ask GitHub about twice a day whether a new Captain release is out (false = only when you press Check now).
+UPDATE_CHECK='true'
 # Optional mirror for the vulnerability database, e.g. public.ecr.aws/aquasecurity/trivy-db
 TRIVY_DB_REPOSITORY=''
 # Only for Patch on Docker without the containerd image store: a BuildKit address, e.g. docker-container://buildkitd
@@ -263,6 +265,7 @@ services:
       COMPOSE_EDIT: \${COMPOSE_EDIT:-false}
       COMPOSE_ROOT: \${COMPOSE_ROOT:-}
       SCAN_INTERVAL_HOURS: \${SCAN_INTERVAL_HOURS:-0}
+      UPDATE_CHECK: \${UPDATE_CHECK:-true}
       TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: \${COPA_BUILDKIT_ADDR:-}
     volumes:

@@ -16,6 +16,7 @@ import { patchState } from './core/policy.js';
 import { buildSystemInfo, latestRelease } from './core/system-info.js';
 import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
+import { RELEASES_URL, planUpdate, validSettings } from './core/self-update.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -151,10 +152,84 @@ export async function systemInfo() {
     info: { ...DEMO_INFO, Containers: sys.containers, ContainersRunning: sys.running },
     disk: sys.disk,
     freeBytes: 61.3 * GB,
-    env: { CAPTAIN_VERSION: demoVersion(), TRIVY_VERSION: '0.77.0', COPA_VERSION: '0.16.0', ...process.env },
+    env: { CAPTAIN_VERSION: demoUpdate.version || demoVersion(), TRIVY_VERSION: '0.77.0', COPA_VERSION: '0.16.0', ...process.env },
     overrides: { COMPOSE_ROOT: process.env.COMPOSE_ROOT ?? DEMO_ROOT, COMPOSE_EDIT: process.env.COMPOSE_EDIT === 'false' ? 'false' : 'true' },
     node: process.version,
   });
+}
+
+// Updating Captain itself: the demo always has the next patch release out and "installs" it in a
+// few seconds, so the System page's update panel can be tried.
+const demoUpdate = { version: null, settings: { auto: false, hour: 4 }, running: null, lastResult: null, checkedAt: Date.now() - 2 * 3_600_000 };
+const DEMO_SELF = { ref: 'ghcr.io/aimansam/captain:latest', compose: { project: 'captain', dir: '/opt/captain', files: ['/opt/captain/docker-compose.yml'], service: 'captain' } };
+const nextPatch = (v) => (/^\d+\.\d+\.\d+$/.test(v) ? v.replace(/\d+$/, (n) => String(Number(n) + 1)) : '0.1.0');
+const DEMO_UPDATE_STEPS = [
+  '[captain-update] pulling captain', ' captain Pulled', '[captain-update] recreating captain',
+  ' Container captain  Recreated', ' Container captain  Started', '[captain-update] waiting for captain to be healthy',
+];
+
+function demoUpdateTick() {
+  const r = demoUpdate.running;
+  if (!r) return;
+  const step = Math.floor((Date.now() - r.since) / 1500);
+  if (step < DEMO_UPDATE_STEPS.length) return;
+  demoUpdate.version = r.to;
+  demoUpdate.lastResult = { status: 'updated', detail: '', log: [...DEMO_UPDATE_STEPS, '[captain-update] result=updated'].join('\n'), at: Date.now(), from: r.from, to: r.to, version: r.to, auto: false };
+  composeLog.update(r.actionId, { status: 'done', endedAt: Date.now() });
+  demoUpdate.running = null;
+}
+
+export async function updateStatus() {
+  demoUpdateTick();
+  const current = demoUpdate.version || demoVersion();
+  const latest = demoUpdate.version || nextPatch(demoVersion());
+  const plan = planUpdate({ current, latest, ref: DEMO_SELF.ref, compose: DEMO_SELF.compose, socket: '/var/run/docker.sock' });
+  const r = demoUpdate.running;
+  const d = new Date();
+  return {
+    current, latest, releaseUrl: RELEASES_URL, checkedAt: demoUpdate.checkedAt, checkError: null,
+    checkEnabled: process.env.UPDATE_CHECK !== 'false',
+    ...plan,
+    ref: DEMO_SELF.ref,
+    compose: { project: 'captain', dir: '/opt/captain', service: 'captain' },
+    running: r ? { since: r.since, to: r.to, log: DEMO_UPDATE_STEPS.slice(0, Math.floor((Date.now() - r.since) / 1500) + 1).join('\n') } : null,
+    lastResult: demoUpdate.lastResult,
+    settings: { ...demoUpdate.settings },
+    serverTime: { hour: d.getHours(), minute: d.getMinutes(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || null },
+    readOnly: process.env.READ_ONLY === 'true',
+  };
+}
+
+export async function updateCheck() {
+  demoUpdate.checkedAt = Date.now();
+  return updateStatus();
+}
+
+export async function updateStart() {
+  const s = await updateStatus();
+  if (s.running) throw err(409, 'An update is already running.');
+  if (s.mode !== 'pull') throw err(409, s.reason || 'There is no update to install.');
+  const to = s.newVersion || 'the newest build';
+  const action = composeLog.add({ kind: 'self-update', target: 'captain', project: 'captain', key: 'self-update', detail: `Update: ${s.current} → ${to}` });
+  demoUpdate.running = { since: Date.now(), from: s.current, to: s.newVersion || s.current, actionId: action.id };
+  return { started: true, actionId: action.id, to };
+}
+
+export async function updateEditPreview() {
+  throw err(409, 'This update needs no change to Captain’s compose setup.');
+}
+
+export async function updateEditApply() {
+  throw err(409, 'This update needs no change to Captain’s compose setup.');
+}
+
+export async function updateSettings(body = {}) {
+  const v = validSettings(body);
+  if (v.error) throw err(400, v.error);
+  Object.assign(demoUpdate.settings, v.settings);
+  const { auto, hour } = demoUpdate.settings;
+  composeLog.add({ kind: 'self-update-settings', target: 'captain', status: 'done', endedAt: Date.now(), detail: auto ? `Automatic updates on, daily at ${String(hour).padStart(2, '0')}:00 server time` : 'Automatic updates off' });
+  return updateStatus();
 }
 
 export async function overview() {

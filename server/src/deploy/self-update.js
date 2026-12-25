@@ -1,0 +1,385 @@
+import crypto from 'node:crypto';
+import { createStateDoc } from '../core/db.js';
+import { splitLines } from './compose-text.js';
+import {
+  HELPER_LABEL, HELPER_NAME, READ_SCRIPT, RELEASES_API, RELEASES_URL, autoDue, backupPath, composeOf, dayOf,
+  editCommand, helperCommand, helperMounts, helperResult, parseRead, parseVersion, planUpdate, proposeImageEdit,
+  refKind, validSettings,
+} from '../core/self-update.js';
+
+// Updating Captain itself (the pure parts are in core/self-update.js). Captain asks GitHub for the
+// newest release about twice a day (UPDATE_CHECK=false turns that off) and the registry whether
+// its tag has a newer build. An update starts a helper container from Captain's current image,
+// which pulls the new image, recreates Captain through compose, waits for it to be healthy and
+// puts the previous image back if it isn't. Whichever Captain runs afterwards reads the helper's
+// result, records it in Activity and removes the helper.
+
+const STATE = 'self-update';
+const CHECK_EVERY_MS = 12 * 3_600_000;
+// "Check now" still waits this long between questions to GitHub (60 an hour without a token).
+const FORCE_MIN_MS = 60_000;
+const ACTION = `${HELPER_LABEL}.action`;
+
+const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+const dirOf = (f) => f.slice(0, f.lastIndexOf('/')) || '/';
+
+/** A non-TTY container's log stream -> { out, err }. */
+export function demux(buf) {
+  const out = [];
+  const err = [];
+  let i = 0;
+  while (buf && i + 8 <= buf.length) {
+    const size = buf.readUInt32BE(i + 4);
+    (buf[i] === 2 ? err : out).push(buf.subarray(i + 8, i + 8 + size).toString('utf8'));
+    i += 8 + size;
+  }
+  return { out: out.join(''), err: err.join('') };
+}
+
+const withTimeout = (promise, ms, message) => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+};
+
+export function createSelfUpdate({
+  docker, dataDir, selfId, actionLog, notify = () => {}, httpError, env = process.env, fetchImpl = fetch, now = Date.now,
+}) {
+  const readOnly = env.READ_ONLY === 'true';
+  const doc = createStateDoc(dataDir, STATE, { migrate: false });
+  let state = {
+    auto: false, hour: 4, lastAutoDay: null, notifiedVersion: null, latest: null, releaseUrl: null, lastCheckAt: 0,
+    checkError: null, newerBuild: false, newerBuildFor: null, running: null, lastResult: null,
+    ...(doc.read() || {}),
+  };
+  const save = (patch) => {
+    state = { ...state, ...patch };
+    doc.write(state);
+  };
+  const current = () => env.CAPTAIN_VERSION || '';
+  const checkEnabled = () => env.UPDATE_CHECK !== 'false';
+  const assertWritable = () => {
+    if (readOnly) throw httpError(403, 'read-only mode');
+  };
+
+  /** Captain's own container: its image reference and ID, compose labels and Docker socket. */
+  async function self() {
+    if (!selfId) return null;
+    const c = await docker.getContainer(selfId).inspect().catch(() => null);
+    if (!c) return null;
+    const socketIn = env.DOCKER_SOCKET || '/var/run/docker.sock';
+    const socket = (c.Mounts || []).find((m) => m.Type === 'bind' && m.Destination === socketIn)?.Source || null;
+    const labels = c.Config?.Labels || {};
+    return { id: c.Id, name: String(c.Name || '').replace(/^\//, ''), ref: c.Config?.Image || '', imageId: c.Image, socket, compose: composeOf(labels) };
+  }
+
+  const planFor = (me) => planUpdate({
+    current: current(),
+    latest: state.latest,
+    // A newer build found for the image Captain ran then, not the one it runs now.
+    newerBuild: Boolean(me && state.newerBuild && state.newerBuildFor === me.imageId),
+    ref: me?.ref,
+    compose: me?.compose,
+    socket: me?.socket,
+  });
+
+  async function fetchLatest() {
+    const res = await fetchImpl(RELEASES_API, {
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'captain-update-check' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const body = await res.json();
+    const tag = String(body?.tag_name || '');
+    if (!parseVersion(tag)) throw new Error('the newest GitHub release has no version tag');
+    const url = typeof body.html_url === 'string' && body.html_url.startsWith('https://github.com/') ? body.html_url : RELEASES_URL;
+    return { latest: tag.replace(/^v/, ''), releaseUrl: url };
+  }
+
+  // Whether the registry's image for Captain's tag differs from the one Captain runs. Asks the
+  // registry through Docker for the tag's digest; nothing is pulled.
+  async function newerBuildOf(me) {
+    if (!me?.ref || refKind(me.ref).kind === 'digest') return false;
+    const img = await docker.getImage(me.imageId).inspect();
+    const digests = img.RepoDigests || [];
+    // A locally built image has no registry digest to compare with.
+    if (!digests.length) return false;
+    const remote = (await docker.getImage(me.ref).distribution())?.Descriptor?.digest;
+    return Boolean(remote) && !digests.some((d) => d.endsWith(`@${remote}`));
+  }
+
+  let checking = null;
+  async function check({ force = false } = {}) {
+    if (!force && !checkEnabled()) return;
+    if (checking) return checking;
+    if (now() - (state.lastCheckAt || 0) < (force ? FORCE_MIN_MS : CHECK_EVERY_MS)) return;
+    checking = (async () => {
+      const patch = { lastCheckAt: now(), checkError: null };
+      try { Object.assign(patch, await fetchLatest()); } catch (e) { patch.checkError = e.message; }
+      const me = await self();
+      try {
+        patch.newerBuild = await newerBuildOf(me);
+        patch.newerBuildFor = me?.imageId || null;
+      } catch { /* registry unreachable: keep the last answer */ }
+      save(patch);
+      const plan = planFor(me);
+      if (plan.newVersion && state.notifiedVersion !== plan.newVersion) {
+        save({ notifiedVersion: plan.newVersion });
+        notify({ type: 'captain_update', current: current() || null, latest: plan.newVersion, mode: plan.mode, url: state.releaseUrl || RELEASES_URL });
+      }
+    })().finally(() => { checking = null; });
+    return checking;
+  }
+
+  const helpers = (kind) =>
+    docker.listContainers({ all: true, filters: { label: [kind ? `${HELPER_LABEL}=${kind}` : HELPER_LABEL] } });
+
+  // A short helper run (reading or writing Captain's compose files, which aren't mounted into
+  // Captain): no network, removed afterwards.
+  async function runOnce(me, cmd, { binds, kind, envList = [] }) {
+    const c = await docker.createContainer({
+      Image: me.imageId,
+      Entrypoint: [cmd[0]],
+      Cmd: cmd.slice(1),
+      Env: envList,
+      Labels: { [HELPER_LABEL]: kind },
+      HostConfig: { Binds: binds, NetworkMode: 'none' },
+    });
+    try {
+      await c.start();
+      const { StatusCode } = await withTimeout(c.wait(), 30_000, 'the helper took too long');
+      const logs = demux(await c.logs({ stdout: true, stderr: true }));
+      return { code: StatusCode, ...logs };
+    } finally {
+      await c.remove({ force: true }).catch(() => {});
+    }
+  }
+
+  async function readFiles(me, paths) {
+    const binds = [...new Set(paths.map(dirOf))].map((d) => `${d}:${d}:ro`);
+    const r = await runOnce(me, ['sh', '-c', READ_SCRIPT, 'captain-read', ...paths], { binds, kind: 'read' });
+    if (r.code !== 0) throw httpError(500, `Reading Captain’s compose files failed: ${r.err.trim() || `exit ${r.code}`}`);
+    return parseRead(r.out);
+  }
+
+  // The reviewed change for a pinned version. Only the changed line is returned: the file may be
+  // a .env with passwords in it.
+  async function proposal() {
+    const me = await self();
+    const plan = planFor(me);
+    if (plan.mode !== 'edit') throw httpError(409, plan.available ? 'This update needs no change to Captain’s compose setup.' : 'There is no update to install.');
+    const envPath = `${me.compose.dir}/.env`;
+    const files = await readFiles(me, [...new Set([...me.compose.files, envPath])]);
+    const list = me.compose.files.filter((p) => files.get(p) != null).map((p) => ({ path: p, text: files.get(p) }));
+    const envText = files.get(envPath);
+    const r = proposeImageEdit(list, envText == null ? null : { path: envPath, text: envText }, plan.edit);
+    if (!r.ok) throw httpError(409, `Captain can’t make this change itself: ${r.error}. Change it by hand, then press Update.`);
+    const before = splitLines(r.before).lines;
+    const after = splitLines(r.after).lines;
+    return {
+      me, plan, r,
+      view: {
+        file: r.file,
+        line: r.line,
+        before: before.length === after.length ? before[r.line - 1] : null,
+        after: after[r.line - 1],
+        summary: r.summary,
+        hash: sha256(r.before),
+        from: plan.edit.from,
+        to: plan.edit.to,
+        newVersion: plan.newVersion,
+      },
+    };
+  }
+
+  async function previewEdit() {
+    return (await proposal()).view;
+  }
+
+  async function applyEdit({ file, hash } = {}) {
+    assertWritable();
+    if (typeof file !== 'string' || typeof hash !== 'string') throw httpError(400, 'file and hash are required');
+    const { me, plan, r, view } = await proposal();
+    if (view.file !== file || view.hash !== hash) {
+      throw httpError(409, 'Captain’s compose setup changed since you reviewed it. Review the change again.');
+    }
+    const backup = backupPath(file, now());
+    const dir = dirOf(file);
+    const w = await runOnce(me, editCommand(file, hash, r.after, backup), { binds: [`${dir}:${dir}`], kind: 'edit' });
+    if (w.code === 3) throw httpError(409, 'Captain’s compose setup changed since you reviewed it. Review the change again.');
+    if (w.code !== 0) throw httpError(500, `Writing ${file} failed: ${w.err.trim() || `exit ${w.code}`}`);
+    actionLog.add({
+      kind: 'self-update-edit', target: me.name, project: me.compose.project, status: 'done', endedAt: now(),
+      detail: `${file}: ${view.summary} (previous copy ${backup})`,
+    });
+    return launch({ me, plan, to: plan.edit.to, restore: { file, from: backup } });
+  }
+
+  let starting = false;
+  async function start({ auto = false } = {}) {
+    assertWritable();
+    const me = await self();
+    const plan = planFor(me);
+    if (plan.mode !== 'pull') {
+      throw httpError(409, plan.mode === 'edit'
+        ? 'Captain runs a pinned version: review the change to its compose setup first.'
+        : plan.reason || 'There is no update to install.');
+    }
+    return launch({ me, plan, to: plan.newVersion || 'the newest build', auto });
+  }
+
+  async function launch({ me, plan, to, auto = false, restore = null }) {
+    if (starting) throw httpError(409, 'An update is already starting.');
+    starting = true;
+    try {
+      const list = await helpers('update');
+      if (list.some((h) => h.State === 'running')) throw httpError(409, 'An update is already running.');
+      // A finished helper keeps its name until its result is read.
+      await reconcile();
+      const cmd = helperCommand(me.compose, me.imageId);
+      const mounts = new Map(helperMounts(me.compose).map((d) => [d, 'ro']));
+      if (restore) mounts.set(dirOf(restore.file), 'rw');
+      const binds = [`${me.socket}:/var/run/docker.sock`, ...[...mounts].map(([d, mode]) => `${d}:${d}:${mode}`)];
+      const from = current() || me.ref;
+      const action = actionLog.add({
+        kind: 'self-update', target: me.name, project: me.compose.project, key: 'self-update',
+        detail: `${auto ? 'Automatic update' : 'Update'}: ${from} → ${to}${plan.newVersion ? '' : ` (${me.ref})`}`,
+      });
+      if (action.deduped) throw httpError(409, 'An update is already running.');
+      try {
+        const c = await docker.createContainer({
+          name: HELPER_NAME,
+          Image: me.imageId,
+          Entrypoint: [cmd[0]],
+          Cmd: cmd.slice(1),
+          Env: restore ? [`CAPTAIN_RESTORE_FILE=${restore.file}`, `CAPTAIN_RESTORE_FROM=${restore.from}`] : [],
+          Labels: { [HELPER_LABEL]: 'update', [ACTION]: action.id },
+          // Docker does the pulling; the helper only talks to it over the socket.
+          HostConfig: { Binds: binds, NetworkMode: 'none' },
+        });
+        await c.start();
+      } catch (e) {
+        actionLog.update(action.id, { status: 'failed', error: e.message, endedAt: now() });
+        throw e;
+      }
+      save({ running: { at: now(), actionId: action.id, from, to, auto } });
+      return { started: true, actionId: action.id, to };
+    } finally {
+      starting = false;
+    }
+  }
+
+  // Reads finished helpers: records the outcome, notifies and removes them. Runs on start (the new
+  // Captain, or the previous one after a rollback) and every few seconds.
+  let reconciling = null;
+  function reconcile() {
+    reconciling ||= (async () => {
+      let list;
+      try { list = await helpers(); } catch { return; }
+      for (const h of list) {
+        if (h.State === 'running') continue;
+        const c = docker.getContainer(h.Id);
+        if (h.Labels?.[HELPER_LABEL] === 'update' && h.State !== 'created') {
+          const info = await c.inspect().catch(() => null);
+          const logs = demux(await c.logs({ stdout: true, stderr: true }).catch(() => null));
+          const r = helperResult(`${logs.out}\n${logs.err}`, info?.State?.ExitCode ?? null);
+          const ok = r.status === 'updated' || r.status === 'current';
+          const detail = r.status === 'current' ? 'Captain already ran the newest image' : r.detail;
+          const actionId = h.Labels?.[ACTION] || state.running?.actionId;
+          if (actionId) actionLog.update(actionId, { status: ok ? 'done' : 'failed', endedAt: now(), error: ok ? null : detail });
+          const run = state.running || {};
+          save({
+            running: null,
+            lastResult: { status: r.status, detail, log: r.log, at: now(), from: run.from || null, to: run.to || null, version: current() || null, auto: Boolean(run.auto) },
+          });
+          notify({ type: ok ? 'captain_updated' : 'captain_update_failed', status: r.status, detail, from: run.from || null, to: run.to || null, version: current() || null });
+        }
+        await c.remove({ force: true }).catch(() => {});
+      }
+    })().finally(() => { reconciling = null; });
+    return reconciling;
+  }
+
+  async function status() {
+    const me = await self();
+    const plan = planFor(me);
+    let running = null;
+    const h = (await helpers('update').catch(() => [])).find((x) => x.State === 'running');
+    if (h) {
+      const logs = demux(await docker.getContainer(h.Id).logs({ stdout: true, stderr: true, tail: 30 }).catch(() => null));
+      running = {
+        since: state.running?.at || h.Created * 1000,
+        to: state.running?.to || null,
+        log: `${logs.out}${logs.err}`.split('\n').filter(Boolean).slice(-20).join('\n'),
+      };
+    }
+    const d = new Date(now());
+    return {
+      current: current() || null,
+      latest: state.latest,
+      releaseUrl: state.releaseUrl || RELEASES_URL,
+      checkedAt: state.lastCheckAt || null,
+      checkError: state.checkError,
+      checkEnabled: checkEnabled(),
+      ...plan,
+      ref: me?.ref || null,
+      compose: me?.compose ? { project: me.compose.project, dir: me.compose.dir, service: me.compose.service } : null,
+      running,
+      lastResult: state.lastResult,
+      settings: { auto: state.auto, hour: state.hour },
+      serverTime: { hour: d.getHours(), minute: d.getMinutes(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || null },
+      readOnly,
+    };
+  }
+
+  async function forceCheck() {
+    await check({ force: true });
+    return status();
+  }
+
+  async function setSettings(body = {}) {
+    assertWritable();
+    const v = validSettings(body);
+    if (v.error) throw httpError(400, v.error);
+    const next = { auto: state.auto, hour: state.hour, ...v.settings };
+    // Switching it on in its own hour waits for tomorrow rather than updating straight away.
+    const patch = { ...next };
+    if (next.auto && !state.auto && new Date(now()).getHours() === next.hour) patch.lastAutoDay = dayOf(now());
+    save(patch);
+    actionLog.add({
+      kind: 'self-update-settings', target: 'captain', status: 'done', endedAt: now(),
+      detail: next.auto ? `Automatic updates on, daily at ${String(next.hour).padStart(2, '0')}:00 server time` : 'Automatic updates off',
+    });
+    return status();
+  }
+
+  // The automatic update: once a day in its hour, only when it needs no file change.
+  async function tick() {
+    await reconcile();
+    if (!readOnly && autoDue(state, now())) {
+      save({ lastAutoDay: dayOf(now()) });
+      await check({ force: true }).catch(() => {});
+      const me = await self();
+      const plan = planFor(me);
+      if (plan.mode === 'pull') {
+        await launch({ me, plan, to: plan.newVersion || 'the newest build', auto: true })
+          .catch((e) => console.error(`[self-update] automatic update didn't start: ${e.message}`));
+      }
+      return;
+    }
+    await check().catch(() => {});
+  }
+
+  function startTimers() {
+    const t1 = setTimeout(() => tick().catch(() => {}), 30_000);
+    const t2 = setInterval(() => tick().catch(() => {}), 10 * 60_000);
+    const t3 = setInterval(() => reconcile().catch(() => {}), 15_000);
+    for (const t of [t1, t2, t3]) t.unref?.();
+    reconcile().catch(() => {});
+    return () => { clearTimeout(t1); clearInterval(t2); clearInterval(t3); };
+  }
+
+  return { status, check: forceCheck, start, previewEdit, applyEdit, setSettings, reconcile, tick, startTimers };
+}

@@ -896,3 +896,21 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .search-box .search-input:focus-within { border-color: var(--line); }
 .text-size-glyph { font-weight: 700; font-size: 1rem; line-height: 1; letter-spacing: -.02em; }
 .text-size-glyph small { font-size: .7em; margin-left: 1px; }
+
+/* System page: updating Captain itself */
+.upd-head { margin: 0 0 10px; font-weight: 600; }
+.upd-head.ok { color: var(--ok); }
+.upd-head.muted { color: var(--muted); font-weight: 500; }
+.upd-head a { font-weight: 500; color: var(--accent); }
+.upd-steps { margin: 8px 0; padding-left: 18px; display: grid; gap: 4px; }
+.upd-manual .diff { margin-top: 6px; }
+.upd-cmds { padding: 8px 12px !important; white-space: pre-wrap; overflow-wrap: anywhere; }
+.upd-progress p { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.upd-progress .banner { display: block; }
+.upd-log { min-height: 0; max-height: 220px; margin: 6px 0 0; }
+.upd-last { margin-top: 10px; }
+.upd-last p { margin: 0; }
+.upd-auto { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.upd-auto-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.upd-auto-row select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 8px; font: inherit; }
+.upd-auto p { margin: 6px 0 0; }
