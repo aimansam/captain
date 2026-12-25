@@ -29,6 +29,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
   const [job, setJob] = useState(null);
   const [rebuild, setRebuild] = useState(null);
   const [remove, setRemove] = useState(null);
+  const [adopt, setAdopt] = useState(null);
 
   const fail = useCallback((e) => {
     if (e instanceof UnauthorizedError) onUnauthorized?.();
@@ -62,6 +63,13 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
     setNotice(`Created ${name} in ${r.dir}.${r.deployError ? ` It didn't start: ${r.deployError}` : r.jobId ? '' : ' Deploy it when you are ready.'}`);
     if (r.jobId) setJob({ project: name, jobId: r.jobId, title: `Deploy “${name}”` });
     go('compose');
+    load();
+  };
+
+  const adopted = (r, name) => {
+    setAdopt(null);
+    setNotice(`Adopted ${name} into ${r.dir}.${r.deployError ? ` It didn't deploy: ${r.deployError}` : r.jobId ? '' : ' Deploy it when you are ready.'}`);
+    if (r.jobId) setJob({ project: name, jobId: r.jobId, title: `Adopt “${name}”: docker compose up -d` });
     load();
   };
 
@@ -102,7 +110,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
             </div>
             {data.projects.map((p) => (
               <ProjectRow key={p.name} p={p} readOnly={readOnly} editing={data.editing} busy={busy === p.name}
-                onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} />
+                onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} onAdopt={() => setAdopt(p.name)} />
             ))}
           </div>
         )}
@@ -127,6 +135,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
       </section>
 
       {create && <NewProject data={data} onCreated={created} onUnauthorized={onUnauthorized} />}
+      {adopt && <AdoptProject name={adopt} onClose={() => setAdopt(null)} onAdopted={adopted} onUnauthorized={onUnauthorized} />}
       {rebuild && <RebuildModal project={rebuild} onClose={() => { setRebuild(null); load(); }} />}
       {job && <RebuildModal project={job.project} existingJob={job.jobId} title={job.title} onClose={() => { setJob(null); load(); }} />}
       {remove && (
@@ -137,8 +146,9 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
   );
 }
 
-function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete }) {
+function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete, onAdopt }) {
   const menu = readOnly ? [] : [
+    p.canAdopt && { label: 'Adopt into Compose…', onSelect: onAdopt, disabled: busy },
     p.total > 0 && p.active < p.total && { label: 'Start', onSelect: () => onAction(p, 'up'), disabled: busy },
     p.active > 0 && !p.self && { label: 'Stop', onSelect: () => onAction(p, 'down'), disabled: busy },
     p.canDeploy && p.total > 0 && { label: 'Rebuild…', onSelect: onRebuild, disabled: busy },
@@ -165,9 +175,13 @@ function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete 
         {p.lastEdit ? `${(KIND[p.lastEdit.kind] || p.lastEdit.kind).toLowerCase()} ${ago(p.lastEdit.at)}` : '—'}
       </span>
       <span className="actions" role="cell">
-        <a className="btn-link ghost small-btn" href={composeHref(p.name)} title={p.editable ? undefined : p.reason || 'View only'}>
-          {p.editable ? 'Edit' : 'View'}
-        </a>
+        {p.canAdopt && !readOnly ? (
+          <button className="small-btn" onClick={onAdopt} disabled={busy} title={`${p.reason || ''} Write a compose file from its containers.`}>Adopt</button>
+        ) : (
+          <a className="btn-link ghost small-btn" href={composeHref(p.name)} title={p.editable ? undefined : p.reason || 'View only'}>
+            {p.editable ? 'Edit' : 'View'}
+          </a>
+        )}
         <RowMenu label={`More actions for ${p.name}`} items={menu} />
       </span>
     </div>
@@ -290,6 +304,111 @@ function NewProject({ data, onCreated, onUnauthorized }) {
         <p className="muted small">
           Nothing is written until docker compose config accepts the file. Afterwards you can edit it, with history and undo, from the project list.
         </p>
+      </div>
+    </Drawer>
+  );
+}
+
+/**
+ * Adopt into Compose: a project whose compose files are gone gets a compose.yaml (and .env) written
+ * from what its containers run, reviewed here, then put in the stacks folder.
+ */
+function AdoptProject({ name, onClose, onAdopted, onUnauthorized }) {
+  const [preview, setPreview] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [content, setContent] = useState('');
+  const [env, setEnv] = useState('');
+  const [check, setCheck] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const area = useRef(null);
+
+  useEffect(() => {
+    api.composeAdoptPreview(name).then((p) => { setPreview(p); setContent(p.compose); setEnv(p.env); }, (e) => {
+      if (e instanceof UnauthorizedError) onUnauthorized?.();
+      else setLoadError(e.message);
+    });
+  }, [name, onUnauthorized]);
+
+  const dirty = Boolean(preview) && (content !== preview.compose || env !== preview.env);
+  const close = () => {
+    if (dirty && !window.confirm('Discard your changes to this file?')) return;
+    onClose();
+  };
+  const submit = async ({ dryRun = false, deploy = false }) => {
+    setBusy(true);
+    setCheck(null);
+    try {
+      const r = await api.composeAdopt(name, { content, env, dryRun, deploy });
+      if (dryRun) setCheck({ ok: true, warnings: r.warnings || [] });
+      else onAdopted(r, name);
+    } catch (e) {
+      if (e instanceof UnauthorizedError) return onUnauthorized?.();
+      setCheck({ ok: false, error: e.message, line: e.line });
+      if (e.line) goToLine(area.current, e.line);
+    } finally {
+      setBusy(false);
+    }
+    return undefined;
+  };
+
+  const can = preview?.canAdopt && !busy;
+  return (
+    <Drawer title={`Adopt ${name} into Compose`} wide onClose={close}
+      subtitle={preview?.dir ? <>a compose file written from its containers, in <code>{preview.dir}</code></> : 'a compose file written from its containers'}>
+      <div className="compose-new">
+        {loadError && <p className="banner" role="alert">{loadError}</p>}
+        {!preview && !loadError && <p className="muted">Reading its containers…</p>}
+        {preview && (
+          <>
+            <p className="small">
+              {preview.from ? <>Its compose files were in <code>{preview.from}</code> and are gone. </> : 'Its containers don’t record their compose files. '}
+              Captain wrote this from what {preview.containers.length === 1 ? 'its container runs' : `its ${preview.containers.length} containers run`}
+              {' '}({preview.containers.map((c) => c.name).join(', ')}): the image, settings, ports, volumes and networks, with
+              its environment in <code>.env</code>. Volumes and networks keep their names, so the data stays.
+            </p>
+            {preview.notes.length > 0 && (
+              <div className="compose-note warn">
+                <b>Worth a look</b>
+                <ul className="adopt-notes">{preview.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+              </div>
+            )}
+            {preview.reason && <div className="compose-note"><b>Can’t adopt here</b><span>{preview.reason}</span></div>}
+
+            <h3 className="compose-sub">compose.yaml</h3>
+            <CodeArea value={content} onChange={(t) => { setContent(t); setCheck(null); }} markLine={check?.line || null}
+              areaRef={area} onSaveKey={() => can && submit({ dryRun: true })} label={`compose.yaml for ${name}`} />
+
+            <h3 className="compose-sub">.env <span className="muted small">its environment values, such as tokens: written only readable by its owner</span></h3>
+            <CodeArea value={env} onChange={(t) => { setEnv(t); setCheck(null); }} label={`.env for ${name}`} className="short" />
+
+            {check && (check.ok ? (
+              <p className="ok-text small compose-check" role="status">
+                docker compose config accepts it.{check.warnings.length ? ` Warnings: ${check.warnings.join(' ')}` : ''}
+              </p>
+            ) : (
+              <div className="banner compose-err" role="alert">
+                <pre>{check.error}</pre>
+                {check.line && <button className="ghost small-btn" onClick={() => goToLine(area.current, check.line)}>Go to line {check.line}</button>}
+              </div>
+            ))}
+
+            <div className="confirm-actions compose-actions">
+              <button className="ghost" onClick={close}>Cancel</button>
+              <button className="ghost" disabled={!can} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
+                {busy ? 'Checking…' : 'Check'}
+              </button>
+              <button className="ghost" disabled={!can} onClick={() => submit({})} title="Write the files; the containers keep running as they are">Adopt</button>
+              <button disabled={!can} onClick={() => submit({ deploy: true })} title="Write the files, then run docker compose up -d">
+                Adopt and deploy
+              </button>
+            </div>
+            <p className="muted small">
+              Nothing is written until docker compose config accepts the file. <b>Adopt and deploy</b> runs <code>docker compose up -d</code>:
+              Compose takes over the containers, and recreates any whose settings differ from the file (a short restart).
+              Afterwards the project is edited, rebuilt and patched like any other.
+            </p>
+          </>
+        )}
       </div>
     </Drawer>
   );

@@ -138,3 +138,34 @@ test('the Compose tab: list, create, deploy, .env, delete through the API', asyn
     await app.close();
   }
 });
+
+test('adopt into compose: preview and adopt a project whose folder is gone, for admins only', async () => {
+  process.env.CAPTAIN_OPERATOR_TOKEN = 'operator-token';
+  const app = await start();
+  try {
+    const op = await fetch(`${app.base}/api/compose/projects/wiki/adopt`, { headers: { Authorization: 'Bearer operator-token' } });
+    assert.equal(op.status, 403, 'an adopted file can hold secrets: admins only');
+    await app.login();
+    const before = (await app.call('/api/compose')).json.projects.find((p) => p.name === 'wiki');
+    assert.deepEqual([before.reachable, before.canAdopt], [false, true]);
+    const preview = await app.call('/api/compose/projects/wiki/adopt');
+    assert.equal(preview.status, 200);
+    assert.equal(preview.json.canAdopt, true);
+    assert.match(preview.json.compose, /app:\n {4}image: requarks\/wiki:2\n {4}container_name: wiki-app\n[\s\S]*- data:\/data/);
+    const check = await app.call('/api/compose/projects/wiki/adopt', { method: 'POST', body: { content: preview.json.compose, dryRun: true } });
+    assert.deepEqual([check.status, check.json.valid], [200, true]);
+    assert.equal((await app.call('/api/compose')).json.projects.find((p) => p.name === 'wiki').reachable, false, 'a check writes nothing');
+    const bad = await app.call('/api/compose/projects/wiki/adopt', { method: 'POST', body: { content: 'services:\n\tbroken: "\n' } });
+    assert.equal(bad.status, 422, 'a broken file is refused like a new project');
+    const done = await app.call('/api/compose/projects/wiki/adopt', { method: 'POST', body: { content: preview.json.compose, env: preview.json.env } });
+    assert.equal(done.status, 200);
+    assert.ok(done.json.jobId, 'deployed after writing');
+    const after = (await app.call('/api/compose')).json.projects.find((p) => p.name === 'wiki');
+    assert.deepEqual([after.reachable, after.canAdopt, after.editable], [true, false, true]);
+    assert.equal((await app.call('/api/compose/projects/wiki/adopt')).status, 409, 'its files are there now');
+    assert.equal((await app.call('/api/compose/projects/shop/adopt')).status, 409);
+  } finally {
+    delete process.env.CAPTAIN_OPERATOR_TOKEN;
+    await app.close();
+  }
+});

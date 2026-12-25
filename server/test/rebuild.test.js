@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commandsFor, composeSpec, getJob, startJob, validProjectName } from '../src/deploy/rebuild.js';
+import { commandsFor, composeSpec, getJob, setAdoptedSpec, startJob, validProjectName } from '../src/deploy/rebuild.js';
 import { start } from './helpers.js';
 
 const until = async (fn, ms = 5000) => {
@@ -120,4 +120,24 @@ test('API: rebuild is blocked in read-only mode and requires login', async () =>
   const t = await start();
   assert.equal((await t.call('/api/projects/shop/rebuild', { method: 'POST', body: {}, auth: false })).status, 401);
   await t.close();
+});
+
+test('a project adopted into the stacks folder is used when its recorded folder is gone', () => {
+  const labels = (dir) => ({
+    'com.docker.compose.project': 'bot',
+    'com.docker.compose.project.working_dir': dir,
+    'com.docker.compose.project.config_files': `${dir}/compose.yaml`,
+  });
+  const adopted = { dir: '/srv/stacks/bot', files: ['/srv/stacks/bot/compose.yaml'] };
+  setAdoptedSpec((project) => (project === 'bot' ? adopted : null));
+  try {
+    assert.deepEqual(composeSpec(labels('/gone/bot')), adopted, 'the old folder is gone: use the adopted copy');
+    // A folder that is there (this test file's own) keeps winning.
+    const here = new URL('.', import.meta.url).pathname.replace(/\/$/, '');
+    const live = { ...labels(here), 'com.docker.compose.project.config_files': `${here}/rebuild.test.js.yml` };
+    assert.deepEqual(composeSpec(live), adopted, 'a missing file counts as gone too');
+    assert.deepEqual(composeSpec({ ...labels('/gone/other'), 'com.docker.compose.project': 'other' }).dir, '/gone/other', 'nothing adopted: the labels as they are');
+  } finally {
+    setAdoptedSpec(null);
+  }
 });

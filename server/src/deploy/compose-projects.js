@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { COMPOSE_MAX_BYTES, createFsComposeIo } from './compose-editor.js';
 import { isActive } from '../containers/states.js';
+import { adoptCompose } from './adopt.js';
 
 // The Compose tab: every compose project Captain can see, new projects in one stacks folder
 // (COMPOSE_ROOT), and deleting projects that live there.
@@ -20,6 +21,9 @@ import { isActive } from '../containers/states.js';
 //   down(project, spec, { volumes }) -> { ok, output }
 //   edits: the compose editor (history, blocked reasons)
 //   startRebuild(project) -> { jobId }
+//   inspectProject(project) -> { containers, images, volumes, networks } (docker inspect output),
+//       for Adopt into Compose: a project whose compose files are gone gets a new one, written from
+//       what its containers run, in the stacks folder under the same name.
 
 export const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -28,7 +32,7 @@ const STAGING = '.captain-new-';
 const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
 export function createComposeProjects({
-  io, listGroups, listVolumes, validate, down, edits, startRebuild, locks, actionLog,
+  io, listGroups, listVolumes, validate, down, edits, startRebuild, locks, actionLog, inspectProject = null,
   root = () => process.env.COMPOSE_ROOT || '',
   enabled = () => process.env.COMPOSE_EDIT === 'true',
   readOnly = () => process.env.READ_ONLY === 'true',
@@ -71,15 +75,25 @@ export function createComposeProjects({
     return Boolean(r && dir && path.dirname(dir) === r);
   };
 
+  const isReachable = (spec) => Boolean(spec && io.exists(spec.dir) && spec.files.every((f) => io.exists(f)));
+
+  // Why a project's files can't be read: gone from a folder Captain can see (moved or deleted on
+  // the host), or in a folder that isn't mounted.
+  function unreachableReason(spec) {
+    if (io.exists(spec.dir)) return `Its compose file is gone from ${spec.dir}: moved or deleted on the host.`;
+    if (io.exists(path.dirname(spec.dir))) return `${spec.dir} is gone: moved or deleted on the host.`;
+    return `Not reachable from Captain: mount ${spec.dir} at the same path.`;
+  }
+
   function describe({ project, spec, self = false, containers = [] }) {
     const running = containers.filter((c) => c.state === 'running').length;
     // Also restarting and paused ones: the containers Stop acts on.
     const active = containers.filter((c) => isActive(c.state)).length;
     const total = containers.length;
-    const reachable = Boolean(spec && io.exists(spec.dir) && spec.files.every((f) => io.exists(f)));
+    const reachable = isReachable(spec);
     const reason = !spec
       ? "Its containers don't record their compose files."
-      : !reachable ? `Not reachable from Captain: mount ${spec.dir} at the same path.`
+      : !reachable ? unreachableReason(spec)
       : edits.blocked(spec);
     const last = edits.lastEdit(project);
     return {
@@ -100,6 +114,8 @@ export function createComposeProjects({
       lastEdit: last ? { at: last.at, kind: last.kind, file: path.basename(last.file) } : null,
       canDeploy: reachable && !self && !readOnly(),
       canDelete: reachable && inRoot(spec?.dir) && !self,
+      // Containers whose compose files are gone (or never recorded) can get a new compose file.
+      canAdopt: Boolean(inspectProject) && total > 0 && !self && !reachable,
     };
   }
 
@@ -129,7 +145,7 @@ export function createComposeProjects({
    * files are written to a hidden staging folder first and moved into place only when valid, so
    * a rejected project leaves nothing behind. `dryRun` only checks.
    */
-  async function create({ name, content, env = '', dryRun = false, deploy = false } = {}) {
+  async function create({ name, content, env = '', dryRun = false, deploy = false, adopt = false } = {}) {
     if (typeof name !== 'string' || !NAME_RE.test(name)) {
       throw httpError(400, 'Use a name of lowercase letters, digits, - and _ (starting with a letter or digit, up to 63 characters).');
     }
@@ -143,7 +159,8 @@ export function createComposeProjects({
     const target = path.join(dir, name);
     const taken = () => io.exists(target) || rootProjects().some((p) => p.project === name);
     if (taken()) throw httpError(409, `${target} already exists.`);
-    if ((await listGroups()).some((g) => g.project === name)) {
+    // Adopting takes over the project's own containers, so its name is meant to be in use.
+    if (!adopt && (await listGroups()).some((g) => g.project === name)) {
       throw httpError(409, `A compose project called ${name} is already running elsewhere; pick another name.`);
     }
 
@@ -170,10 +187,10 @@ export function createComposeProjects({
     }
 
     const file = path.join(target, 'compose.yaml');
-    edits.recordCreate(name, file, content);
+    edits.recordCreate(name, file, content, adopt ? 'adopt' : 'create');
     actionLog.add({
-      kind: 'compose-create', target: name, project: name, status: 'done', endedAt: now(),
-      detail: `created ${file}${env.trim() ? ' and .env' : ''}${deploy ? ', then deploy' : ''}`,
+      kind: adopt ? 'compose-adopt' : 'compose-create', target: name, project: name, status: 'done', endedAt: now(),
+      detail: `${adopt ? 'adopted into' : 'created'} ${file}${env.trim() ? ' and .env' : ''}${deploy ? ', then deploy' : ''}`,
     });
     const result = { ok: true, project: name, dir: target, file };
     if (!deploy) return result;
@@ -255,7 +272,51 @@ export function createComposeProjects({
     return { ok: true, output };
   }
 
-  return { list, create, deletePreview, remove, rootSpec, rootInfo };
+  // A project that can be adopted: running containers of a compose project whose files are gone.
+  async function adoptable(name) {
+    if (typeof name !== 'string' || !NAME_RE.test(name)) throw httpError(400, 'bad project name');
+    if (!inspectProject) throw httpError(501, 'Adopting isn’t available here.');
+    const group = (await listGroups()).find((g) => g.project === name);
+    if (!group?.containers?.length) throw httpError(404, 'project not found');
+    if (group.self) throw httpError(409, "Captain can't adopt its own project.");
+    if (isReachable(group.spec)) throw httpError(409, 'Its compose files are there: open the project to edit them.');
+    return group;
+  }
+
+  /**
+   * What adopting would write: compose.yaml and .env for <root>/<name>, made from the project's
+   * containers, with notes on what needs a look. Nothing is written.
+   */
+  async function adoptPreview(name) {
+    const group = await adoptable(name);
+    const made = adoptCompose({ project: name, ...(await inspectProject(name)) });
+    const info = rootInfo();
+    const dir = info.root ? path.join(info.root, name) : null;
+    const taken = Boolean(dir && io.exists(dir));
+    return {
+      name,
+      from: group.spec?.dir || null,
+      dir,
+      file: dir ? path.join(dir, 'compose.yaml') : null,
+      containers: group.containers,
+      ...made,
+      canAdopt: info.canCreate && !taken,
+      reason: !info.canCreate ? info.reason : taken ? `${dir} already exists: move it away first.` : null,
+    };
+  }
+
+  /**
+   * Adopt: write the reviewed compose.yaml and .env to <root>/<name> (checked by `docker compose
+   * config` first, like a new project), then `docker compose up -d` when `deploy`: Compose takes over
+   * the containers with the same project name, and recreates any whose settings differ. `dryRun`
+   * only checks.
+   */
+  async function adopt(name, { content, env = '', deploy = true, dryRun = false } = {}) {
+    await adoptable(name);
+    return create({ name, content, env, deploy: deploy !== false, dryRun: dryRun === true, adopt: true });
+  }
+
+  return { list, create, deletePreview, remove, rootSpec, rootInfo, adoptPreview, adopt };
 }
 
 /** File access for the real backend: the editor's io plus folder operations. */

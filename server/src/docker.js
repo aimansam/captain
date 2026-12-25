@@ -10,7 +10,7 @@ import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
 import { createScoreHistory } from './security/score.js';
-import { checkComposeConfig, composeDown, composeSpec, configureJobs, validProjectName } from './deploy/rebuild.js';
+import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
 import { createComposeEdits, createFsComposeIo } from './deploy/compose-editor.js';
 import { createComposeProjects, createFsProjectIo } from './deploy/compose-projects.js';
 import { createPatchState } from './patching/patch-state.js';
@@ -168,7 +168,22 @@ ctx.composeProjects = createComposeProjects({
   startRebuild: (project) => ctx.deploy.startRebuild(project),
   locks: ctx.projectLocks,
   actionLog: ctx.actionLog,
+  inspectProject: async (project) => {
+    const items = await docker.listContainers({ all: true, filters: { label: [`${PROJECT_LABEL}=${project}`] } });
+    const containers = (await Promise.all(items.map((c) => docker.getContainer(c.Id).inspect().catch(() => null)))).filter(Boolean);
+    // An image or volume can be gone (a stopped container's image was removed): leave it out.
+    const byName = async (names, get) => Object.fromEntries((await Promise.all([...new Set(names)]
+      .map(async (n) => [n, await get(n).catch(() => null)]))).filter(([, v]) => v));
+    const images = await byName(containers.map((c) => c.Image), (id) => docker.getImage(id).inspect());
+    const volumes = await byName(containers.flatMap((c) => (c.Mounts || []).filter((m) => m.Type === 'volume' && m.Name).map((m) => m.Name)),
+      async (n) => ({ labels: (await docker.getVolume(n).inspect()).Labels || {} }));
+    const networks = await byName(containers.flatMap((c) => Object.keys(c.NetworkSettings?.Networks || {})),
+      async (n) => ({ labels: (await docker.getNetwork(n).inspect()).Labels || {} }));
+    return { containers, images, volumes, networks };
+  },
 });
+// A project adopted into the stacks folder: its containers may still name their old, missing folder.
+setAdoptedSpec((project) => (project ? ctx.composeProjects.rootSpec(project) : null));
 ctx.securityRead = createSecurityRead(ctx);
 ctx.securityImage = createSecurityImage(ctx);
 ctx.catalog = createCatalog(ctx);
@@ -317,6 +332,8 @@ export const composeProjects = ctx.composeProjects.list;
 export const composeCreate = ctx.composeProjects.create;
 export const composeDeletePreview = ctx.composeProjects.deletePreview;
 export const composeDelete = ctx.composeProjects.remove;
+export const composeAdoptPreview = ctx.composeProjects.adoptPreview;
+export const composeAdopt = ctx.composeProjects.adopt;
 
 // security config checks
 export const securityChecks = ctx.securityConfig.securityChecks;

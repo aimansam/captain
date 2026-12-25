@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { validImageId, validRef } from './scanner.js';
 import { canonicalRef, isBackupTag, patchedRefFor } from '../patching/refs.js';
 import { composeSpec, isRebuildable } from '../deploy/rebuild.js';
@@ -22,7 +23,11 @@ export const patchResultSummary = (e) => e && {
 
 const composeBlockReason = (spec) => {
   if (!spec?.dir) return 'container has no compose project labels';
-  if (!fs.existsSync(spec.dir)) return `compose directory ${spec.dir} is not available inside Captain (mount it at the same path)`;
+  if (!fs.existsSync(spec.dir)) {
+    return fs.existsSync(path.dirname(spec.dir))
+      ? `compose directory ${spec.dir} is gone (moved or deleted on the host); Adopt into Compose on the Compose tab writes a new compose file from its containers`
+      : `compose directory ${spec.dir} is not available inside Captain (mount it at the same path)`;
+  }
   const missing = (spec.files || []).filter((f) => !fs.existsSync(f));
   if (missing.length) return `compose file ${missing.join(', ')} is not available inside Captain`;
   return 'compose project is not rebuildable from Captain';

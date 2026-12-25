@@ -138,7 +138,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
-  Compose tab's project list, create and delete (`compose-projects.js`), and updating Captain
+  Compose tab's project list, create, delete and adopt (`compose-projects.js`; the compose file an
+  adopted project gets is written by the pure `adopt.js` from `docker inspect` output), and updating Captain
   itself (`self-update.js`: the GitHub and registry checks, the helper containers, the automatic
   update timer), and Captain's own container settings (`captain-config.js`: read, preview, apply
   through the helper, confirm or go back).
@@ -346,6 +347,16 @@ Web (`web/src/`): React app grouped by feature.
   File and process access go through the injected `io` and `validate`, so tests and the demo
   use in-memory files; `compose-text.js` must refuse (with a reason and line) any edit it can't
   make safely rather than guess.
+- Adopt into Compose (`deploy/adopt.js`, `adoptPreview`/`adopt` in `compose-projects.js`) is for a
+  project whose compose files are gone. It goes through `create` (staging folder, `docker compose
+  config`, `COMPOSE_EDIT`, admin-only, refused in `READ_ONLY`), under the project's own name so
+  Compose takes over its containers, and is recorded as kind `adopt`. The generator keeps only what
+  differs from the image's defaults, keeps volume and network names (a project volume
+  `<project>_x` becomes `x`), and puts environment values in `.env`, never in the compose file,
+  unless `.env` can't hold a value exactly (`envLine`): new `.env` files are written 0600. Until
+  Compose recreates the containers they still name their old folder, so `composeSpec` falls back to
+  the adopted copy in `COMPOSE_ROOT` (`setAdoptedSpec`, set by `docker.js`) when the recorded
+  folder is gone; keep that, or rebuild, patch and the editor can't find the project.
 - Creating and deleting projects only ever happen inside `COMPOSE_ROOT`. Create validates in a
   hidden staging folder and moves it into place only when `docker compose config` accepts it.
   Delete is previewed, needs the name typed back, runs `docker compose down` first (volumes only

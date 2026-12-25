@@ -5,7 +5,7 @@ import { countChanges, diffLines, hunks, sideBySide } from '../../lineDiff.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
 
-export const KIND = { create: 'Created the project', save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
+export const KIND = { create: 'Created the project', adopt: 'Adopted into Compose', save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
 
 const DIFF_KEY = 'captain-diff';
 const HISTORY_KEY = 'captain-compose-history';
@@ -505,7 +505,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
             {data.history.map((h) => (
               <li key={h.id}>
                 <span><b>{KIND[h.kind] || h.kind}</b> <code>{h.file.split('/').pop()}</code> <span className="muted small">+{h.added} −{h.removed} · {ago(h.at)}</span></span>
-                {data.editable && h.kind !== 'create' && <button className="link small" onClick={() => openRestore(h)}>Review and restore the version before this</button>}
+                {data.editable && h.kind !== 'create' && h.kind !== 'adopt' && <button className="link small" onClick={() => openRestore(h)}>Review and restore the version before this</button>}
               </li>
             ))}
           </ul>
