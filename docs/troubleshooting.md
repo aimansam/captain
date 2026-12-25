@@ -57,7 +57,13 @@ After a switch Captain watches the recreated containers for about 20 seconds. If
 
 ## Patch backup / untagged images
 
-Replaced images are kept under `<tag>-original` backup tags and hidden from Cleanup while the switch is active. Use **Rollback/Revert** to restore them; once reverted, the backup tag is removed. Stop or remove containers still running old layers (marked **recreate pending**) so the patch takes effect and old images can be cleaned up.
+Replaced images are kept under `<tag>-original` backup tags and hidden from Cleanup while the switch is active, and so is the patched copy the tag points at, even when no container runs it yet (a project whose compose folder isn't mounted waits for you to recreate it). A `-original` tag is never treated as an image's name, and if a switched tag disappears altogether Captain puts the original image back on it. Use **Rollback/Revert** to restore them; once reverted, the backup tag is removed.
+
+Versions before this fix could leave extra backup tags behind:
+
+- **`<tag>-original-original`** pointing at the same image as `<tag>-original`: an extra name, safe to drop with `docker image rm <repo>:<tag>-original-original` (it only removes the tag while the image has another one).
+- **A chain like `app:latest-original-original-…`**: a patch whose containers were never recreated lost its patched copy (Cleanup offered it as unused), and each later patch was named after the backup. Put the image the container runs back on its real tag (`docker tag <running image id> app:latest`), remove the chain's tags with `docker image rm`, then revert or patch the image again from Captain. Mount the project's compose folder (re-run `install.sh`, or the Settings page) so Captain can recreate it.
+ Stop or remove containers still running old layers (marked **recreate pending**) so the patch takes effect and old images can be cleaned up.
 
 ## Signing in and the setup code
 
