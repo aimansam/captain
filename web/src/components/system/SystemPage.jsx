@@ -8,6 +8,7 @@ import { Broom } from '../layout/Icons.jsx';
 import CleanupModal from '../cleanup/CleanupModal.jsx';
 import RebuildModal from '../containers/RebuildModal.jsx';
 import { RecentActions } from '../deploy/UpdateHistory.jsx';
+import UpdatePanel from './UpdatePanel.jsx';
 
 const RELEASES = 'https://github.com/aimansam/captain/releases';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -306,6 +307,7 @@ export default function SystemPage({ readOnly, onUnauthorized }) {
         </div>
         <div className="sys-col">
           <Captain c={captain} />
+          <UpdatePanel readOnly={readOnly} onUnauthorized={onUnauthorized} />
           <Backup readOnly={readOnly} />
         </div>
       </div>

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Captain updates itself from the System page**: Captain checks GitHub for new releases about twice a day and puts a **new** badge on the System icon when one is out. **Update** installs it without a shell: a short-lived helper container pulls the new image, recreates Captain with compose with the same settings and data, and puts the previous version back if the new one isn't healthy within 90 seconds. The page follows the update and reloads on the new version, and the result is recorded in Activity. Newer builds of the same version (from the daily rebuild) are offered too
+- **Pinned versions**: when Captain runs a version tag like `0.8.3`, Update shows the one-line change to the compose file or to `CAPTAIN_VERSION` in `.env` and writes it only after you confirm, keeping a copy that is put back if the update fails. Installs that can't be updated in place (`docker run`, digests) get the commands to run instead
+- **Automatic updates** (off by default): a switch on the System page updates Captain once a day at an hour you pick. It never changes files; pinned versions are only announced
+- New setting `UPDATE_CHECK` (default `true`) turns off the release check; new webhook events `captain_update`, `captain_updated` and `captain_update_failed`
+
 ## 0.8.3
 
 - **No known vulnerabilities in Captain's image**: the bundled Trivy and copa are now built from source at their release commits with the newest Go patch release and the newest `golang.org/x` libraries, so their Go security fixes arrive with each daily rebuild instead of waiting for a Trivy or copa release. The last 8 findings, all in the Trivy binary, are gone

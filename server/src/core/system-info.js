@@ -16,6 +16,7 @@ export const SHOWN_SETTINGS = [
   { key: 'PATCH_MAX_AGE_DAYS', fallback: '30', label: 'Patched copies go stale after (days)' },
   { key: 'MIN_FREE_DISK_MB', fallback: '2048', label: 'Free disk needed to patch or rebuild (MB)' },
   { key: 'DEPLOY_HEALTH_CHECK', fallback: 'true', label: 'Health check after a rebuild' },
+  { key: 'UPDATE_CHECK', fallback: 'true', label: 'Check GitHub for new Captain releases' },
   { key: 'ACTION_HISTORY_MAX', fallback: '200', label: 'Actions kept' },
   { key: 'ACTION_HISTORY_DAYS', fallback: '90', label: 'Actions kept for (days)' },
   { key: 'NOTIFY_WEBHOOK_URL', secret: true, label: 'Notification webhook' },

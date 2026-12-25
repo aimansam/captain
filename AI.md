@@ -104,16 +104,21 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `app.js`: Express setup, origin/host checks, JSON body limits (10 KB by default; compose saves
   get 1 MB), `READ_ONLY` blocking, and role enforcement: viewers are read-only, operators can't
   restore a backup, and routes matched by `ADMIN_ONLY` (compose files, reading included) are
-  refused for non-admin tokens and SSO roles. The session login is admin.
+  refused for non-admin tokens and SSO roles, as are starting a self-update, its pinned-version
+  edit (reading included) and its settings. The session login is admin.
 - `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
   `line` (compose validation) pass it through to the client.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
   locks, notifications, policy, job errors, `system-info.js` (the System page's data; it reports
-  only allow-listed settings, and secrets only as set or not set).
+  only allow-listed settings, and secrets only as set or not set), `self-update.js` (pure parts of
+  updating Captain itself: version and tag comparison, the update plan, the helper's shell
+  scripts, the pinned-version edit, reading the helper's result, the automatic update's timing).
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
-  Compose tab's project list, create and delete (`compose-projects.js`).
+  Compose tab's project list, create and delete (`compose-projects.js`), and updating Captain
+  itself (`self-update.js`: the GitHub and registry checks, the helper containers, the automatic
+  update timer).
 - `security/`: Trivy scanner and parsing, config checks, security score, image detail/list
   assembly, findings/remedies, update checks, patch targets.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
@@ -128,6 +133,8 @@ Web (`web/src/`): React app grouped by feature.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
 - `search.js`: the search palette's index and ranking (pure); `days.js`: grouping by day for timelines.
 - `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
+- `selfUpdate.js`: pure helpers for the System page's Updates panel (what it says and offers, the
+  phase of an update in progress through Captain's restart, result lines).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
@@ -194,13 +201,38 @@ Web (`web/src/`): React app grouped by feature.
 - New repeatable actions should pass a stable `key` to `actionLog.add` or
   `trackedJob({ actionKey })`; duplicate active keys are rejected and mapped to HTTP 409.
 - `auto-update.json` is no longer part of backup state; updates are advisory only.
+- The `self-update` state doc (release check, automatic-update settings, the running update and
+  its last result) is not part of backups.
 
 ### Updates and deployment
 
-- Update checks are advisory. Do not reintroduce **Update all**, automatic/scheduled updates,
-  approval flows, or automatic compose `image:`/`:latest` rewriting. Users update through CI/CD or
-  compose; Captain shows newer builds/versions (including `latest` candidates), comparisons, and
-  copyable commands.
+- Update checks for the user's projects are advisory. Do not reintroduce **Update all**,
+  automatic/scheduled updates, approval flows, or automatic compose `image:`/`:latest` rewriting.
+  Users update through CI/CD or compose; Captain shows newer builds/versions (including `latest`
+  candidates), comparisons, and copyable commands.
+- The one exception is Captain updating itself (`deploy/self-update.js`, pure parts in
+  `core/self-update.js`, the System page's Updates panel), which the owner asked for. Its guards:
+  - Captain can't recreate its own container (it would stop halfway), so a helper container
+    named `captain-self-update`, labelled `captain.self-update=update` and started from Captain's
+    current image ID, runs `docker compose pull` and `up -d --no-deps` for Captain's service, found
+    from the compose labels on Captain's container. It mounts the host path of Captain's Docker
+    socket and the compose folders read-only at the same paths, and has no network. Values reach
+    its script as arguments or environment, never inside the script text. Keep it that way.
+  - The helper waits `HEALTH_WAIT_SEC` (90) for the new container to be healthy, and otherwise puts
+    the previous image back (retags the old image ID onto the ref; after a pinned-version edit it
+    puts the file's copy back instead) and runs `up -d --pull never`. Its lines start with
+    `[captain-update]` and its last `result=` line is the outcome; the script is tested with a
+    fake `docker` in `test/self-update.test.js`, so change both together.
+  - The helper is not auto-removed: whichever Captain runs next (`reconcile()`, on start and every
+    15 s) reads its log, updates the action, notifies and removes it.
+  - A pinned version (`0.8.3`, `0.8` behind a new minor) is changed only after an admin reviewed the
+    one changed line (never the whole file: it may be a `.env` with passwords), refused on a stale
+    hash, with a copy kept next to the file. Files are read and written by short `read`/`edit`
+    helper runs, since Captain's own compose folder isn't mounted into Captain.
+  - The automatic update is off by default, runs once a day in its hour, only in `pull` mode (no
+    file change), never in `READ_ONLY` mode, and records an action like a manual update.
+  - Starting an update, the edit and the settings are admin-only and refused in `READ_ONLY` mode;
+    the status and **Check now** are not (checking only asks GitHub and the registry).
 - Manual project rebuild remains available. Keep compose path safety checks and read-only guards.
   Captain never rebuilds its own project (`isSelf`): it would stop itself mid-job.
 - Never change compose files without the person reviewing the change. The compose editor

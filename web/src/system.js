@@ -3,7 +3,7 @@
 /** Activity filter chips: [key, label, test]. */
 export const ACTIVITY_GROUPS = [
   ['all', 'All', () => true],
-  ['deploy', 'Updates and rebuilds', (a) => ['update', 'rebuild', 'rollback', 'promote', 'deploy'].includes(a.kind)],
+  ['deploy', 'Updates and rebuilds', (a) => ['update', 'rebuild', 'rollback', 'promote', 'deploy'].includes(a.kind) || String(a.kind || '').startsWith('self-update')],
   ['patch', 'Patches', (a) => ['patch', 'apply', 'revert'].includes(a.kind)],
   ['compose', 'Compose', (a) => String(a.kind || '').startsWith('compose')],
   ['cleanup', 'Cleanup', (a) => a.kind === 'cleanup'],

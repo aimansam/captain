@@ -22,7 +22,7 @@ function Item({ to, active, icon, label, badge }) {
  * The main navigation: a narrow column of icons (labels on hover) that can be widened to show its
  * labels; the choice is remembered. On phones it becomes a bar along the bottom.
  */
-export default function Rail({ page, counts, system }) {
+export default function Rail({ page, counts, system, update }) {
   const [wide, setWide] = useState(readWide);
   const toggle = () => {
     const next = !wide;
@@ -38,6 +38,10 @@ export default function Rail({ page, counts, system }) {
     ? <span className="rail-badge warn" title={`${counts.patchAttention} need attention`}>{counts.patchAttention}</span>
     : counts.patchable > 0 && <span className="rail-badge on" title={`${counts.patchable} images can be patched`}>{counts.patchable}</span>;
 
+  const updateBadge = update?.newVersion && (
+    <span className="rail-badge on" title={`Captain ${update.newVersion} is out`}>new</span>
+  );
+
   return (
     <aside className={`rail ${wide ? 'wide' : ''}`}>
       <a className="rail-brand" href={href('containers')} title={system ? `Captain · Docker ${system.dockerVersion}` : 'Captain'}>
@@ -49,7 +53,7 @@ export default function Rail({ page, counts, system }) {
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
         <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
         <Item to={href('patch')} active={page.section === 'patch'} icon={<Bandage />} label="Patch" badge={patchBadge} />
-        <Item to={href('system')} active={page.section === 'system'} icon={<Server />} label="System" />
+        <Item to={href('system')} active={page.section === 'system'} icon={<Server />} label="System" badge={updateBadge} />
       </nav>
       <button className="rail-toggle" onClick={toggle} aria-pressed={wide}
         aria-label={wide ? 'Collapse navigation' : 'Expand navigation'} data-tip={wide ? 'Collapse' : 'Expand'}>

@@ -124,15 +124,19 @@ export function createApp({
 
   // Scans, update checks and the review mark only read images and registries or change Captain's
   // own notes, never Docker, so they stay available in read-only mode.
-  const READ_ONLY_OK = new Set(['/security/scan', '/security/updates', '/security/compare', '/security/review']);
+  const READ_ONLY_OK = new Set(['/security/scan', '/security/updates', '/security/compare', '/security/review', '/system/update/check']);
   const blockWrites = (req, res, next) =>
     readOnly && req.method !== 'GET' && !READ_ONLY_OK.has(req.path)
       ? res.status(403).json({ error: 'read-only mode' })
       : next();
 
   // Compose files can hold inline secrets, and editing them is host-level power: admins only,
-  // reading included.
+  // reading included. Updating Captain itself (and its pinned-version edit) is admins only too;
+  // anyone signed in may see whether there is an update and ask GitHub again.
   const ADMIN_ONLY = /^\/(?:projects\/[^/]+\/)?compose(?:\/|$)/;
+  const adminOnly = (req) => ADMIN_ONLY.test(req.path)
+    || req.path === '/system/update/edit'
+    || (req.method !== 'GET' && /^\/system\/update(?:\/settings)?$/.test(req.path));
   const tokenAuth = (req, res, next) => {
     if (!/^Bearer\s+/i.test(req.get('authorization') || '')) {
       const user = ssoUser(req);
@@ -143,7 +147,7 @@ export function createApp({
       if (ssoRole === 'operator' && req.method !== 'GET' && req.path === '/system/restore') {
         return res.status(403).json({ error: 'SSO admin role required' });
       }
-      if (ssoRole !== 'admin' && ADMIN_ONLY.test(req.path)) return res.status(403).json({ error: 'SSO admin role required' });
+      if (ssoRole !== 'admin' && adminOnly(req)) return res.status(403).json({ error: 'SSO admin role required' });
       return next();
     }
     const role = tokenRole(req);
@@ -152,7 +156,7 @@ export function createApp({
     if (role === 'operator' && req.method !== 'GET' && req.path === '/system/restore') {
       return res.status(403).json({ error: 'admin token required' });
     }
-    if (role !== 'admin' && ADMIN_ONLY.test(req.path)) return res.status(403).json({ error: 'admin token required' });
+    if (role !== 'admin' && adminOnly(req)) return res.status(403).json({ error: 'admin token required' });
     req.captainRole = role;
     return next();
   };
