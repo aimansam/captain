@@ -1,0 +1,140 @@
+// Pure helpers for the Dashboard: container health from Docker's status line, the ranked "Needs
+// attention" list, compose projects at a glance, the busiest containers and the trend lines.
+import { href } from './router.js';
+import { clashCount, portEntries } from './ports.js';
+
+// Exit codes of a container that was stopped on purpose: 0, Ctrl+C, docker stop (SIGTERM, or SIGKILL
+// after the timeout).
+const STOPPED_ON_PURPOSE = new Set([0, 130, 137, 143]);
+const DAY_MS = 86_400_000;
+
+/**
+ * 'unhealthy', 'restarting', 'crashed' (exited with an error in the last day), 'starting' or 'ok',
+ * from the container list's `state` and Docker's `status` line ("Up 2 hours (unhealthy)",
+ * "Exited (1) 5 minutes ago").
+ */
+export function containerHealth(c) {
+  const status = String(c?.status || '');
+  if (c?.state === 'restarting' || /^Restarting/.test(status)) return 'restarting';
+  if (/\(unhealthy\)/.test(status)) return 'unhealthy';
+  if (/\(health: starting\)/.test(status)) return 'starting';
+  if (c?.state === 'exited') {
+    const m = /^Exited \((\d+)\) (.*)$/.exec(status);
+    if (m && !STOPPED_ON_PURPOSE.has(Number(m[1])) && /second|minute|hour/.test(m[2]) && !/days?|weeks?|months?|years?/.test(m[2])) {
+      return 'crashed';
+    }
+  }
+  return 'ok';
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const names = (list, max = 3) => {
+  const shown = list.slice(0, max).join(', ');
+  return list.length > max ? `${shown} and ${list.length - max} more` : shown;
+};
+const TONE_ORDER = { bad: 0, warn: 1, info: 2 };
+
+/**
+ * Everything that needs a person, worst first: [{ key, tone: 'bad'|'warn'|'info', text, detail, to, action }].
+ * @param o.containers the container list
+ * @param o.counts     useSecurityCounts' counts
+ * @param o.disk       the System page's disk report ({ free, minFree, low }), or null
+ * @param o.actions    recent actions
+ * @param o.update     Captain's own update status, or null
+ */
+export function attentionItems({ containers = [], counts = {}, disk = null, actions = [], update = null, now = Date.now() } = {}) {
+  const out = [];
+  const add = (item) => out.push(item);
+  const by = (h) => containers.filter((c) => containerHealth(c) === h);
+  const one = (list, tab) => (list.length === 1 ? href('containers', list[0].name, tab) : href('containers'));
+
+  const unhealthy = by('unhealthy');
+  if (unhealthy.length) {
+    add({ key: 'unhealthy', tone: 'bad', text: `${plural(unhealthy.length, 'container')} ${unhealthy.length === 1 ? 'is' : 'are'} unhealthy`, detail: names(unhealthy.map((c) => c.name)), to: one(unhealthy, 'logs'), action: 'Logs' });
+  }
+  const restarting = by('restarting');
+  if (restarting.length) {
+    add({ key: 'restarting', tone: 'bad', text: `${plural(restarting.length, 'container')} keep${restarting.length === 1 ? 's' : ''} restarting`, detail: names(restarting.map((c) => c.name)), to: one(restarting, 'logs'), action: 'Logs' });
+  }
+  const crashed = by('crashed');
+  if (crashed.length) {
+    add({ key: 'crashed', tone: 'bad', text: `${plural(crashed.length, 'container')} stopped with an error today`, detail: names(crashed.map((c) => `${c.name} (${/\((\d+)\)/.exec(c.status)?.[1]})`)), to: one(crashed, 'logs'), action: 'Logs' });
+  }
+  if (disk?.low) {
+    add({ key: 'disk', tone: 'bad', text: 'Disk space is low', detail: 'below the free space patching and rebuilds need', to: href('system'), action: 'Clean up' });
+  }
+
+  if (counts.config > 0) {
+    add({ key: 'config', tone: 'warn', text: `${plural(counts.config, 'risky container setting')}`, detail: 'high and medium config findings', to: href('security', 'config'), action: 'Fix' });
+  }
+  if (counts.critical > 0) {
+    add({ key: 'critical', tone: 'warn', text: `${plural(counts.critical, 'image')} with fixable critical vulnerabilities`, detail: 'an update or a patch fixes them', to: href('security', 'vulns'), action: 'Review' });
+  }
+  if (counts.patchAttention > 0) {
+    add({ key: 'patch-attention', tone: 'warn', text: `${plural(counts.patchAttention, 'patched image')} need${counts.patchAttention === 1 ? 's' : ''} attention`, detail: 'stale, failed or not switched', to: href('patch'), action: 'Open' });
+  }
+  const clashes = clashCount(portEntries(containers));
+  if (clashes) {
+    add({ key: 'ports', tone: 'warn', text: `${plural(clashes, 'host port')} wanted by two containers`, detail: 'only one of them can start', to: href('ports'), action: 'Ports' });
+  }
+  const failed = actions.filter((a) => ['failed', 'interrupted', 'rolled-back'].includes(a.status) && now - (a.endedAt || a.at || 0) < DAY_MS);
+  if (failed.length) {
+    add({ key: 'failed', tone: 'warn', text: `${plural(failed.length, 'action')} failed today`, detail: names([...new Set(failed.map((a) => `${a.kind} ${a.target}`.trim()))]), to: href('system'), action: 'Activity' });
+  }
+
+  if (update?.newVersion) {
+    add({ key: 'captain', tone: 'info', text: `Captain ${update.newVersion} is out`, detail: `you run ${update.current || 'a development build'}`, to: href('system'), action: 'Update' });
+  }
+  if (counts.patchable > 0) {
+    add({ key: 'patchable', tone: 'info', text: `${plural(counts.patchable, 'image')} can be patched`, detail: 'copa fixes their packages in place', to: href('patch'), action: 'Patch' });
+  }
+  if (counts.updates > 0) {
+    add({ key: 'updates', tone: 'info', text: `${plural(counts.updates, 'image')} ha${counts.updates === 1 ? 's' : 've'} a newer build or version`, detail: 'see what it fixes before you pull', to: href('security', 'updates'), action: 'Review' });
+  }
+  if (counts.unscanned > 0) {
+    add({ key: 'unscanned', tone: 'info', text: `${plural(counts.unscanned, 'image')} not scanned yet`, detail: 'their vulnerabilities aren’t in the score', to: href('security', 'vulns'), action: 'Scan' });
+  }
+  if (counts.changes > 0) {
+    add({ key: 'changes', tone: 'info', text: `${plural(counts.changes, 'change')} to review`, detail: 'findings fixed or new since your last review', to: href('security', 'changes'), action: 'Review' });
+  }
+  return out.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+}
+
+/** Each compose project's containers: [{ name, running, total, state: 'up'|'partial'|'down' }], troubled first. */
+export function projectStates(containers = []) {
+  const map = new Map();
+  for (const c of containers) {
+    if (!c.project) continue;
+    const p = map.get(c.project) || { name: c.project, running: 0, total: 0 };
+    p.total += 1;
+    if (c.state === 'running') p.running += 1;
+    map.set(c.project, p);
+  }
+  const rank = { partial: 0, up: 1, down: 2 };
+  return [...map.values()]
+    .map((p) => ({ ...p, state: p.running === p.total ? 'up' : p.running ? 'partial' : 'down' }))
+    .sort((a, b) => rank[a.state] - rank[b.state] || a.name.localeCompare(b.name));
+}
+
+/** The `n` running containers using the most of `key` ('cpu' or 'memUsed'): [{ c, value }]. */
+export function topBy(containers = [], stats = {}, key = 'cpu', n = 5) {
+  return containers
+    .filter((c) => stats[c.id] && c.state === 'running')
+    .map((c) => ({ c, value: stats[c.id][key] || 0 }))
+    .sort((a, b) => b.value - a.value || a.c.name.localeCompare(b.c.name))
+    .slice(0, n);
+}
+
+/** Adds a sample to a series, keeping the last `max` (200 samples of 3 s = 10 minutes). */
+export const pushSample = (series, value, max = 200) => [...series, value].slice(-max);
+
+/** SVG polyline points for a trend line `w` wide and `h` high; '' with fewer than two samples. */
+export function sparkPoints(values = [], w = 100, h = 24, floor = 0) {
+  if (values.length < 2) return '';
+  const lo = Math.min(floor, ...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  return values
+    .map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - ((v - lo) / span) * h).toFixed(1)}`)
+    .join(' ');
+}

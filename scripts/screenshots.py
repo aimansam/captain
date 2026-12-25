@@ -28,12 +28,17 @@ def sec(page, tab):
     page.click(f".page-tabs a:has-text('{tab}')")
 
 
-def login(page):
+def login(page, stay=False):
+    """Sign in: Captain opens on the Dashboard. Unless `stay`, go on to the container list."""
     page.goto(BASE)
     page.fill("input[type=password]", "demo")
     page.click("button[type=submit]")
-    page.wait_for_selector(ROW)
-    page.wait_for_timeout(3500)  # let live stats populate
+    page.wait_for_selector(".dash-grid")
+    page.wait_for_timeout(16000 if stay else 1000)  # live stats and the CPU/memory trend lines fill in
+    if not stay:
+        nav(page, "Containers")
+        page.wait_for_selector(ROW)
+        page.wait_for_timeout(2500)
 
 
 def new_page(browser, scheme, scale=2):
@@ -132,9 +137,17 @@ def compose_shots(page):
 def static_shots(browser):
     for scheme in ("dark", "light"):
         ctx, page = new_page(browser, scheme)
-        login(page)
+        login(page, stay=True)
+        page.mouse.move(1200, 900)
+        page.wait_for_timeout(300)
         page.screenshot(path=OUT / f"dashboard-{scheme}.png")
+        nav(page, "Containers")
+        page.wait_for_selector(ROW)
+        page.wait_for_timeout(2500)
         if scheme == "dark":
+            page.mouse.move(1200, 900)
+            page.wait_for_timeout(300)
+            page.screenshot(path=OUT / "containers.png")
             ports_shot(page)
             security_shots(page)
             page.get_by_role("button", name="Cleanup").click()
@@ -164,13 +177,18 @@ def static_shots(browser):
 def demo_gif(browser):
     ctx, page = new_page(browser, "dark", scale=1)
     page.set_viewport_size({"width": 1180, "height": 760})
-    login(page)
+    login(page, stay=True)
     frames = []
 
     def snap(ms):
         img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
         img = img.resize((900, round(900 * img.height / img.width)), Image.LANCZOS)
         frames.append((img, ms))
+
+    # 0. the Dashboard: everything that needs you, in one list
+    page.mouse.move(1170, 750)
+    page.wait_for_timeout(300)
+    snap(2800)
 
     # 1. the security score, then config checks
     sec(page, "Overview")
@@ -198,9 +216,10 @@ def demo_gif(browser):
     page.wait_for_timeout(300)
     snap(2600)
 
-    # 3. back on the dashboard: risk badges, then act
+    # 3. the container list: risk badges, then act
     nav(page, "Containers")
     page.wait_for_selector(ROW)
+    page.mouse.move(1170, 750)  # off the rail, so no tooltip shows
     page.wait_for_timeout(1200)
     snap(2200)
     page.locator(".toolbar .seg button:has-text('all')").click()  # keep stopped containers in view

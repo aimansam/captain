@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, fmtBytes, UnauthorizedError } from './api.js';
+import { api, UnauthorizedError } from './api.js';
 import ProjectGroup from './components/containers/ProjectGroup.jsx';
 import ContainerDrawer from './components/containers/ContainerDrawer.jsx';
 import CleanupModal from './components/cleanup/CleanupModal.jsx';
@@ -10,9 +10,11 @@ import ComposeEditor from './components/compose/ComposeEditor.jsx';
 import ComposeProjects from './components/compose/ComposeProjects.jsx';
 import PatchPage from './components/patch/PatchPage.jsx';
 import SystemPage from './components/system/SystemPage.jsx';
+import DashboardPage from './components/dashboard/DashboardPage.jsx';
+import { pushSample } from './dashboard.js';
 import { portMatches } from './ports.js';
 import Rail from './components/layout/Rail.jsx';
-import TopBar, { SecurityTabs, StatStrip } from './components/layout/TopBar.jsx';
+import TopBar, { SecurityTabs } from './components/layout/TopBar.jsx';
 import Login from './components/layout/Login.jsx';
 import SearchPalette, { useSearchShortcut } from './components/layout/SearchPalette.jsx';
 import { Broom, Search } from './components/layout/Icons.jsx';
@@ -22,11 +24,9 @@ import { useUpdateStatus } from './hooks/useUpdateStatus.js';
 import { go, href, pageOf, useRoute } from './router.js';
 
 const POLL_MS = 3000;
-const TONE = { A: 'ok', B: 'ok', C: 'warn', D: 'bad', F: 'bad' };
-const fmtDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const WORD = { A: 'strong', B: 'good', C: 'fair', D: 'weak', F: 'poor' };
 
 function pageTitle(page) {
+  if (page.section === 'dashboard') return 'Dashboard';
   if (page.section === 'security') return 'Security';
   if (page.section === 'ports') return 'Ports';
   if (page.section === 'patch') return 'Patch';
@@ -39,10 +39,12 @@ function pageTitle(page) {
   return 'Containers';
 }
 
-function Dashboard({ onLogout, readOnly, demo }) {
+function Shell({ onLogout, readOnly, demo }) {
   const [containers, setContainers] = useState([]);
   const [stats, setStats] = useState({});
   const [system, setSystem] = useState(null);
+  // CPU and memory totals over the last 10 minutes, for the Dashboard's trend lines.
+  const [series, setSeries] = useState({ cpu: [], mem: [] });
   const [error, setError] = useState('');
   const [pending, setPending] = useState(new Set());
   const route = useRoute();
@@ -66,6 +68,11 @@ function Dashboard({ onLogout, readOnly, demo }) {
       setContainers(o.containers);
       setStats(o.stats);
       setSystem(o.system);
+      const vals = Object.values(o.stats || {});
+      setSeries((s) => ({
+        cpu: pushSample(s.cpu, vals.reduce((n, x) => n + x.cpu, 0) / (o.system?.cpus || 1)),
+        mem: pushSample(s.mem, vals.reduce((n, x) => n + x.memUsed, 0)),
+      }));
       setError('');
     } catch (e) {
       if (e instanceof UnauthorizedError) onLogout();
@@ -118,13 +125,6 @@ function Dashboard({ onLogout, readOnly, demo }) {
       a === 'standalone' ? 1 : b === 'standalone' ? -1 : a.localeCompare(b));
   }, [containers, query, filter]);
 
-  const totals = useMemo(() => {
-    const vals = Object.values(stats);
-    return {
-      cpu: vals.reduce((n, s) => n + s.cpu, 0),
-      mem: vals.reduce((n, s) => n + s.memUsed, 0),
-    };
-  }, [stats]);
   const running = containers.filter((c) => c.state === 'running').length;
   const filterCount = { running, stopped: containers.length - running, all: containers.length };
 
@@ -136,24 +136,6 @@ function Dashboard({ onLogout, readOnly, demo }) {
   };
   const open = page.container ? containers.find((c) => c.name === page.container) : null;
 
-  const strip = view === 'containers' && system && (
-    <StatStrip items={[
-      { label: 'Running', value: <>{system.running}<small> / {system.containers}</small></> },
-      { label: 'CPU', value: `${(totals.cpu / system.cpus).toFixed(1)}%`, hint: `${system.cpus} cores` },
-      { label: 'Memory', value: fmtBytes(totals.mem), hint: `of ${fmtBytes(system.memTotal)}` },
-      system.disk && {
-        label: 'Disk', to: href('system'), value: fmtBytes(system.disk.images + system.disk.volumes),
-        hint: `images ${fmtBytes(system.disk.images)} · volumes ${fmtBytes(system.disk.volumes)}`,
-      },
-      counts.grade && {
-        label: 'Security', to: href('security', 'overview'), tone: TONE[counts.grade],
-        hint: counts.delta && counts.since
-          ? `${counts.delta > 0 ? '+' : ''}${counts.delta} since ${fmtDay(counts.since)}`
-          : WORD[counts.grade],
-        value: <>{counts.score}<small> / 100</small> <span className={`grade g-${counts.grade}`}>{counts.grade}</span></>,
-      },
-    ]} />
-  );
 
   return (
     <div className="shell">
@@ -162,7 +144,6 @@ function Dashboard({ onLogout, readOnly, demo }) {
       <main className="main" id="main-content" tabIndex={-1}>
       <TopBar
         title={pageTitle(page)}
-        strip={strip}
         tabs={view === 'security' && <SecurityTabs page={page.page} counts={counts} />}
         readOnly={readOnly}
         demo={demo}
@@ -183,6 +164,11 @@ function Dashboard({ onLogout, readOnly, demo }) {
       )}
       {view === 'compose' && !page.project && (
         <ComposeProjects create={page.create} readOnly={readOnly} onUnauthorized={onLogout} />
+      )}
+
+      {view === 'dashboard' && (
+        <DashboardPage containers={containers} stats={stats} system={system} counts={counts} update={update}
+          series={series} onUnauthorized={onLogout} />
       )}
 
       {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} />}
@@ -279,6 +265,6 @@ export default function App() {
 
   if (authed === null) return null;
   return authed
-    ? <Dashboard onLogout={onLogout} readOnly={meta.readOnly} demo={meta.demo} />
+    ? <Shell onLogout={onLogout} readOnly={meta.readOnly} demo={meta.demo} />
     : <Login onDone={() => setAuthed(true)} demo={meta.demo} />;
 }

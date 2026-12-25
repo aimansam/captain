@@ -914,3 +914,61 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .upd-auto-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .upd-auto-row select { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 8px; font: inherit; }
 .upd-auto p { margin: 6px 0 0; }
+
+/* Dashboard */
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dash-grid > .sys-col > .panel { margin: 0; }
+.strip-panel + .dash-grid { margin-top: 16px; }
+@media (max-width: 1100px) { .dash-grid { grid-template-columns: 1fr; } }
+.spark { display: block; margin-top: 3px; }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.dash-attention .panel-head h2 { margin-right: 0; }
+.dash-clear { margin: 4px 0; }
+.attn-list { list-style: none; margin: 0; padding: 0; }
+.attn-list li + li { border-top: 1px solid var(--line); }
+.attn-list a { display: flex; align-items: center; gap: 12px; padding: 10px 4px; color: inherit; text-decoration: none; border-radius: 8px; }
+.attn-list a:hover { background: var(--panel-2); }
+.attn-list a:hover .attn-go { color: var(--accent); }
+.attn-tone { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.attn-tone.bad { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-bg); }
+.attn-tone.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+.attn-tone.info { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.attn-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.attn-what .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attn-go { flex: none; font-size: .857rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.busy-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.busy-h { margin: 0 0 6px; font-size: .786rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.busy-list { list-style: none; margin: 0; padding: 0; }
+.busy-list li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: .929rem; }
+.busy-list a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busy-list a:hover { color: var(--accent); }
+.dash-score { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; }
+.dash-score-num b { font-size: 1.429rem; }
+.proj-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.proj-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; color: inherit; text-decoration: none; font-size: .929rem; }
+.proj-chip:hover { border-color: var(--accent); }
+.proj-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.proj-dot.up { background: var(--ok); }
+.proj-dot.partial { background: var(--warn); }
+.recent-list { list-style: none; margin: 0; padding: 0; }
+.recent-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: .929rem; }
+.recent-list li:first-child { border-top: 0; }
+.recent-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.recent-dot.ok { background: var(--ok); }
+.recent-dot.bad { background: var(--bad); }
+.recent-dot.run { background: var(--accent); }
+.recent-list .tag { margin-left: 0; }
+.busy-list li > a { min-width: 0; }
+.busy-list .num { flex: none; white-space: nowrap; }
+@media (max-width: 600px) {
+  .dash-strip .strip { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; overflow: visible; }
+  .dash-strip .stat:nth-child(3n + 1) { border-left: 0; padding-left: 0; }
+  .busy-cols { grid-template-columns: 1fr; gap: 12px; }
+}
+/* Seven pages don't fit with labels on a narrow phone: icons only (each link keeps its name). */
+@media (max-width: 520px) {
+  .rail .rail-nav a .rail-label { display: none; }
+  .rail-nav a { justify-content: center; }
+  .rail-nav .rail-icon svg { width: 1.5rem; height: 1.5rem; }
+}

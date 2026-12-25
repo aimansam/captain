@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { composeHref, pageOf, href, SECURITY_PAGES } from '../src/router.js';
 
-test('pageOf defaults to containers', () => {
-  assert.deepEqual(pageOf([]), { section: 'containers' });
-  assert.deepEqual(pageOf(['bogus']), { section: 'containers' });
+test('pageOf defaults to the dashboard', () => {
+  assert.deepEqual(pageOf([]), { section: 'dashboard' });
+  assert.deepEqual(pageOf(['dashboard']), { section: 'dashboard' });
+  assert.deepEqual(pageOf(['bogus']), { section: 'dashboard' });
 });
 
 test('pageOf routes the ports section', () => {
@@ -45,7 +46,7 @@ test('SECURITY_PAGES lists the five pages', () => {
 test('compose editor routes carry an optional proposal and round-trip through composeHref', () => {
   const parse = (h) => h.replace(/^#\//, '').split('/').map(decodeURIComponent);
   assert.deepEqual(pageOf(['projects', 'shop', 'compose']), { section: 'compose', project: 'shop', fix: null, image: null });
-  assert.deepEqual(pageOf(['projects', 'shop']), { section: 'containers' });
+  assert.deepEqual(pageOf(['projects', 'shop']), { section: 'dashboard' });
   const fix = { container: 'abc123', check: 'db-port-exposed', accept: true };
   assert.deepEqual(pageOf(parse(composeHref('shop', { fix }))).fix, fix);
   assert.equal(pageOf(parse(composeHref('shop', { fix: { ...fix, accept: false } }))).fix.accept, false);

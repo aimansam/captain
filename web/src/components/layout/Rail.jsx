@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { href } from '../../router.js';
-import { Anchor, Bandage, Box, FileStack, PanelLeft, Plug, Server, ShieldNav } from './Icons.jsx';
+import { Anchor, Bandage, Box, FileStack, Gauge, PanelLeft, Plug, Server, ShieldNav } from './Icons.jsx';
 
 const KEY = 'captain-nav';
 
@@ -10,7 +10,7 @@ function readWide() {
 
 function Item({ to, active, icon, label, badge }) {
   return (
-    <a href={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} data-tip={label}>
+    <a href={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} aria-label={label} data-tip={label}>
       <span className="rail-icon">{icon}</span>
       <span className="rail-label">{label}</span>
       {badge}
@@ -44,10 +44,11 @@ export default function Rail({ page, counts, system, update }) {
 
   return (
     <aside className={`rail ${wide ? 'wide' : ''}`}>
-      <a className="rail-brand" href={href('containers')} title={system ? `Captain · Docker ${system.dockerVersion}` : 'Captain'}>
+      <a className="rail-brand" href={href('dashboard')} title={system ? `Captain · Docker ${system.dockerVersion}` : 'Captain'}>
         <Anchor /><span className="rail-label">Captain</span>
       </a>
       <nav className="rail-nav" aria-label="Main">
+        <Item to={href('dashboard')} active={page.section === 'dashboard'} icon={<Gauge />} label="Dashboard" />
         <Item to={href('containers')} active={page.section === 'containers'} icon={<Box />} label="Containers" />
         <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />

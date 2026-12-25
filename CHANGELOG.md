@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Dashboard**: Captain now opens on a Dashboard. The host's figures (running containers, CPU and memory with a 10-minute trend line, free disk, security score, updates) sit above a **Needs attention** list of everything that needs you, worst first, each with a link to its fix: unhealthy, restarting or crashed containers, low disk, risky settings, images with fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions and a new Captain version, then images to patch, update, scan or review. Beside it are the busiest containers, compose projects at a glance, the security score trend and recent activity
+- The figures moved from the Containers header to the Dashboard, so the container list starts higher up
+- On a phone, the bottom bar shows icons only so all seven pages fit
+
 ## 0.9.0
 
 - **Captain updates itself from the System page**: Captain checks GitHub for new releases about twice a day and puts a **new** badge on the System icon when one is out. **Update** installs it without a shell: a short-lived helper container pulls the new image, recreates Captain with compose with the same settings and data, and puts the previous version back if the new one isn't healthy within 90 seconds. The page follows the update and reloads on the new version, and the result is recorded in Activity. Newer builds of the same version (from the daily rebuild) are offered too

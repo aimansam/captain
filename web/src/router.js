@@ -31,6 +31,7 @@ export function pageOf(route) {
   if (section === 'containers' && sub) {
     return { section: 'containers', container: sub, tab: CONTAINER_TABS.includes(id) ? id : 'overview' };
   }
+  if (section === 'containers') return { section: 'containers' };
   if (section === 'ports') return { section: 'ports' };
   if (section === 'system') return { section: 'system' };
   // #/compose (every project) and #/compose/new (create one)
@@ -54,7 +55,8 @@ export function pageOf(route) {
   if (section === 'security') {
     return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: ['vulns', 'updates'].includes(sub) ? id || null : null };
   }
-  return { section: 'containers' };
+  // #/ and anything unknown: the Dashboard
+  return { section: 'dashboard' };
 }
 
 /** Link to a project's compose editor, optionally with a proposal to review. */

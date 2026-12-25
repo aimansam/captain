@@ -37,7 +37,7 @@ function Ring({ value, grade, size = 132 }) {
   );
 }
 
-function Trend({ history }) {
+export function Trend({ history }) {
   if (!history || history.length < 2) return null;
   const w = 220;
   const h = 44;

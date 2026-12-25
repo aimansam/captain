@@ -63,7 +63,7 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 web/src/
   main.jsx / App.jsx         entry + shell
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
-                             search.js, days.js, selfUpdate.js
+                             search.js, days.js, selfUpdate.js, dashboard.js
   hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap,
                              useRowNav, useUpdateStatus
   components/
@@ -75,6 +75,8 @@ web/src/
                              Vulnerabilities, ImageRow, SeverityTally, ImageBits,
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              AppliedNote, Remedy, Changes
+    dashboard/               DashboardPage (landing page: figures, needs attention,
+                             busiest, projects, score trend, recent activity)
     patch/                   PatchPage, PatchDrawer
     system/                  SystemPage (disk, Docker, Captain, settings, backup, activity),
                              UpdatePanel (updating Captain itself, automatic switch)
