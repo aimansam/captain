@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.3
 
 - **No known vulnerabilities in Captain's image**: the bundled Trivy and copa are now built from source at their release commits with the newest Go patch release and the newest `golang.org/x` libraries, so their Go security fixes arrive with each daily rebuild instead of waiting for a Trivy or copa release. The last 8 findings, all in the Trivy binary, are gone
 - **Old image builds are cleaned up**: after each release or daily rebuild, untagged builds older than 14 days are deleted from GitHub's container registry. Tagged versions, and the platform images they point to, are always kept
