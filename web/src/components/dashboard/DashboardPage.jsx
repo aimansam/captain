@@ -34,11 +34,16 @@ function Attention({ items, loading }) {
         <ul className="attn-list">
           {items.map((i) => (
             <li key={i.key}>
-              <a href={i.to}>
-                <span className={`attn-tone ${i.tone}`} aria-label={i.tone === 'bad' ? 'problem' : i.tone === 'warn' ? 'warning' : 'note'} />
-                <span className="attn-what"><b>{i.text}</b><span className="muted small">{i.detail}</span></span>
-                <span className="attn-go">{i.action} →</span>
-              </a>
+              <span className={`attn-tone ${i.tone}`} aria-label={i.tone === 'bad' ? 'problem' : i.tone === 'warn' ? 'warning' : 'note'} />
+              <span className="attn-what">
+                <a className="attn-title" href={i.to}>{i.text}</a>
+                {i.links ? (
+                  <span className="small attn-links">
+                    {i.links.map((l) => <a key={l.to} href={l.to} title={`Logs of ${l.label}`}>{l.label}</a>)}
+                  </span>
+                ) : <span className="muted small attn-detail">{i.detail}</span>}
+              </span>
+              <a className="attn-go" href={i.to}>{i.action} →</a>
             </li>
           ))}
         </ul>

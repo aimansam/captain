@@ -85,3 +85,14 @@ test('the Patch page, with one image open', () => {
   assert.deepEqual(pageOf(['patch']), { section: 'patch', imageId: null });
   assert.deepEqual(pageOf(['patch', 'sha256:abc']), { section: 'patch', imageId: 'sha256:abc' });
 });
+
+test('pageOf opens pages on a filter or panel, for links from the Dashboard', () => {
+  assert.deepEqual(pageOf(['patch', 'attention']), { section: 'patch', imageId: null, view: 'attention' });
+  assert.deepEqual(pageOf(['patch', 'sha256:abc']), { section: 'patch', imageId: 'sha256:abc' });
+  assert.deepEqual(pageOf(['ports', 'conflicts']), { section: 'ports', filter: 'conflicts' });
+  assert.deepEqual(pageOf(['ports', 'nope']), { section: 'ports' });
+  assert.deepEqual(pageOf(['system', 'updates']), { section: 'system', focus: 'updates' });
+  assert.deepEqual(pageOf(['system', 'activity', 'failed']), { section: 'system', focus: 'activity', group: 'failed' });
+  assert.deepEqual(pageOf(['system', 'activity', 'bogus']), { section: 'system', focus: 'activity', group: 'all' });
+  assert.deepEqual(pageOf(['system']), { section: 'system' });
+});

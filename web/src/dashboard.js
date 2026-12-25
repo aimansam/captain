@@ -35,7 +35,9 @@ const names = (list, max = 3) => {
 const TONE_ORDER = { bad: 0, warn: 1, info: 2 };
 
 /**
- * Everything that needs a person, worst first: [{ key, tone: 'bad'|'warn'|'info', text, detail, to, action }].
+ * Everything that needs a person, worst first: [{ key, tone: 'bad'|'warn'|'info', text, detail, to,
+ * action, links? }]. `to` opens the page already on what the item names (a container's logs, a
+ * filter, a panel); container items also carry `links`, one per container, to each one's logs.
  * @param o.containers the container list
  * @param o.counts     useSecurityCounts' counts
  * @param o.disk       the System page's disk report ({ free, minFree, low }), or null
@@ -46,19 +48,20 @@ export function attentionItems({ containers = [], counts = {}, disk = null, acti
   const out = [];
   const add = (item) => out.push(item);
   const by = (h) => containers.filter((c) => containerHealth(c) === h);
-  const one = (list, tab) => (list.length === 1 ? href('containers', list[0].name, tab) : href('containers'));
+  // The first container's logs, and a link to each one's logs.
+  const logsOf = (c) => href('containers', c.name, 'logs');
+  const containerItem = (key, list, text, label = (c) => c.name) => add({
+    key, tone: 'bad', text, detail: names(list.map(label)), to: logsOf(list[0]), action: 'Logs',
+    links: list.map((c) => ({ label: label(c), to: logsOf(c) })),
+  });
 
   const unhealthy = by('unhealthy');
-  if (unhealthy.length) {
-    add({ key: 'unhealthy', tone: 'bad', text: `${plural(unhealthy.length, 'container')} ${unhealthy.length === 1 ? 'is' : 'are'} unhealthy`, detail: names(unhealthy.map((c) => c.name)), to: one(unhealthy, 'logs'), action: 'Logs' });
-  }
+  if (unhealthy.length) containerItem('unhealthy', unhealthy, `${plural(unhealthy.length, 'container')} ${unhealthy.length === 1 ? 'is' : 'are'} unhealthy`);
   const restarting = by('restarting');
-  if (restarting.length) {
-    add({ key: 'restarting', tone: 'bad', text: `${plural(restarting.length, 'container')} keep${restarting.length === 1 ? 's' : ''} restarting`, detail: names(restarting.map((c) => c.name)), to: one(restarting, 'logs'), action: 'Logs' });
-  }
+  if (restarting.length) containerItem('restarting', restarting, `${plural(restarting.length, 'container')} keep${restarting.length === 1 ? 's' : ''} restarting`);
   const crashed = by('crashed');
   if (crashed.length) {
-    add({ key: 'crashed', tone: 'bad', text: `${plural(crashed.length, 'container')} stopped with an error today`, detail: names(crashed.map((c) => `${c.name} (${/\((\d+)\)/.exec(c.status)?.[1]})`)), to: one(crashed, 'logs'), action: 'Logs' });
+    containerItem('crashed', crashed, `${plural(crashed.length, 'container')} stopped with an error today`, (c) => `${c.name} (${/\((\d+)\)/.exec(c.status)?.[1]})`);
   }
   if (disk?.low) {
     add({ key: 'disk', tone: 'bad', text: 'Disk space is low', detail: 'below the free space patching and rebuilds need', to: href('system'), action: 'Clean up' });
@@ -71,22 +74,22 @@ export function attentionItems({ containers = [], counts = {}, disk = null, acti
     add({ key: 'critical', tone: 'warn', text: `${plural(counts.critical, 'image')} with fixable critical vulnerabilities`, detail: 'an update or a patch fixes them', to: href('security', 'vulns'), action: 'Review' });
   }
   if (counts.patchAttention > 0) {
-    add({ key: 'patch-attention', tone: 'warn', text: `${plural(counts.patchAttention, 'patched image')} need${counts.patchAttention === 1 ? 's' : ''} attention`, detail: 'stale, failed or not switched', to: href('patch'), action: 'Open' });
+    add({ key: 'patch-attention', tone: 'warn', text: `${plural(counts.patchAttention, 'patched image')} need${counts.patchAttention === 1 ? 's' : ''} attention`, detail: 'stale, failed or not switched', to: href('patch', 'attention'), action: 'Open' });
   }
   const clashes = clashCount(portEntries(containers));
   if (clashes) {
-    add({ key: 'ports', tone: 'warn', text: `${plural(clashes, 'host port')} wanted by two containers`, detail: 'only one of them can start', to: href('ports'), action: 'Ports' });
+    add({ key: 'ports', tone: 'warn', text: `${plural(clashes, 'host port')} wanted by two containers`, detail: 'only one of them can start', to: href('ports', 'conflicts'), action: 'Ports' });
   }
   const failed = actions.filter((a) => ['failed', 'interrupted', 'rolled-back'].includes(a.status) && now - (a.endedAt || a.at || 0) < DAY_MS);
   if (failed.length) {
-    add({ key: 'failed', tone: 'warn', text: `${plural(failed.length, 'action')} failed today`, detail: names([...new Set(failed.map((a) => `${a.kind} ${a.target}`.trim()))]), to: href('system'), action: 'Activity' });
+    add({ key: 'failed', tone: 'warn', text: `${plural(failed.length, 'action')} failed today`, detail: names([...new Set(failed.map((a) => `${a.kind} ${a.target}`.trim()))]), to: href('system', 'activity', 'failed'), action: 'Activity' });
   }
 
   if (update?.newVersion) {
-    add({ key: 'captain', tone: 'info', text: `Captain ${update.newVersion} is out`, detail: `you run ${update.current || 'a development build'}`, to: href('system'), action: 'Update' });
+    add({ key: 'captain', tone: 'info', text: `Captain ${update.newVersion} is out`, detail: `you run ${update.current || 'a development build'}`, to: href('system', 'updates'), action: 'Update' });
   }
   if (counts.patchable > 0) {
-    add({ key: 'patchable', tone: 'info', text: `${plural(counts.patchable, 'image')} can be patched`, detail: 'copa fixes their packages in place', to: href('patch'), action: 'Patch' });
+    add({ key: 'patchable', tone: 'info', text: `${plural(counts.patchable, 'image')} can be patched`, detail: 'copa fixes their packages in place', to: href('patch', 'patchable'), action: 'Patch' });
   }
   if (counts.updates > 0) {
     add({ key: 'updates', tone: 'info', text: `${plural(counts.updates, 'image')} ha${counts.updates === 1 ? 's' : 've'} a newer build or version`, detail: 'see what it fixes before you pull', to: href('security', 'updates'), action: 'Review' });

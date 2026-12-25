@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { External, Lock, Search } from '../layout/Icons.jsx';
 import FilterChips from '../layout/FilterChips.jsx';
 import { StatStrip } from '../layout/TopBar.jsx';
@@ -28,9 +28,11 @@ function Who({ c, running, onShow }) {
 // keyboard; links inside it (the open port) keep their own behaviour.
 const rowClick = (name, onShow) => (e) => { if (!e.target.closest('a, button')) onShow(name); };
 
-export default function PortsView({ containers, onShow }) {
+export default function PortsView({ containers, onShow, filter: linkedFilter }) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(linkedFilter || 'all');
+  // A link such as #/ports/conflicts opens one filter.
+  useEffect(() => { if (linkedFilter) setFilter(linkedFilter); }, [linkedFilter]);
 
   const entries = useMemo(() => portEntries(containers), [containers]);
 

@@ -22,6 +22,10 @@ export const href = (...parts) => `#/${parts.filter(Boolean).map(encodeURICompon
 export const go = (...parts) => { window.location.hash = href(...parts); };
 
 export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'changes'];
+// Filters a link can open a page on (image IDs start with sha256:, so these can't clash with one).
+export const PATCH_VIEWS = ['attention', 'patchable', 'progress', 'patched', 'blocked'];
+export const PORT_FILTERS = ['network', 'local', 'conflicts'];
+export const ACTIVITY_GROUP_KEYS = ['deploy', 'patch', 'compose', 'cleanup', 'failed'];
 export const CONTAINER_TABS = ['overview', 'logs'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
@@ -32,8 +36,14 @@ export function pageOf(route) {
     return { section: 'containers', container: sub, tab: CONTAINER_TABS.includes(id) ? id : 'overview' };
   }
   if (section === 'containers') return { section: 'containers' };
-  if (section === 'ports') return { section: 'ports' };
-  if (section === 'system') return { section: 'system' };
+  // #/ports[/conflicts|network|local]: the Ports page, optionally on one filter
+  if (section === 'ports') return PORT_FILTERS.includes(sub) ? { section: 'ports', filter: sub } : { section: 'ports' };
+  // #/system[/updates | /activity[/<group>]]: scrolled to that panel, Activity optionally filtered
+  if (section === 'system') {
+    if (sub === 'updates') return { section: 'system', focus: 'updates' };
+    if (sub === 'activity') return { section: 'system', focus: 'activity', group: ACTIVITY_GROUP_KEYS.includes(id) ? id : 'all' };
+    return { section: 'system' };
+  }
   // #/compose (every project) and #/compose/new (create one)
   if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]
@@ -47,6 +57,8 @@ export function pageOf(route) {
     };
   }
   // #/patch[/<imageId>]: every patchable and patched image, one open in the drawer
+  // #/patch/<view>: one section of the Patch page (a chip), e.g. #/patch/attention
+  if (section === 'patch' && PATCH_VIEWS.includes(sub)) return { section: 'patch', imageId: null, view: sub };
   if (section === 'patch') return { section: 'patch', imageId: sub || null };
   // #/security/config/<check>[/<container>]: that check opened, and one container's fix in the drawer
   if (section === 'security' && sub === 'config') {

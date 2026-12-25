@@ -129,7 +129,10 @@ Web (`web/src/`): React app grouped by feature.
 
 - `api.js`: all fetch calls and auth/error handling; errors carry `status` and `line`.
   `router.js`: hash routing; build links with its helpers (`composeHref` for
-  `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand.
+  `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand. A link can open a page on
+  a filter or panel: `#/patch/<view>`, `#/ports/<filter>`, `#/system/updates`,
+  `#/system/activity/<group>`; the page takes it as a prop. Dashboard items link to the most
+  specific of these.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
 - `search.js`: the search palette's index and ranking (pure); `days.js`: grouping by day for timelines.
 - `dashboard.js`: pure helpers for the Dashboard, the landing page (`#/`, `#/dashboard`): container
