@@ -3,7 +3,65 @@ import { api } from '../../api.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import { Anchor, ArrowRight, Eye, EyeOff } from './Icons.jsx';
 
-export default function Login({ onDone, demo }) {
+// The first visit of an install without a password: the setup code from Captain's log, then the
+// password to use from now on.
+function SetupForm({ onDone }) {
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    if (loading) return;
+    if (password !== again) { setError('The passwords don’t match.'); return; }
+    setError('');
+    setLoading(true);
+    try {
+      await api.setup(code, password);
+      onDone();
+    } catch (err) {
+      setError(err.message);
+      setLoading(false);
+    }
+  };
+  return (
+    <>
+      <div className="auth-form-head">
+        <h2>Set up Captain</h2>
+        <p className="muted">
+          Enter the setup code from Captain’s log, then pick your password. On the host:{' '}
+          <code>docker logs captain</code>
+        </p>
+      </div>
+      <form onSubmit={submit}>
+        <label htmlFor="captain-code">Setup code</label>
+        <div className="auth-field">
+          <input id="captain-code" placeholder="ABCD-EFGH-JKMN" autoFocus autoComplete="one-time-code" required
+            spellCheck={false} value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} />
+        </div>
+        <label htmlFor="captain-new-password">Your password <span className="muted small">at least 8 characters</span></label>
+        <div className="auth-field">
+          <input id="captain-new-password" type="password" autoComplete="new-password" minLength={8} required
+            value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+        </div>
+        <label htmlFor="captain-new-password2">Password again</label>
+        <div className={`auth-field${error ? ' has-error' : ''}`}>
+          <input id="captain-new-password2" type="password" autoComplete="new-password" required
+            value={again} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? 'captain-login-error' : undefined}
+            onChange={(e) => { setAgain(e.target.value); setError(''); }} />
+        </div>
+        {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
+        <button type="submit" className="auth-submit" disabled={loading || password.length < 8 || !code.trim()}>
+          {loading ? 'Setting up...' : 'Set password and sign in'}
+          {!loading && <ArrowRight />}
+        </button>
+      </form>
+    </>
+  );
+}
+
+export default function Login({ onDone, demo, setup = false }) {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -39,6 +97,7 @@ export default function Login({ onDone, demo }) {
       <main className="auth-main">
         <div className="auth-corner"><ThemeToggle /></div>
         <div className="auth-card">
+          {setup ? <SetupForm onDone={onDone} /> : <>
           <div className="auth-form-head">
             <h2>Sign in to Captain</h2>
             <p className="muted">Enter your admin password to continue.</p>
@@ -87,6 +146,7 @@ export default function Login({ onDone, demo }) {
               {!loading && <ArrowRight />}
             </button>
           </form>
+          </>}
         </div>
       </main>
     </div>

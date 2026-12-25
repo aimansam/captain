@@ -285,11 +285,11 @@ function Shell({ onLogout, readOnly, demo, admin }) {
 
 export default function App() {
   const [authed, setAuthed] = useState(null);
-  const [meta, setMeta] = useState({ demo: false, readOnly: false, admin: false });
+  const [meta, setMeta] = useState({ demo: false, readOnly: false, admin: false, setup: false });
 
   useEffect(() => {
     api.me()
-      .then((r) => { setAuthed(r.authed); setMeta({ demo: !!r.demo, readOnly: !!r.readOnly, admin: r.role === 'admin' }); })
+      .then((r) => { setAuthed(r.authed); setMeta({ demo: !!r.demo, readOnly: !!r.readOnly, admin: r.role === 'admin', setup: !!r.setup }); })
       .catch(() => setAuthed(false));
   }, []);
 
@@ -298,5 +298,5 @@ export default function App() {
   if (authed === null) return null;
   return authed
     ? <Shell onLogout={onLogout} readOnly={meta.readOnly} demo={meta.demo} admin={meta.admin} />
-    : <Login onDone={() => { setAuthed(true); setMeta((m) => ({ ...m, admin: true })); }} demo={meta.demo} />;
+    : <Login onDone={() => { setAuthed(true); setMeta((m) => ({ ...m, admin: true, setup: false })); }} demo={meta.demo} setup={meta.setup} />;
 }

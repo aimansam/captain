@@ -124,7 +124,9 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   scripts, the pinned-version edit, reading the helper's result, the automatic update's timing),
   `settings.js` (settings saved on the Settings page, the password set there, the first-setup
   flag), `captain-config.js` (pure parts of changing Captain's own container settings: install.sh's
-  `.env` and compose file, the write and folder scripts).
+  `.env` and compose file, the write and folder scripts), `first-run.js` (the session key kept in
+  `/data` when `SESSION_SECRET` isn't set, and the one-time setup code of an install with no
+  password).
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
@@ -133,7 +135,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   update timer), and Captain's own container settings (`captain-config.js`: read, preview, apply
   through the helper, confirm or go back).
 - `reset-password.js`: run with `docker exec captain node src/reset-password.js` to forget the
-  password set on the Settings page (then restart Captain).
+  password set on the Settings page (then restart Captain: `ADMIN_PASSWORD` works again, or a new
+  setup code is logged).
 - `security/`: Trivy scanner and parsing, config checks, security score, image detail/list
   assembly, findings/remedies, update checks, patch targets.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
@@ -257,7 +260,8 @@ Web (`web/src/`): React app grouped by feature.
   its last result) is not part of backups.
 - Neither are `settings` (values saved on the Settings page, tokens among them), `auth-password`
   (the scrypt hash of a password set there) and `captain-config` (a container settings change in
-  progress or waiting for its confirm), nor `onboarding`. Keep secrets out of backups.
+  progress or waiting for its confirm), nor `onboarding`, `session-secret` (the kept session key)
+  and `setup-code`. Keep secrets out of backups.
 
 ### Settings
 
@@ -269,6 +273,16 @@ Web (`web/src/`): React app grouped by feature.
   page opened over HTTPS, or nobody could sign in again.
 - A password set on the page is stored hashed; sessions are signed with it, so changing it signs
   out everyone else, and changing it needs the current one (rate limited like sign-in).
+- No `.env` is needed. Without `ADMIN_PASSWORD` and with no password set on the page, Captain is
+  unclaimed: nothing is signed in, `/api/me` says `setup: true`, and the start log prints a
+  one-time setup code (kept in the `setup-code` doc until used). `POST /api/setup {code, password}`
+  stores the password, clears the code and signs in; it is rate limited like sign-in and refused
+  once a password exists. Logging this code is on purpose (only who can read the log can claim
+  Captain); never log the password or the session key. Without `SESSION_SECRET`, `first-run.js`
+  makes a key and keeps it in `/data`, so sessions survive restarts. `install.sh` writes only
+  container settings to `.env` (and `ADMIN_PASSWORD` only with `--password`); keep its
+  `environment:` pass-through list so older `.env` files keep working, and don't switch it to
+  `env_file:` (it would pass `PORT` into the container).
 - The first setup is shown once, after a password sign-in to an install with no actions yet;
   never to API tokens or SSO, never in `READ_ONLY` mode. Skip marks it done.
 

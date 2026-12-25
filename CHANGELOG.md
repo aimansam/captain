@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **No `.env` needed**: Captain starts with just the Docker socket and its data volume. Without `ADMIN_PASSWORD`, it prints a one-time setup code in its log (`docker logs captain`); open Captain, enter the code and pick your password, and the guided setup follows. The code works once and wrong codes are rate limited. Without `SESSION_SECRET`, Captain makes a session key and keeps it in its data volume, so sign-ins survive restarts. `install.sh` no longer generates a password: it writes only Captain's container settings to `.env` and prints the setup code (`--password` still sets one up front). Existing `.env` files keep working unchanged. Resetting a forgotten password now brings back a setup code when no `ADMIN_PASSWORD` is set
+
 ## 0.12.0
 
 - **Settings page**: a new **Settings** page (admins only) changes Captain's settings from the browser, used straight away without a restart: scan interval and database mirrors, the health check after updates and rebuilds, patch age and free disk limits, BuildKit, release checks, HTTPS cookie and reverse proxy, the notification webhook, API and CI tokens (with **Generate**), and how long Activity is kept. A value set here replaces the one in `.env`, and **use .env** goes back to it. Secrets are never shown again, only whether they are set. Read-only mode, the health-check policy and single sign-on stay on the host. Every change is recorded in Activity, without its value

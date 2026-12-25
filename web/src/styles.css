@@ -1036,3 +1036,4 @@ input.wide { width: 100%; max-width: 420px; }
 .onboard-steps li.done button.link-btn { color: var(--text); }
 .onboard .modal-body { min-height: 260px; padding-top: 12px; }
 .onboard-summary { margin: 4px 0; padding-left: 20px; line-height: 1.8; }
+.auth form .auth-field + label { margin-top: 14px; }

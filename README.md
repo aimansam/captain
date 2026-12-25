@@ -23,7 +23,7 @@ Run this on the Linux machine whose containers you want to watch (needs Docker a
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
 ```
 
-It writes `docker-compose.yml` and `.env` to `/opt/captain` (`~/captain` when not root), generates a password, starts Captain and prints the address and password. Everything is on by default: it finds the folders of your compose projects (from the containers on the host) and mounts each at the same path, and creates a stacks folder for new projects (`/opt/stacks`, `~/stacks` when not root), so [Rebuild](#enabling-rebuild) and the [Compose tab](#compose-projects) work straight away. Run it again after adding a compose project to mount its folder too. If your user can't use Docker, pipe it to `sudo sh` instead. Captain updates itself from its System page (see [Updating Captain](#updating-captain)); running the script again also upgrades it, and keeps your password and settings. Options go after `sh -s --`:
+It writes `docker-compose.yml` and a short `.env` (only Captain's container settings: port, address, mounted folders) to `/opt/captain` (`~/captain` when not root), starts Captain and prints the address and a one-time **setup code**. Open the address, enter the code and pick your password: no password to read out of a file. Everything is on by default: it finds the folders of your compose projects (from the containers on the host) and mounts each at the same path, and creates a stacks folder for new projects (`/opt/stacks`, `~/stacks` when not root), so [Rebuild](#enabling-rebuild) and the [Compose tab](#compose-projects) work straight away. Run it again after adding a compose project to mount its folder too. If your user can't use Docker, pipe it to `sudo sh` instead. Captain updates itself from its System page (see [Updating Captain](#updating-captain)); running the script again also upgrades it, and keeps your settings. Options go after `sh -s --`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000 --bind 127.0.0.1
@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/insta
 | `--dir DIR` | Where to keep the compose file and `.env` |
 | `--port PORT` | Port to serve on (default `8787`) |
 | `--bind ADDRESS` | Only listen on this address, e.g. `127.0.0.1` (default: all; `--bind all` resets it) |
-| `--password PASS` | Use this password instead of a generated one |
+| `--password PASS` | Set the password up front (`ADMIN_PASSWORD` in `.env`) instead of picking it on the first visit |
 | `--version TAG` | Run a specific release, e.g. `0.2.0` (default `latest`) |
 | `--read-only` | View-only dashboard |
 | `--stacks DIR` | Mount only this folder of compose projects instead of finding them; repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
@@ -55,13 +55,18 @@ Or run it with plain Docker:
 ```bash
 docker run -d --name captain --restart unless-stopped \
   -p 8787:8787 \
-  -e ADMIN_PASSWORD='pick-a-long-password' \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v captain-data:/data \
   ghcr.io/aimansam/captain:latest
 ```
 
-Open <http://localhost:8787> and sign in. Works on amd64 and arm64 (Raspberry Pi included).
+No `.env` or password is needed. On its first start Captain prints a one-time setup code in its log:
+
+```bash
+docker logs captain    # Setup code: ABCD-EFGH-JKMN  (open Captain and enter it to pick your password)
+```
+
+Open <http://localhost:8787>, enter the code and pick your password; a short guided setup follows. The code works once, and only someone who can read Captain's log has it, so nobody who reaches the page first can take it over. Works on amd64 and arm64 (Raspberry Pi included).
 
 Want to look around first? Run it with fake data, no Docker access needed:
 
@@ -80,8 +85,6 @@ services:
     restart: unless-stopped
     ports:
       - "8787:8787"
-    environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set a password}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data          # vulnerability database and scan results (optional)
@@ -313,25 +316,25 @@ The **Settings** page (the gear icon, admins only) has four parts.
 
 **Captain**: settings Captain uses straight away, without a restart: how often images are scanned, Trivy database mirrors, the health check after updates and rebuilds, when patched copies need attention, the free disk patching needs, BuildKit, release checks, the HTTPS cookie and reverse proxy, the notification webhook, the API and CI tokens (**Generate** makes one in the browser), and how long Activity is kept. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
 
-**Sign-in password**: change it with the current one. It's stored hashed (scrypt) in Captain's data and replaces `ADMIN_PASSWORD`; every other browser is signed out. If you forget it:
+**Sign-in password**: change it with the current one. It's stored hashed (scrypt) in Captain's data and replaces `ADMIN_PASSWORD`; every other browser is signed out. If you forget it, reset it; after a restart Captain signs in with `ADMIN_PASSWORD` again if one is set, or prints a new setup code:
 
 ```bash
 docker exec captain node src/reset-password.js
-docker restart captain   # then sign in with ADMIN_PASSWORD from .env
+docker restart captain   # then enter the new setup code from: docker logs captain
 ```
 
 **Captain's container**: the port, the address it listens on (every address, only this host, or one address), which compose project folders are mounted (every project found, chosen ones, or none), the stacks folder and whether compose files can be edited. These are fixed when Captain's container is made, so they work only for an install made by `install.sh`, whose files Captain can rewrite the same way. **Review change** shows the `.env` lines and the compose file diff; **Apply** writes both (keeping a copy of each next to them) and recreates Captain through the same helper container as [updates](#updating-captain), which puts both copies back if Captain doesn't come up healthy within 90 seconds. After a new port or address, open Captain at the new address and press **Keep** within 3 minutes; otherwise it goes back to the previous settings by itself. Running `install.sh` again later keeps what you set here.
 
-**First setup**: a new install opens a guided setup after the first sign-in: your own password, which projects Captain sees, scans and Captain updates, the reverse proxy and how Captain is reached, then a summary. **Skip setup** closes it for good, and **Run setup again** opens it again. `install.sh` stays the way to get Captain running; the setup takes over from there.
+**First setup**: a new install asks for the setup code from its log and a password, then opens a guided setup: your own password, which projects Captain sees, scans and Captain updates, the reverse proxy and how Captain is reached, then a summary. **Skip setup** closes it for good, and **Run setup again** opens it again. `install.sh` stays the way to get Captain running; the setup takes over from there.
 
 ## Configuration
 
-The variables below go in Captain's `.env` (or the compose file). Most can also be changed later on the [Settings](#settings) page.
+None of these are required: Captain runs with none of them set. They go in Captain's `.env` (or the compose file); most can also be changed later on the [Settings](#settings) page.
 
 | Variable | Default | Description |
 |---|---|---|
-| `ADMIN_PASSWORD` | required | Login password, at least 8 characters. |
-| `SESSION_SECRET` | random | Keeps sessions valid across restarts. Generate with `openssl rand -hex 32`. |
+| `ADMIN_PASSWORD` | none | Login password, at least 8 characters. Without it, Captain prints a one-time setup code in its log and you pick the password on the first visit. A password changed on the Settings page replaces it. |
+| `SESSION_SECRET` | generated | Key that signs sessions. Captain makes one on its first start and keeps it in `/data`, so sessions survive restarts. Set it (`openssl rand -hex 32`) only to choose your own. |
 | `PORT` | `8787` | Port inside the container. |
 | `SECURE_COOKIE` | `false` | Set `true` when served over HTTPS. |
 | `TRUST_PROXY` | `false` | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
@@ -348,7 +351,7 @@ The variables below go in Captain's `.env` (or the compose file). Most can also 
 
 Captain mounts the Docker socket. **Anyone who can sign in can control every container on the host**, which is effectively root. Please:
 
-- Use a long, unique password. Failed logins are rate limited (5 per 15 minutes per address). Changing the password (on the Settings page, or `ADMIN_PASSWORD`) signs out every session.
+- Use a long, unique password. Failed logins and wrong setup codes are rate limited (5 per 15 minutes per address). Changing the password (on the Settings page, or `ADMIN_PASSWORD`) signs out every session.
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 

@@ -204,3 +204,40 @@ test('a new install shows the setup once, until it is done or skipped', async ()
     await t.close();
   }
 });
+
+test('without a password, the setup code picks one once, and sessions survive with a kept key', async () => {
+  const { createFirstRun, newSetupCode, normalCode } = await import('../src/core/first-run.js');
+  assert.match(newSetupCode(), /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal(normalCode(' abcd-efgh jkmn '), 'ABCDEFGHJKMN');
+  const firstRun = createFirstRun({ dataDir: null, env: {} });
+  assert.equal(firstRun.sessionSecret(), firstRun.sessionSecret(), 'made once, then kept');
+  assert.equal(createFirstRun({ env: { SESSION_SECRET: 'x'.repeat(40) } }).sessionSecret(), 'x'.repeat(40));
+  const code = firstRun.setupCode();
+
+  const settings = createSettings({ dataDir: null, env: {} });
+  const t = await start({ password: '', settings, firstRun, demo: false });
+  try {
+    const me = await t.call('/api/me');
+    assert.deepEqual([me.json.authed, me.json.setup], [false, true]);
+    assert.equal((await t.login('')).status, 409, 'nobody signs in before the setup');
+    const wrong = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', password: 'my own password' } });
+    assert.equal(wrong.status, 403);
+    const short = await t.call('/api/setup', { method: 'POST', body: { code, password: 'short' } });
+    assert.equal(short.status, 400);
+    const ok = await fetch(`${t.base}/api/setup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code.toLowerCase().replace(/-/g, ' '), password: 'my own password' }),
+    });
+    assert.equal(ok.status, 200);
+    const cookie = ok.headers.get('set-cookie').split(';')[0];
+    const after = await fetch(`${t.base}/api/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
+    assert.deepEqual([after.authed, after.setup], [true, false]);
+    // Used once: the code is gone, and setting up again is refused.
+    const again = await t.call('/api/setup', { method: 'POST', body: { code, password: 'another password' } });
+    assert.equal(again.status, 409);
+    assert.notEqual(firstRun.setupCode(), code);
+    assert.equal((await t.login('my own password')).status, 200);
+  } finally {
+    await t.close();
+  }
+});

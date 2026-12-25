@@ -73,7 +73,7 @@ export function installCompose({ bind = '', mounts = [], edit = true } = {}) {
     '    ports:',
     `      - ${ports}`,
     '    environment:',
-    '      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}',
+    '      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}',
     '      SESSION_SECRET: ${SESSION_SECRET:-}',
     '      SECURE_COOKIE: ${SECURE_COOKIE:-false}',
     '      TRUST_PROXY: ${TRUST_PROXY:-}',

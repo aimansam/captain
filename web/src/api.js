@@ -24,6 +24,7 @@ export const api = {
   me: () => json('/me'),
   login: (password) => json('/login', { method: 'POST', body: JSON.stringify({ password }) }),
   logout: () => json('/logout', { method: 'POST' }),
+  setup: (code, password) => json('/setup', { method: 'POST', body: JSON.stringify({ code, password }) }),
   containers: () => json('/containers'),
   templates: () => json('/templates'),
   stats: () => json('/stats'),

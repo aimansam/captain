@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { parseTrustProxy } from './http/auth.js';
 import { createSettings } from './core/settings.js';
+import { createFirstRun } from './core/first-run.js';
 
 // Node tries each address of a host for only 250 ms by default. Containers often have no IPv6 route,
 // and a registry far away can take longer than that per connection, so every attempt gave up.
@@ -13,10 +14,11 @@ net.setDefaultAutoSelectFamilyAttemptTimeout(2500);
 const fail = (message) => { console.error(message); process.exit(1); };
 
 const demo = process.env.DEMO === 'true';
+// Optional: without it, the password is picked on the first visit with the setup code.
 const password = process.env.ADMIN_PASSWORD || (demo ? 'demo' : '');
 
-if (!demo && (password.length < 8 || password === 'change-me')) {
-  fail('ADMIN_PASSWORD must be set to at least 8 characters (and not "change-me")');
+if (!demo && password && (password.length < 8 || password === 'change-me')) {
+  fail('ADMIN_PASSWORD must be at least 8 characters (and not "change-me"), or left empty to pick the password in the browser');
 }
 
 const portRaw = process.env.PORT;
@@ -43,13 +45,14 @@ const dataDir = process.env.DATA_DIR || '/data';
 // keeps them in memory.
 const settings = createSettings({ dataDir: demo ? null : dataDir });
 settings.applyToEnv();
+const firstRun = createFirstRun({ dataDir: demo ? null : dataDir });
 
 const backend = demo ? await import('./demo.js') : await import('./docker.js');
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 const app = createApp({
   password,
-  secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  secret: demo ? crypto.randomBytes(32).toString('hex') : firstRun.sessionSecret(),
   backend,
   demo,
   readOnly: process.env.READ_ONLY === 'true',
@@ -57,8 +60,14 @@ const app = createApp({
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   dataDir,
   settings,
+  firstRun,
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
 });
 
-app.listen(port, () =>
-  console.log(`captain listening on :${port}${demo ? ' (demo mode)' : ''}${process.env.READ_ONLY === 'true' ? ' (read-only)' : ''}`));
+app.listen(port, () => {
+  console.log(`captain listening on :${port}${demo ? ' (demo mode)' : ''}${process.env.READ_ONLY === 'true' ? ' (read-only)' : ''}`);
+  // Not set up yet: the code to pick the password with. It's only good until it's used once.
+  if (!demo && !password && !settings.password.isSet()) {
+    console.log(`Setup code: ${firstRun.setupCode()}  (open Captain and enter it to pick your password)`);
+  }
+});
