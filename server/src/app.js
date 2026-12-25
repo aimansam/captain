@@ -44,9 +44,9 @@ function requestLogger(req, res, next) {
 
 export function createApp({
   password, secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
-  dataDir = null, settings = createSettings({ dataDir: null }),
+  dataDir = null, settings = createSettings({ dataDir: null }), firstRun = null,
 }) {
-  const auth = createAuth({ password, secret, secureCookie, dataDir, store: settings.password });
+  const auth = createAuth({ password, secret, secureCookie, dataDir, store: settings.password, firstRun });
   const app = express();
 
   app.disable('x-powered-by');
@@ -101,6 +101,7 @@ export function createApp({
   };
 
   app.post('/api/login', auth.login);
+  app.post('/api/setup', auth.setup);
   app.post('/api/logout', auth.logout);
   app.get('/api/me', (req, res) => {
     const role = tokenRole(req);
@@ -109,6 +110,8 @@ export function createApp({
       authed: Boolean(role || user) || auth.isAuthed(req),
       role: role || (user ? ssoRole : (auth.isAuthed(req) ? 'admin' : null)),
       user: user || null, demo, readOnly,
+      // No password yet: the page asks for the setup code instead.
+      setup: !auth.claimed(),
     });
   });
 

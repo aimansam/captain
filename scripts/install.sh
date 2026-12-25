@@ -4,7 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000
 #
-# Run it again to upgrade: the password and settings in .env are kept.
+# Run it again to upgrade: the settings in .env are kept. On the first visit Captain asks for the
+# setup code this script prints, and you pick your password there.
 # Everything runs inside main(), so a download cut short runs nothing.
 set -eu
 
@@ -26,7 +27,8 @@ Options:
   --port PORT       Port to serve Captain on (default: 8787)
   --bind ADDRESS    Only listen on this address, e.g. 127.0.0.1 for this machine only
                     (default: all addresses). Use --bind all to go back to the default.
-  --password PASS   Sign-in password, 8+ characters (default: a generated one)
+  --password PASS   Sign-in password, 8+ characters (default: none, you pick it on
+                    the first visit with the setup code this script prints)
   --version TAG     Image tag to run, e.g. 0.2.0 (default: latest)
   --read-only       View-only dashboard: every action is disabled
   --stacks DIR      Mount only this folder of compose projects (repeat for more)
@@ -79,9 +81,6 @@ mount_list() { # read folders, one per line; print the ones to mount, comma-sepa
       END { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "," : ""), kept[i] }'
 }
 
-random() { # N: N random letters and digits
-  LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | dd bs=1 count="$1" 2>/dev/null
-}
 
 main() {
   dir='' port='' bind='' password='' version='' read_only='' compose_edit='' stacks='' stacks_set='' croot=''
@@ -190,38 +189,23 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
   else
     upgrade=''
     step "Installing Captain in $dir"
-    generated=''
-    if [ -z "$password" ]; then password=$(random 20); generated=1; fi
     cat >"$env_file" <<EOF
-# Captain settings. Apply a change with:  cd $dir && docker compose up -d
-# Change BIND, STACKS or COMPOSE_EDIT by re-running install.sh (--bind, --stacks, --no-compose-edit).
+# Captain's container settings. Change them on Captain's Settings page, which rewrites this file
+# and restarts Captain, or here and re-run install.sh. Everything else (the password, scans,
+# tokens, the proxy...) is set in Captain. A variable from Captain's README added here still
+# works, and takes the place of the value from the Settings page until it's changed there.
 # STACKS: folders of compose projects, mounted at the same path for Rebuild and the compose
 # editor. auto = found from this host's containers on every run of install.sh.
 CAPTAIN_VERSION='latest'
-ADMIN_PASSWORD=''
-# Keeps sessions valid across restarts.
-SESSION_SECRET='$(random 48)'
 PORT='8787'
 BIND=''
 STACKS='auto'
 # New projects made in Captain's Compose tab go here (created and mounted at the same path).
 COMPOSE_ROOT='$default_root'
-# Set to true when served over HTTPS (reverse proxy, tunnel).
-SECURE_COOKIE='false'
-# Behind a reverse proxy: 1 (one hop), loopback, or the proxy's address or subnet.
-TRUST_PROXY=''
-READ_ONLY='false'
 # true: the STACKS folders are mounted writable and admins can edit compose files in Captain
 # (each save is reviewed, checked and can be undone). false: mounted read-only.
 COMPOSE_EDIT='true'
-# Re-scan images for vulnerabilities every N hours (0 = only when you press Scan).
-SCAN_INTERVAL_HOURS='0'
-# Ask GitHub about twice a day whether a new Captain release is out (false = only when you press Check now).
-UPDATE_CHECK='true'
-# Optional mirror for the vulnerability database, e.g. public.ecr.aws/aquasecurity/trivy-db
-TRIVY_DB_REPOSITORY=''
-# Only for Patch on Docker without the containerd image store: a BuildKit address, e.g. docker-container://buildkitd
-COPA_BUILDKIT_ADDR=''
+READ_ONLY='false'
 EOF
   fi
   [ -z "$password" ] || env_set ADMIN_PASSWORD "$password"
@@ -257,7 +241,7 @@ services:
     ports:
       - $ports
     environment:
-      ADMIN_PASSWORD: \${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      ADMIN_PASSWORD: \${ADMIN_PASSWORD:-}
       SESSION_SECRET: \${SESSION_SECRET:-}
       SECURE_COOKIE: \${SECURE_COOKIE:-false}
       TRUST_PROXY: \${TRUST_PROXY:-}
@@ -278,7 +262,6 @@ EOF
     IFS=$old_ifs
     printf '\nvolumes:\n  captain-data:\n'
   } >"$dir/docker-compose.yml"
-  [ -n "$(env_get ADMIN_PASSWORD)" ] || die "ADMIN_PASSWORD is empty in $env_file"
 
   step "Pulling $IMAGE:$(env_get CAPTAIN_VERSION)"
   (cd "$dir" && $compose pull --quiet)
@@ -310,12 +293,19 @@ EOF
   echo
   printf '%sCaptain%s%s is running.%s\n\n' "$B" "${running:+ $running}" "" "$R"
   printf '  Open      http://%s:%s\n' "$host" "$port"
-  if [ -n "$password" ]; then
-    printf '  Password  %s%s\n' "$password" "$( [ -n "${generated:-}" ] && printf '   %s(generated: save it)%s' "$D" "$R")"
-  else
-    printf '  Password  unchanged (in %s)\n' "$env_file"
+  # Not set up yet (no password anywhere): Captain printed a setup code in its log.
+  code=''
+  if [ "$(docker exec "$NAME" node -e "fetch('http://127.0.0.1:8787/api/me').then(r=>r.json()).then(j=>console.log(j.setup?'yes':'no')).catch(()=>console.log('no'))" 2>/dev/null)" = yes ]; then
+    code=$(docker logs "$NAME" 2>&1 | sed -n 's/^Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -n 1)
   fi
-  printf '  Settings  %s\n' "$env_file"
+  if [ -n "$code" ]; then
+    printf '  Setup code  %s%s%s   %s(enter it on the page to pick your password)%s\n' "$B" "$code" "$R" "$D" "$R"
+  elif [ -n "$password" ]; then
+    printf '  Password  the one you gave with --password\n'
+  else
+    printf '  Password  unchanged\n'
+  fi
+  printf '  Settings  on the Settings page; container settings in %s\n' "$env_file"
   [ -z "$root" ] || printf '  Stacks    %s (new projects from the Compose tab)\n' "$root"
   if [ -z "$mounts" ]; then
     printf '  Projects  none mounted: Rebuild and the compose editor are off%s\n' "$( [ "$(env_get STACKS)" = auto ] && printf ' (no compose projects found)')"

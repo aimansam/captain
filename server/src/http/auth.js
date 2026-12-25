@@ -64,18 +64,24 @@ function persistAttempts(file) {
 
 /**
  * Sign-in with the admin password: ADMIN_PASSWORD, or the one set on the Settings page (`store`,
- * see core/settings.js), which takes its place. `secureCookie` may be a function, read on each use.
+ * see core/settings.js), which takes its place. With neither, Captain isn't set up yet: nobody can
+ * sign in, and `setup` picks the password with the setup code from Captain's log (`firstRun`, see
+ * core/first-run.js). `secureCookie` may be a function, read on each use.
  */
-export function createAuth({ password, secret, secureCookie, dataDir = null, store = null }) {
+export function createAuth({ password = '', secret, secureCookie, dataDir = null, store = null, firstRun = null }) {
   const attemptsFile = dataDir ? path.join(dataDir, 'login-attempts.json') : null;
   if (attemptsFile) loadAttempts(attemptsFile);
   const secure = () => Boolean(typeof secureCookie === 'function' ? secureCookie() : secureCookie);
 
+  /** Whether a password exists: until then only the setup code gets in. */
+  const claimed = () => Boolean(password) || Boolean(store?.isSet());
+
   // Tokens are signed with a key derived from the password too, so changing the password ends every session.
   const key = () => sign(secret, `session:${store?.stamp() || password}`);
-  const passwordOk = (supplied) => (store?.isSet()
-    ? store.verify(supplied)
-    : safeEqual(sign(secret, supplied), sign(secret, password)));
+  const passwordOk = (supplied) => {
+    if (store?.isSet()) return store.verify(supplied);
+    return Boolean(password) && safeEqual(sign(secret, supplied), sign(secret, password));
+  };
 
   const makeToken = () => {
     const exp = String(Date.now() + TTL_MS);
@@ -83,7 +89,7 @@ export function createAuth({ password, secret, secureCookie, dataDir = null, sto
   };
 
   const validToken = (token) => {
-    if (!token) return false;
+    if (!token || !claimed()) return false;
     const [exp, sig] = token.split('.');
     if (!exp || !sig || !safeEqual(sig, sign(key(), exp))) return false;
     return Number(exp) > Date.now();
@@ -101,6 +107,7 @@ export function createAuth({ password, secret, secureCookie, dataDir = null, sto
   };
 
   const login = (req, res) => {
+    if (!claimed()) return res.status(409).json({ error: 'Captain isn’t set up yet: enter the setup code from its log.', setup: true });
     const ip = req.ip;
     const now = Date.now();
     prune(now);
@@ -148,7 +155,30 @@ export function createAuth({ password, secret, secureCookie, dataDir = null, sto
     return res.json({ ok: true, ...store.info() });
   };
 
-  return { requireAuth, isAuthed, login, logout, changePassword };
+  // The first sign-in: the setup code from Captain's log and a new password. Works once, while no
+  // password exists.
+  const setup = (req, res) => {
+    if (claimed()) return res.status(409).json({ error: 'Captain is already set up: sign in with its password.' });
+    if (!store || !firstRun) return res.status(501).json({ error: 'setup isn’t available here' });
+    // No lockout per address: each code takes a few wrong tries in all, then a new one replaces it.
+    const tried = firstRun.tryCode(req.body?.code);
+    if (!tried.ok) {
+      const error = tried.renewed
+        ? 'Too many wrong setup codes, so Captain made a new one. Get it from Captain’s log: docker logs captain'
+        : `That setup code is wrong (${tried.left} ${tried.left === 1 ? 'try' : 'tries'} left before Captain makes a new one). It’s in Captain’s log: docker logs captain`;
+      return res.status(403).json({ error, left: tried.left, renewed: tried.renewed });
+    }
+    try {
+      store.set(String(req.body?.password ?? ''));
+    } catch (e) {
+      return res.status(e.status || 500).json({ error: e.message });
+    }
+    firstRun.clearCode();
+    setCookie(res, makeToken(), TTL_MS / 1000);
+    return res.json({ ok: true });
+  };
+
+  return { requireAuth, isAuthed, login, logout, changePassword, setup, claimed };
 }
 
 /** TRUST_PROXY env value -> Express "trust proxy" setting. */

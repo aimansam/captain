@@ -97,9 +97,9 @@ export default function Onboarding({ data, onClose }) {
         <div className="modal-body">
           {key === 'password' && (
             <>
-              <p>Captain signs in with <code>ADMIN_PASSWORD</code> from its <code>.env</code>. Pick your own here, so the one install.sh printed (or wrote down) stops working.</p>
+              {!pwDone && <p>Captain signs in with <code>ADMIN_PASSWORD</code> from its <code>.env</code>. Pick your own here; that one stops working.</p>}
               {data.demo ? <p className="muted small">The demo keeps its password.</p>
-                : pwDone ? <p className="ok-text">Your own password is set.</p>
+                : pwDone ? <p className="ok-text">Your password is set. Change it any time on the Settings page.</p>
                   : <PasswordForm submitLabel="Set password" onDone={() => setPwDone(true)} />}
             </>
           )}

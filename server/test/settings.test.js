@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { start } from './helpers.js';
 import { createSettings, passwordProblem, validTrustProxy, validateSetting, SETTINGS } from '../src/core/settings.js';
 
@@ -202,5 +205,85 @@ test('a new install shows the setup once, until it is done or skipped', async ()
     assert.equal((await t.call('/api/settings/onboarding', { method: 'PUT', body: { done: 'yes' } })).status, 400);
   } finally {
     await t.close();
+  }
+});
+
+test('without a password, the setup code picks one once, and sessions survive with a kept key', async () => {
+  const { createFirstRun, newSetupCode, normalCode } = await import('../src/core/first-run.js');
+  assert.match(newSetupCode(), /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal(normalCode(' abcd-efgh jkmn '), 'ABCDEFGHJKMN');
+  const firstRun = createFirstRun({ dataDir: null, env: {} });
+  assert.equal(firstRun.sessionSecret(), firstRun.sessionSecret(), 'made once, then kept');
+  assert.equal(createFirstRun({ env: { SESSION_SECRET: 'x'.repeat(40) } }).sessionSecret(), 'x'.repeat(40));
+  const code = firstRun.setupCode();
+
+  const settings = createSettings({ dataDir: null, env: {} });
+  const t = await start({ password: '', settings, firstRun, demo: false });
+  try {
+    const me = await t.call('/api/me');
+    assert.deepEqual([me.json.authed, me.json.setup], [false, true]);
+    assert.equal((await t.login('')).status, 409, 'nobody signs in before the setup');
+    const wrong = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', password: 'my own password' } });
+    assert.deepEqual([wrong.status, wrong.json.left, wrong.json.renewed], [403, 4, false]);
+    const short = await t.call('/api/setup', { method: 'POST', body: { code, password: 'short' } });
+    assert.equal(short.status, 400);
+    const ok = await fetch(`${t.base}/api/setup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code.toLowerCase().replace(/-/g, ' '), password: 'my own password' }),
+    });
+    assert.equal(ok.status, 200);
+    const cookie = ok.headers.get('set-cookie').split(';')[0];
+    const after = await fetch(`${t.base}/api/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
+    assert.deepEqual([after.authed, after.setup], [true, false]);
+    // Used once: the code is gone, and setting up again is refused.
+    const again = await t.call('/api/setup', { method: 'POST', body: { code, password: 'another password' } });
+    assert.equal(again.status, 409);
+    assert.notEqual(firstRun.setupCode(), code);
+    assert.equal((await t.login('my own password')).status, 200);
+  } finally {
+    await t.close();
+  }
+});
+
+test('five wrong setup codes make a new one, logged, and the count survives a restart', async () => {
+  const { createFirstRun, MAX_WRONG } = await import('../src/core/first-run.js');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-firstrun-'));
+  const logged = [];
+  const log = (line) => logged.push(line);
+  try {
+    const firstRun = createFirstRun({ dataDir, env: {}, log });
+    const code = firstRun.setupCode();
+    for (let i = 1; i < MAX_WRONG - 1; i++) assert.deepEqual(firstRun.tryCode('AAAA-BBBB-CCCC'), { ok: false, left: MAX_WRONG - i, renewed: false });
+    // A restart keeps both the code and how many wrong tries it has had.
+    const restarted = createFirstRun({ dataDir, env: {}, log });
+    assert.equal(restarted.setupCode(), code);
+    assert.deepEqual(restarted.tryCode('nope'), { ok: false, left: 1, renewed: false });
+    assert.deepEqual(logged, []);
+    assert.deepEqual(restarted.tryCode('nope'), { ok: false, left: MAX_WRONG, renewed: true });
+    const fresh = restarted.setupCode();
+    assert.notEqual(fresh, code);
+    assert.ok(logged.some((l) => l.includes(`Setup code: ${fresh}`)), 'the new code is in the log');
+    assert.equal(restarted.tryCode(code).ok, false, 'the old code no longer works');
+    assert.equal(restarted.tryCode(fresh).ok, true);
+    assert.equal(createFirstRun({ dataDir, env: {}, log }).setupCode(), fresh, 'the new one is kept');
+
+    // Over HTTP: the last wrong try says a new code was made; no lockout per address after it.
+    const settings = createSettings({ dataDir: null, env: {} });
+    const viaHttp = createFirstRun({ dataDir: null, env: {}, log });
+    const first = viaHttp.setupCode();
+    const t = await start({ password: '', settings, firstRun: viaHttp, demo: false });
+    try {
+      let r;
+      for (let i = 0; i < MAX_WRONG; i++) r = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', password: 'my own password' } });
+      assert.deepEqual([r.status, r.json.renewed], [403, true]);
+      assert.match(r.json.error, /new one/);
+      assert.notEqual(viaHttp.setupCode(), first);
+      const ok = await t.call('/api/setup', { method: 'POST', body: { code: viaHttp.setupCode(), password: 'my own password' } });
+      assert.equal(ok.status, 200);
+    } finally {
+      await t.close();
+    }
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
