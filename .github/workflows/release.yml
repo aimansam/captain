@@ -102,7 +102,7 @@ jobs:
             pinned=$(sed -n "s/^ARG $2=//p" Dockerfile)
             latest=$(gh release view --repo "$1" --json tagName --jq .tagName | sed 's/^v//')
             if [ "$pinned" != "$latest" ]; then
-              echo "::warning::$1 $latest is out; the Dockerfile pins $pinned. Update $2 and its sha256 sums."
+              echo "::warning::$1 $latest is out; the Dockerfile pins $pinned. Update $2 and its release commit."
             fi
           }
           check aquasecurity/trivy TRIVY_VERSION

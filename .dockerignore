@@ -6,6 +6,7 @@
 .github
 docs
 scripts
+!scripts/build-go-tool.sh
 server/test
 *.md
 docker-compose*.yml

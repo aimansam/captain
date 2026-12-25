@@ -265,7 +265,13 @@ The image (`Dockerfile`):
 
 - The final stage runs `apk upgrade` and removes npm, npx, corepack and yarn after `npm ci`:
   Captain only runs `trivy`, `copa` and `docker`. Don't add a runtime dependency on npm.
-- Trivy and copa are pinned by version and sha256 per architecture, and Dependabot can't update
-  them. To update one, take the sums from the release's checksums file, check them against the
-  release assets' digests (`gh api repos/<owner>/<repo>/releases/tags/<tag>`), read the release
-  notes for changes to the flags or JSON Captain uses, and update the versions in `demo.js` too.
+- Trivy and copa are built from source in the `tools` stage (`scripts/build-go-tool.sh`): pinned
+  by version and release commit (`TRIVY_COMMIT`, `COPA_COMMIT`), compiled with the stage's Go
+  (`golang:1.27-alpine`, so each rebuild takes the newest patch release) and the newest stable
+  `golang.org/x` modules (net, crypto, sys, text, oauth2, sync, term, time). When the scan reports a
+  fixable finding in another of their modules, add `module@version` to `TRIVY_UPGRADES` or
+  `COPA_UPGRADES`. Dependabot can't update the pins. To move to a new release, set the version and
+  the commit its tag points to (`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, then
+  `git/tags/<sha>` for an annotated tag), read the release notes for changes to the flags or JSON
+  Captain uses, check the ldflags against the tool's goreleaser config, clear `*_UPGRADES` entries
+  the release already includes, and update the versions in `demo.js` too.

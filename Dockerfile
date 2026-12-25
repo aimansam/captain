@@ -11,39 +11,32 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-# Trivy (vulnerability scanner), pinned by version and sha256. Runs on the build host; only downloads.
-FROM --platform=$BUILDPLATFORM alpine:3.25 AS trivy
+# Trivy (vulnerability scanner) and copa (patches an image's OS packages) are built from source at
+# pinned release commits, with this stage's Go and the newest stable golang.org/x modules, so their
+# Go security fixes reach the image without waiting for a new Trivy or copa release; the daily
+# rebuild pulls a fresh Go patch release. Runs on the build host and cross-compiles.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS tools
+ARG TARGETOS
 ARG TARGETARCH
 ARG TRIVY_VERSION
-ARG TRIVY_SHA256_AMD64=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
-ARG TRIVY_SHA256_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
-RUN apk add --no-cache curl \
- && case "$TARGETARCH" in \
-      amd64) A=64bit; SUM="$TRIVY_SHA256_AMD64" ;; \
-      arm64) A=ARM64; SUM="$TRIVY_SHA256_ARM64" ;; \
-      *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
-    esac \
- && F="trivy_${TRIVY_VERSION}_Linux-${A}.tar.gz" \
- && curl -fsSL -o "/tmp/$F" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$F" \
- && echo "$SUM  /tmp/$F" | sha256sum -c - \
- && tar -xzf "/tmp/$F" -C /usr/local/bin trivy
-
-# Copacetic (copa) patches OS packages of an image without a Dockerfile; pinned the same way.
-FROM --platform=$BUILDPLATFORM alpine:3.25 AS copa
-ARG TARGETARCH
+ARG TRIVY_COMMIT=4443afacf0ed5869ea54462418ba06d9aaecdc0d
 ARG COPA_VERSION
-ARG COPA_SHA256_AMD64=49fcebeaf5456b7aaaf9f9d2d03d89601e87138107d6567dd1e7b19ad81fa196
-ARG COPA_SHA256_ARM64=e19d15468226f26c651b34c66a51a941c6edf691261d7022ff55b23677c2cdf6
-RUN apk add --no-cache curl \
- && case "$TARGETARCH" in \
-      amd64) SUM="$COPA_SHA256_AMD64" ;; \
-      arm64) SUM="$COPA_SHA256_ARM64" ;; \
-      *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
-    esac \
- && F="copa_${COPA_VERSION}_linux_${TARGETARCH}.tar.gz" \
- && curl -fsSL -o "/tmp/$F" "https://github.com/project-copacetic/copacetic/releases/download/v${COPA_VERSION}/$F" \
- && echo "$SUM  /tmp/$F" | sha256sum -c - \
- && tar -xzf "/tmp/$F" -C /usr/local/bin copa
+ARG COPA_COMMIT=52ed9252ec74b0efe4fd91779f942c4cf109c91c
+# Extra modules to raise when a scan finds a fixable one outside golang.org/x, as
+# space-separated module@version (for example github.com/klauspost/compress@v1.20.2).
+ARG TRIVY_UPGRADES=
+ARG COPA_UPGRADES=
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+RUN apk add --no-cache git
+COPY scripts/build-go-tool.sh /usr/local/bin/build-go-tool
+RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" UPGRADES="$TRIVY_UPGRADES" sh /usr/local/bin/build-go-tool \
+      https://github.com/aquasecurity/trivy "v$TRIVY_VERSION" "$TRIVY_COMMIT" ./cmd/trivy /out/trivy \
+      "-X github.com/aquasecurity/trivy/pkg/version/app.ver=$TRIVY_VERSION"
+RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" UPGRADES="$COPA_UPGRADES" sh /usr/local/bin/build-go-tool \
+      https://github.com/project-copacetic/copacetic "v$COPA_VERSION" "$COPA_COMMIT" . /out/copa \
+      "-X main.version=$COPA_VERSION -X github.com/project-copacetic/copacetic/pkg/version.GitVersion=v$COPA_VERSION -X github.com/project-copacetic/copacetic/pkg/version.GitCommit=$COPA_COMMIT"
 
 FROM node:26-alpine
 LABEL org.opencontainers.image.title="Captain" \
@@ -53,8 +46,8 @@ LABEL org.opencontainers.image.title="Captain" \
 # Upgrade the base image's packages too, so a rebuild picks up Alpine fixes the base image
 # doesn't have yet.
 RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx
-COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
-COPY --from=copa /usr/local/bin/copa /usr/local/bin/copa
+COPY --from=tools /out/trivy /out/copa /usr/local/bin/
+RUN trivy --version && copa --version
 RUN mkdir -p /data
 WORKDIR /app
 ARG TRIVY_VERSION
