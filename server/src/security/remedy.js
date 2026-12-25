@@ -330,6 +330,14 @@ const appDir = (target, fileRe) => {
   return dir.startsWith('/') ? dir : `/${dir}`;
 };
 
+// `--omit=dev` when the app was installed without its devDependencies (a production image), so
+// the upgrade doesn't add them: `npm install <pkg>` installs them by default. Apps that ship their
+// devDependencies get no flag, since --omit=dev would remove them.
+const omitDev = (dir) => {
+  const script = `const fs=require("fs"),d=${JSON.stringify(dir)};let j={};try{j=JSON.parse(fs.readFileSync(d+"/package.json"))}catch(e){}const dev=Object.keys(j.devDependencies||{});if(dev.length&&!dev.some((n)=>fs.existsSync(d+"/node_modules/"+n)))process.stdout.write("--omit=dev")`;
+  return `$(node -e '${script}')`;
+};
+
 /**
  * The command that upgrades one app library to its latest version (the minimum that fixes the
  * finding is shown in the package table), for the package manager the finding came from.
@@ -379,7 +387,7 @@ export function appUpgrade({ pkg, type = '', target = null, fixedIn = null } = {
       // If the package is already a direct dependency, override it with "$pkg" (npm's reference
       // to the dependency spec) so npm does not reject the override as conflicting.
       const script = `const fs=require("fs"),p=${JSON.stringify(`${dir}/package.json`)},pkg=${JSON.stringify(pkg)},ver=${JSON.stringify(version)},j=JSON.parse(fs.readFileSync(p));const d=(j.dependencies&&j.dependencies[pkg])||(j.devDependencies&&j.devDependencies[pkg])||(j.optionalDependencies&&j.optionalDependencies[pkg]);j.overrides={...(j.overrides||{}),[pkg]:d?"$"+pkg:ver};fs.writeFileSync(p,JSON.stringify(j,null,2))`;
-      return { manager, command: `node -e '${script}' && npm install --prefix ${dir} --no-audit --no-fund --engine-strict` };
+      return { manager, command: `node -e '${script}' && npm install --prefix ${dir} --no-audit --no-fund --engine-strict ${omitDev(dir)}` };
     }
     const spec = fixedIn ? `${pkg}@${fixedIn}` : `${pkg}@latest`;
     const install = `npm install ${spec} --save-exact --no-audit --no-fund --engine-strict${dir ? ` --prefix ${dir}` : ''}`;
@@ -387,7 +395,7 @@ export function appUpgrade({ pkg, type = '', target = null, fixedIn = null } = {
     // Clear an existing override/direct-dependency conflict (EOVERRIDE) before installing: a
     // direct dependency uses "$pkg", otherwise the stale override is removed.
     const script = `const fs=require("fs"),p=${JSON.stringify(`${dir}/package.json`)},pkg=${JSON.stringify(pkg)},j=JSON.parse(fs.readFileSync(p));const d=(j.dependencies&&j.dependencies[pkg])||(j.devDependencies&&j.devDependencies[pkg])||(j.optionalDependencies&&j.optionalDependencies[pkg]);if(j.overrides&&Object.prototype.hasOwnProperty.call(j.overrides,pkg)){if(d)j.overrides[pkg]="$"+pkg;else delete j.overrides[pkg];fs.writeFileSync(p,JSON.stringify(j,null,2));}`;
-    return { manager, command: `node -e '${script}' && ${install}` };
+    return { manager, command: `node -e '${script}' && ${install} ${omitDev(dir)}` };
   }
   if (manager === 'yarn') return { manager, command: `yarn add ${pkg}@latest` };
   if (manager === 'pnpm') return { manager, command: `pnpm add ${pkg}@latest` };

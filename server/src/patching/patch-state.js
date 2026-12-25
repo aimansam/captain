@@ -21,6 +21,28 @@ export function createPatchState({ dataDir }) {
 
   const backupIds = () => new Set(Object.values(applied).flatMap((e) => Object.values(e.tags || {}).filter(validImageId)));
 
+  // Patched copies that were reverted or rolled back, by the image they were built for: the
+  // automatic switch must not put one back (the copy stays in Docker, still labelled for it).
+  // Switching to it on purpose clears the mark.
+  const declinedDoc = createStateDoc(dataDir, 'declined-patches.json');
+  let declined = declinedDoc.read() || {};
+  const MAX_DECLINED = 200;
+  const decline = (imageId, patchedId) => {
+    if (!validImageId(imageId) || !validImageId(patchedId)) return;
+    declined[imageId] = { patchedId, at: Date.now() };
+    const keys = Object.keys(declined);
+    if (keys.length > MAX_DECLINED) {
+      declined = Object.fromEntries(Object.entries(declined).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_DECLINED));
+    }
+    declinedDoc.write(declined);
+  };
+  const isDeclined = (imageId, patchedId) => declined[imageId]?.patchedId === patchedId;
+  const undecline = (imageId) => {
+    if (!declined[imageId]) return;
+    delete declined[imageId];
+    declinedDoc.write(declined);
+  };
+
   return {
     get applied() { return applied; },
     set applied(v) { applied = v; },
@@ -30,5 +52,8 @@ export function createPatchState({ dataDir }) {
     entryFor,
     for: forImage,
     backupIds,
+    decline,
+    isDeclined,
+    undecline,
   };
 }

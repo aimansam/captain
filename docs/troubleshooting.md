@@ -51,6 +51,10 @@ Captain keeps the newest 20 rebuild/update job logs. After that, old log links a
 
 Check its logs (`docker logs <name>`). Common causes are changed file ownership or user IDs in a newer upstream image (for example Grafana UID 472), missing runtime directories, or a configuration migration. Fix ownership/config, then restart.
 
+## Patched copy rolled back after switching
+
+After a switch Captain watches the recreated containers for about 20 seconds. If one exits, restarts or turns unhealthy, the original image goes back on the tag, the services are recreated with it and **Activity** shows the switch as rolled back with the reason. The patched copy stays in Docker but is not switched in again automatically. Check why it failed with `docker logs <container>` (often an app library that needs a newer Node or Python than the image has), then update the image instead, or switch on purpose to retry. With `DEPLOY_HEALTH_CHECK=false` the check is skipped, for deploys too.
+
 ## Patch backup / untagged images
 
 Replaced images are kept under `<tag>-original` backup tags and hidden from Cleanup while the switch is active. Use **Rollback/Revert** to restore them; once reverted, the backup tag is removed. Stop or remove containers still running old layers (marked **recreate pending**) so the patch takes effect and old images can be cleaned up.

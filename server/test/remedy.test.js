@@ -158,11 +158,11 @@ test('app libraries get the command that upgrades them, or a note when they cann
   const by = Object.fromEntries(p.map((x) => [x.pkg, x]));
   assert.equal(by['guzzlehttp/guzzle'].upgrade.command, 'composer update guzzlehttp/guzzle --no-interaction --working-dir=/var/www/MISP/app');
   assert.equal(by.urllib3.upgrade.command, 'pip install --no-cache-dir --upgrade urllib3');
-  assert.match(by.express.upgrade.command, /^node -e '.*pkg="express".*overrides.*' && npm install express@4\.21\.2 --save-exact --no-audit --no-fund --engine-strict --prefix \/app$/);
+  assert.match(by.express.upgrade.command, /^node -e '.*pkg="express".*overrides.*' && npm install express@4\.21\.2 --save-exact --no-audit --no-fund --engine-strict --prefix \/app \$\(node -e '.*d="\/app".*--omit=dev.*'\)$/);
   assert.equal(by['golang.org/x/net'].upgrade.command, null);
   assert.match(by['golang.org/x/net'].upgrade.note, /go get golang\.org\/x\/net@latest/);
   assert.equal(by.tar.upgrade.command, 'npm install tar@7.0.0 --save-exact --no-audit --no-fund --engine-strict');
-  assert.match(by.glob.upgrade.command, /^node -e '.*pkg="glob".*ver="14\.0\.6".*' && npm install --prefix \/app --no-audit --no-fund --engine-strict$/);
+  assert.match(by.glob.upgrade.command, /^node -e '.*pkg="glob".*ver="14\.0\.6".*' && npm install --prefix \/app --no-audit --no-fund --engine-strict \$\(node -e '.*--omit=dev.*'\)$/);
   assert.equal(by.requests.upgrade.command, 'PIP=/usr/local/bin/pip; [ -x "$PIP" ] || PIP=pip; "$PIP" install --no-cache-dir --upgrade requests');
   assert.equal(by.openssl.upgrade, undefined, 'system packages are not app upgrades');
 });

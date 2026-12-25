@@ -1,7 +1,7 @@
 import { validImageId, validRef } from '../security/scanner.js';
 import { patchedRefFor, tagParts } from '../patching/refs.js';
 import { patchedTag } from '../patching/patch.js';
-import { buildDeployChanges, evaluateDeployHealth } from './deploy.js';
+import { buildDeployChanges, settleHealth } from './deploy.js';
 import { composeSpec, getJob as jobStatus, isRebuildable, recreateCommand, startJob } from './rebuild.js';
 import { explainFailure } from '../core/jobError.js';
 import { deployPolicy } from '../core/policy.js';
@@ -10,6 +10,8 @@ import { deployPolicy } from '../core/policy.js';
 // completion (health gate, rescan, re-patch, rollback). All state comes from ctx.
 export function createJobs(ctx) {
   const { docker, PROJECT_LABEL } = ctx;
+
+  const healthTimeoutMs = () => Math.max(1000, Number(process.env.DEPLOY_HEALTH_TIMEOUT_SEC ?? 90) * 1000);
 
   // Start a job and record its lifecycle in the recent-actions history.
   function trackedJob(project, cmds, { bin = 'docker', kind = 'rebuild', target = project, detail = null, locks = [], actionKey = null } = {}) {
@@ -79,12 +81,14 @@ export function createJobs(ctx) {
   // image tags and recreate the project automatically.
   async function healthGateAfter(jobId, project, snapshot, actionId = null, rollbackOnFail = false) {
     let jobStatusResult;
+    let since;
     for (;;) {
       await new Promise((r) => setTimeout(r, 2000).unref());
       let job;
       try { job = jobStatus(jobId); } catch { return; }
       if (job.status === 'running') continue;
       jobStatusResult = job.status;
+      since = job.startedAt || 0;
       if (job.status !== 'done' && !(rollbackOnFail && job.status === 'failed')) return;
       break;
     }
@@ -115,26 +119,19 @@ export function createJobs(ctx) {
       }
       return;
     }
-    const enabled = deployPolicy().requireHealthCheck;
-    const timeoutMs = Math.max(1000, Number(process.env.DEPLOY_HEALTH_TIMEOUT_SEC ?? 90) * 1000);
-    const deadline = Date.now() + timeoutMs;
-    let result;
-    let inspections;
-    for (;;) {
+    const inspectProject = async () => {
       const list = await docker.listContainers({
         all: true,
         filters: { label: [`${PROJECT_LABEL}=${project}`] },
       }).catch(() => []);
-      inspections = (await Promise.all(list.map((c) => docker.getContainer(c.Id).inspect().catch(() => null)))).filter(Boolean);
-      if (inspections.length) result = evaluateDeployHealth(inspections);
-      else result = { status: 'unhealthy', reason: 'project has no containers after deploy' };
-      if (!enabled || result.status !== 'pending') break;
-      if (Date.now() >= deadline) {
-        result = { status: 'unhealthy', reason: `health checks still starting after ${Math.round(timeoutMs / 1000)}s` };
-        break;
-      }
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+      return (await Promise.all(list.map((c) => docker.getContainer(c.Id).inspect().catch(() => null)))).filter(Boolean);
+    };
+    // With the gate off, record what runs and never roll back for health. With it on, the new
+    // containers must stay up for a while: one that crashes seconds after starting fails it.
+    const result = deployPolicy().requireHealthCheck
+      ? await settleHealth({ inspect: inspectProject, since, timeoutMs: healthTimeoutMs(), empty: 'project has no containers after deploy' })
+      : { status: 'healthy', inspections: await inspectProject() };
+    const { inspections } = result;
     if (result.status === 'healthy') {
       const rec = ctx.deployStore.get(project);
       const current = [];
@@ -280,5 +277,5 @@ export function createJobs(ctx) {
     }
   }
 
-  return { trackedJob, jobStatus, imageDigest, captureDeploySnapshot, healthGateAfter, rescanAfter, repatchAfter };
+  return { trackedJob, jobStatus, imageDigest, captureDeploySnapshot, healthGateAfter, healthTimeoutMs, rescanAfter, repatchAfter };
 }

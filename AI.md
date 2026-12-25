@@ -29,7 +29,7 @@ expose the same backend namespace and behavior.
   copa), never Captain's own `process.env`.
 - Keep the demo backend in sync. Add or change API behavior in the real backend and mirror it in
   `server/src/demo.js` when the demo/tests should support it.
-- Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/scanner.js`
+- Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/engines.js`, `security/scanner.js`
   helpers, `patching/patch.js`, `patching/refs.js`, `containers/cleanup-rules.js`,
   `containers/states.js`, etc.) so the
   real backend, demo backend, and tests can all use it.
@@ -181,6 +181,13 @@ Web (`web/src/`): React app grouped by feature.
   or stored package commands change, so old cached scans are discarded and regenerated.
 - Stored patches and image details use the scan's full package list, not a capped vulnerability
   list. Do not reintroduce capped-list recomputation.
+- `refineReport()` checks each fixable app finding against the image's runtime after parsing: a
+  Python fix needs a PyPI release whose `requires_python` allows the image's Python, an npm fix a
+  fixed version whose `engines.node` (from the npm registry; ranges read by the pure
+  `security/engines.js`) allows the image's Node (`NODE_VERSION`). Otherwise it is not actionable,
+  with a note. Lookups are cached for an hour; a failed lookup or an unreadable range leaves the
+  fix alone. Images on Node older than 20 also stay refused outright in `parseTrivy`, since many
+  packages declare no engines.
 
 ### App patch commands
 
@@ -190,6 +197,9 @@ Web (`web/src/`): React app grouped by feature.
   `security/scanner.js`; otherwise existing scan caches keep issuing old commands.
 - npm patch commands must handle direct dependencies and existing `overrides` safely: to avoid
   npm `EOVERRIDE`, use `"$pkg"` for direct dependencies and remove stale overrides otherwise.
+- npm patch commands add `--omit=dev` (worked out in the image by a `node -e` check) when the app has
+  devDependencies declared but none installed, because `npm install <pkg>` installs them
+  otherwise. Never pass it unconditionally: it would remove devDependencies an app ships with.
 - App patching must not claim to fix Go binaries, pnpm-only trees, npm's bundled packages, or
   packages whose declared fixed version is unavailable/incompatible (for example PyPI release or
   Python version requirements). Mark them non-actionable or blocked with a clear reason.
@@ -205,6 +215,15 @@ Web (`web/src/`): React app grouped by feature.
   semantics and stale-failure cleanup.
 - Applied-patch matching must normalize refs (`repo`/`repo:latest`) so implicit `latest` tags work.
 - Patch handlers return clear errors (including blocked reasons) and reject no-op/self-image cases.
+- Every switch with a recreate job is followed by `watchSwitch` (`patching/apply.js`): the job must
+  finish and the recreated services must pass `settleHealth` (`deploy/deploy.js`: no exit, restart
+  or unhealthy for `SETTLE_MS`, healthchecks done within `DEPLOY_HEALTH_TIMEOUT_SEC`), or the
+  original tags are restored and the services recreated under the project lock. The record's
+  `check` survives restarts (`resumeChecks`). Batch patches `awaitSwitch()` before the next image.
+- Reverted or rolled-back copies are `decline`d in patch state (`declined-patches.json`); the
+  automatic app-patch switch in `docker.js` must skip them. A deliberate switch `undecline`s.
+- App-only patches build `FROM` the tag, so they are refused when the tag no longer points to the
+  image the containers run.
 
 ### Persistence and actions
 
@@ -275,6 +294,9 @@ Web (`web/src/`): React app grouped by feature.
   backend endpoints remain. Recent actions live on the **System** page (Activity), not Updates or Changes.
 - `POLICY_REQUIRE_HEALTH_CHECK` is the only remaining policy setting (`core/policy.js`); it keeps
   the health gate on even when `DEPLOY_HEALTH_CHECK=false`.
+- The deploy health gate (`healthGateAfter` in `deploy/jobs.js`) and the patch-switch check share
+  `settleHealth`: containers created by the job that have restarted count as crash-looping. With
+  the gate off it records what runs and never rolls back for health.
 
 ## Adding features
 
