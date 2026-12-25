@@ -66,7 +66,7 @@ No `.env` or password is needed. On its first start Captain prints a one-time se
 docker logs captain    # Setup code: ABCD-EFGH-JKMN  (open Captain and enter it to pick your password)
 ```
 
-Open <http://localhost:8787>, enter the code and pick your password; a short guided setup follows. The code works once, and only someone who can read Captain's log has it, so nobody who reaches the page first can take it over. Works on amd64 and arm64 (Raspberry Pi included).
+Open <http://localhost:8787>, enter the code and pick your password; a short guided setup follows. The code works once, and only someone who can read Captain's log has it. After 5 wrong tries Captain replaces it and prints the new one in its log (`docker logs captain` again), so it can't be guessed. That way nobody who reaches the page first can take it over. Works on amd64 and arm64 (Raspberry Pi included).
 
 Want to look around first? Run it with fake data, no Docker access needed:
 
@@ -351,7 +351,7 @@ None of these are required: Captain runs with none of them set. They go in Capta
 
 Captain mounts the Docker socket. **Anyone who can sign in can control every container on the host**, which is effectively root. Please:
 
-- Use a long, unique password. Failed logins and wrong setup codes are rate limited (5 per 15 minutes per address). Changing the password (on the Settings page, or `ADMIN_PASSWORD`) signs out every session.
+- Use a long, unique password. Failed logins are rate limited (5 per 15 minutes per address), and a setup code is replaced after 5 wrong tries. Changing the password (on the Settings page, or `ADMIN_PASSWORD`) signs out every session.
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 

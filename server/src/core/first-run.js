@@ -6,7 +6,8 @@ import { createStateDoc } from './db.js';
 //   Captain's data, so sessions survive restarts;
 // - a setup code while no password exists (no ADMIN_PASSWORD, none set in Captain): printed in
 //   Captain's log, kept until it's used, and needed to pick the password. Without it, whoever
-//   opened the page first would own the host.
+//   opened the page first would own the host. Each code takes MAX_WRONG wrong tries in all (from
+//   any address, counted across restarts); then it's replaced and the new one logged.
 // Neither is in backups.
 
 // Letters and digits that can't be mixed up (no 0/O, 1/I/L).
@@ -21,7 +22,12 @@ export function newSetupCode(bytes = crypto.randomBytes(12)) {
 /** A code as typed: case, spaces and dashes don't matter. */
 export const normalCode = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-export function createFirstRun({ dataDir = null, env = process.env } = {}) {
+export const MAX_WRONG = 5;
+
+/** The log line with the code; install.sh reads the last one from Captain's log. */
+export const codeLine = (code) => `Setup code: ${code}  (open Captain and enter it to pick your password)`;
+
+export function createFirstRun({ dataDir = null, env = process.env, log = console.log } = {}) {
   const secretDoc = createStateDoc(dataDir, 'session-secret', { migrate: false });
   const codeDoc = createStateDoc(dataDir, 'setup-code', { migrate: false });
 
@@ -39,26 +45,55 @@ export function createFirstRun({ dataDir = null, env = process.env } = {}) {
   }
 
   let code = null;
+  let wrong = 0;
   /** The setup code, made (and kept) on first use. */
   function setupCode() {
     if (code) return code;
     const saved = codeDoc.read();
-    code = typeof saved?.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(saved.code) ? saved.code : newSetupCode();
-    if (code !== saved?.code) codeDoc.write({ code, at: Date.now() });
+    if (typeof saved?.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(saved.code)) {
+      code = saved.code;
+      wrong = Number.isInteger(saved.wrong) && saved.wrong > 0 ? Math.min(saved.wrong, MAX_WRONG - 1) : 0;
+    } else {
+      code = newSetupCode();
+      wrong = 0;
+      codeDoc.write({ code, at: Date.now(), wrong });
+    }
     return code;
   }
 
-  const checkCode = (given) => {
+  const matches = (given) => {
     const a = Buffer.from(normalCode(given));
     const b = Buffer.from(normalCode(setupCode()));
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
 
+  /**
+   * Checks a code as typed. A wrong one counts against the code; the last allowed wrong try
+   * replaces it with a new one, printed in the log. Returns { ok } or { ok: false, left, renewed }.
+   */
+  function tryCode(given) {
+    if (matches(given)) return { ok: true };
+    wrong += 1;
+    if (wrong < MAX_WRONG) {
+      codeDoc.write({ code, at: Date.now(), wrong });
+      return { ok: false, left: MAX_WRONG - wrong, renewed: false };
+    }
+    code = newSetupCode();
+    wrong = 0;
+    codeDoc.write({ code, at: Date.now(), wrong });
+    log(`${MAX_WRONG} wrong setup codes: made a new one.`);
+    log(codeLine(code));
+    return { ok: false, left: MAX_WRONG, renewed: true };
+  }
+
+  const checkCode = (given) => matches(given);
+
   /** Used: forget it. */
   function clearCode() {
     code = null;
+    wrong = 0;
     codeDoc.write(null);
   }
 
-  return { sessionSecret, setupCode, checkCode, clearCode };
+  return { sessionSecret, setupCode, checkCode, tryCode, clearCode };
 }

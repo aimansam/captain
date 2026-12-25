@@ -106,18 +106,6 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
     res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(value)}; ${flags.join('; ')}`);
   };
 
-  // Counts a failed try for this address; true when it already has too many.
-  const limited = (req) => {
-    prune(Date.now());
-    const rec = attempts.get(req.ip);
-    return Boolean(rec && rec.count >= MAX_ATTEMPTS);
-  };
-  const failed = (req) => {
-    const rec = attempts.get(req.ip);
-    attempts.set(req.ip, rec ? { first: rec.first, count: rec.count + 1 } : { first: Date.now(), count: 1 });
-    if (attemptsFile) persistAttempts(attemptsFile);
-  };
-
   const login = (req, res) => {
     if (!claimed()) return res.status(409).json({ error: 'Captain isn’t set up yet: enter the setup code from its log.', setup: true });
     const ip = req.ip;
@@ -167,15 +155,18 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
     return res.json({ ok: true, ...store.info() });
   };
 
-  // The first sign-in: the setup code from Captain's log and a new password. Rate limited like
-  // sign-in; works once, while no password exists.
+  // The first sign-in: the setup code from Captain's log and a new password. Works once, while no
+  // password exists.
   const setup = (req, res) => {
     if (claimed()) return res.status(409).json({ error: 'Captain is already set up: sign in with its password.' });
     if (!store || !firstRun) return res.status(501).json({ error: 'setup isn’t available here' });
-    if (limited(req)) return res.status(429).json({ error: 'too many attempts, try again later' });
-    if (!firstRun.checkCode(req.body?.code)) {
-      failed(req);
-      return res.status(403).json({ error: 'That setup code is wrong. It’s in Captain’s log: docker logs captain' });
+    // No lockout per address: each code takes a few wrong tries in all, then a new one replaces it.
+    const tried = firstRun.tryCode(req.body?.code);
+    if (!tried.ok) {
+      const error = tried.renewed
+        ? 'Too many wrong setup codes, so Captain made a new one. Get it from Captain’s log: docker logs captain'
+        : `That setup code is wrong (${tried.left} ${tried.left === 1 ? 'try' : 'tries'} left before Captain makes a new one). It’s in Captain’s log: docker logs captain`;
+      return res.status(403).json({ error, left: tried.left, renewed: tried.renewed });
     }
     try {
       store.set(String(req.body?.password ?? ''));
@@ -183,8 +174,6 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
       return res.status(e.status || 500).json({ error: e.message });
     }
     firstRun.clearCode();
-    attempts.delete(req.ip);
-    if (attemptsFile) persistAttempts(attemptsFile);
     setCookie(res, makeToken(), TTL_MS / 1000);
     return res.json({ ok: true });
   };

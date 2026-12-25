@@ -276,8 +276,10 @@ Web (`web/src/`): React app grouped by feature.
 - No `.env` is needed. Without `ADMIN_PASSWORD` and with no password set on the page, Captain is
   unclaimed: nothing is signed in, `/api/me` says `setup: true`, and the start log prints a
   one-time setup code (kept in the `setup-code` doc until used). `POST /api/setup {code, password}`
-  stores the password, clears the code and signs in; it is rate limited like sign-in and refused
-  once a password exists. Logging this code is on purpose (only who can read the log can claim
+  stores the password, clears the code and signs in; it is refused once a password exists. Each
+  code takes `MAX_WRONG` (5) wrong tries in all, from any address and counted across restarts;
+  the last one replaces it and logs the new code (no lockout per address, so a typo can't lock
+  out the owner). Logging this code is on purpose (only who can read the log can claim
   Captain); never log the password or the session key. Without `SESSION_SECRET`, `first-run.js`
   makes a key and keeps it in `/data`, so sessions survive restarts. `install.sh` writes only
   container settings to `.env` (and `ADMIN_PASSWORD` only with `--password`); keep its

@@ -10,9 +10,10 @@ async function request(path, options = {}) {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     // `line` points the compose editor at the line `docker compose config` complained about;
-    // `output` is the log of a compose command that failed.
+    // `output` is the log of a compose command that failed; `renewed` says a wrong setup code
+    // was the last try allowed, so Captain made a new one.
     throw Object.assign(new Error(body.error || `request failed (${res.status})`), {
-      status: res.status, line: body.line ?? null, output: body.output ?? null,
+      status: res.status, line: body.line ?? null, output: body.output ?? null, renewed: body.renewed === true,
     });
   }
   return res;

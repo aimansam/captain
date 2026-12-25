@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import { Anchor, ArrowRight, Eye, EyeOff } from './Icons.jsx';
@@ -11,18 +11,26 @@ function SetupForm({ onDone }) {
   const [again, setAgain] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Which field the error is about: the code (wrong or replaced) or the passwords.
+  const [errorOn, setErrorOn] = useState('again');
+  const codeRef = useRef(null);
+  const fail = (message, on) => { setError(message); setErrorOn(on); };
   const submit = async (e) => {
     e.preventDefault();
     if (loading) return;
-    if (password !== again) { setError('The passwords don’t match.'); return; }
+    if (password !== again) { fail('The passwords don’t match.', 'again'); return; }
     setError('');
     setLoading(true);
     try {
       await api.setup(code, password);
       onDone();
     } catch (err) {
-      setError(err.message);
+      const onCode = err.status === 403;
+      fail(err.message, onCode ? 'code' : 'again');
+      // The old code is gone: clear it so the new one from the log goes in.
+      if (err.renewed) setCode('');
       setLoading(false);
+      if (onCode) setTimeout(() => codeRef.current?.focus(), 0);
     }
   };
   return (
@@ -36,8 +44,10 @@ function SetupForm({ onDone }) {
       </div>
       <form onSubmit={submit}>
         <label htmlFor="captain-code">Setup code</label>
-        <div className="auth-field">
-          <input id="captain-code" placeholder="ABCD-EFGH-JKMN" autoFocus autoComplete="one-time-code" required
+        <div className={`auth-field${error && errorOn === 'code' ? ' has-error' : ''}`}>
+          <input id="captain-code" ref={codeRef} placeholder="ABCD-EFGH-JKMN" autoFocus autoComplete="one-time-code" required
+            aria-invalid={error && errorOn === 'code' ? 'true' : undefined}
+            aria-describedby={error && errorOn === 'code' ? 'captain-login-error' : undefined}
             spellCheck={false} value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} />
         </div>
         <label htmlFor="captain-new-password">Your password <span className="muted small">at least 8 characters</span></label>
@@ -46,9 +56,10 @@ function SetupForm({ onDone }) {
             value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} />
         </div>
         <label htmlFor="captain-new-password2">Password again</label>
-        <div className={`auth-field${error ? ' has-error' : ''}`}>
+        <div className={`auth-field${error && errorOn === 'again' ? ' has-error' : ''}`}>
           <input id="captain-new-password2" type="password" autoComplete="new-password" required
-            value={again} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? 'captain-login-error' : undefined}
+            value={again} aria-invalid={error && errorOn === 'again' ? 'true' : undefined}
+            aria-describedby={error && errorOn === 'again' ? 'captain-login-error' : undefined}
             onChange={(e) => { setAgain(e.target.value); setError(''); }} />
         </div>
         {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
