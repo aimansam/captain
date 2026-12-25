@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - **A patched copy that breaks the app is rolled back**: after switching to a patched copy, Captain watches the recreated containers, and if one exits, restarts or turns unhealthy before it has run for 20 seconds, it puts the original image back and recreates them with it, recorded as rolled back in Activity. Before, only a failed `docker compose up` was rolled back, so a copy that crashed right after starting stayed in place. The check picks up again if Captain restarts in the middle
 - **Reverted copies stay reverted**: a patched copy that was reverted or rolled back is no longer switched in again by the automatic switch (which could happen within seconds, or after Captain restarted). Switching to it on purpose still works
