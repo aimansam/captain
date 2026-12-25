@@ -17,6 +17,7 @@ import { buildSystemInfo, latestRelease } from './core/system-info.js';
 import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
 import { RELEASES_URL, planUpdate, validSettings } from './core/self-update.js';
+import { currentConfig, planConfig, validConfig } from './core/captain-config.js';
 import { isActive } from './containers/states.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -1215,3 +1216,133 @@ export const composeProjects = composeStacks.list;
 export const composeCreate = composeStacks.create;
 export const composeDeletePreview = composeStacks.deletePreview;
 export const composeDelete = composeStacks.remove;
+
+// ---- Settings page: Captain's own container settings, the setup wizard --------------------------
+
+// An install made by install.sh, kept in memory: the same pure planning as the real backend.
+const DEMO_INSTALL_DIR = '/opt/captain';
+const demoConfig = {
+  envText: "ADMIN_PASSWORD='demo'\nSESSION_SECRET='demo-session-key'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT='/srv/stacks'\nCOMPOSE_EDIT='true'\n",
+  composeText: null,
+  confirm: null,
+  lastResult: null,
+};
+const demoDetected = () => [...new Set(state.filter((c) => c.project && c.project !== 'captain').map((c) => stackDir(c.project)))].sort();
+demoConfig.composeText = planConfig({
+  envText: demoConfig.envText, wanted: currentConfig(demoConfig.envText), detected: demoDetected(), selfDir: DEMO_INSTALL_DIR,
+}).composeText;
+const demoHash = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+
+const demoConfigView = () => ({
+  confirm: demoConfig.confirm ? { ...demoConfig.confirm, secondsLeft: Math.max(0, Math.round((demoConfig.confirm.deadline - Date.now()) / 1000)) } : null,
+  lastResult: demoConfig.lastResult,
+  applying: false,
+});
+
+function demoConfigTick() {
+  if (demoConfig.confirm && Date.now() > demoConfig.confirm.deadline) {
+    const c = demoConfig.confirm;
+    demoConfig.envText = c.backup.envText;
+    demoConfig.composeText = c.backup.composeText;
+    demoConfig.confirm = null;
+    demoConfig.lastResult = { status: 'applied', detail: '', at: Date.now(), undo: true, auto: true, changes: c.changes.map((x) => ({ key: x.key, from: x.to, to: x.from })), from: c.to, to: c.from };
+    composeLog.add({ kind: 'captain-settings', target: 'captain', status: 'done', endedAt: Date.now(), detail: 'Nobody confirmed the new address in time: went back to the previous container settings' });
+  }
+}
+
+export async function captainConfig() {
+  demoConfigTick();
+  return {
+    available: true,
+    config: currentConfig(demoConfig.envText),
+    detected: demoDetected(),
+    mounted: planConfig({ envText: demoConfig.envText, wanted: currentConfig(demoConfig.envText), detected: demoDetected(), selfDir: DEMO_INSTALL_DIR })
+      .mounts.map((p) => ({ path: p, rw: currentConfig(demoConfig.envText).composeEdit })),
+    composeFile: `${DEMO_INSTALL_DIR}/docker-compose.yml`,
+    envFile: `${DEMO_INSTALL_DIR}/.env`,
+    readOnly: process.env.READ_ONLY === 'true',
+    ...demoConfigView(),
+  };
+}
+
+function demoPlan(body) {
+  const current = currentConfig(demoConfig.envText);
+  const v = validConfig(body, current);
+  if (v.error) throw err(400, v.error);
+  const p = planConfig({ envText: demoConfig.envText, wanted: v.config, detected: demoDetected(), selfDir: DEMO_INSTALL_DIR });
+  return { current, wanted: v.config, p };
+}
+
+export async function captainConfigPreview(body = {}) {
+  const { current, wanted, p } = demoPlan(body);
+  return {
+    composeFile: `${DEMO_INSTALL_DIR}/docker-compose.yml`,
+    envFile: `${DEMO_INSTALL_DIR}/.env`,
+    before: demoConfig.composeText,
+    after: p.composeText,
+    changes: p.changes,
+    mounts: p.mounts,
+    missing: [],
+    addressChanged: p.addressChanged,
+    from: { port: current.port, bind: current.bind },
+    to: { port: wanted.port, bind: wanted.bind },
+    hash: { compose: demoHash(demoConfig.composeText), env: demoHash(demoConfig.envText) },
+    nothing: !p.changes.length && p.composeText === demoConfig.composeText,
+  };
+}
+
+export async function captainConfigApply(body = {}) {
+  if (demoConfig.confirm) throw err(409, 'Confirm or undo the last change first.');
+  const { current, wanted, p } = demoPlan(body);
+  if (body.hash?.compose !== demoHash(demoConfig.composeText) || body.hash?.env !== demoHash(demoConfig.envText)) {
+    throw err(409, 'Captain’s compose file or .env changed since you reviewed them. Review the change again.');
+  }
+  if (!p.changes.length && p.composeText === demoConfig.composeText) throw err(409, 'Nothing would change.');
+  const backup = { envText: demoConfig.envText, composeText: demoConfig.composeText };
+  demoConfig.envText = p.envText;
+  demoConfig.composeText = p.composeText;
+  const from = { port: current.port, bind: current.bind };
+  const to = { port: wanted.port, bind: wanted.bind };
+  const action = composeLog.add({
+    kind: 'captain-settings', target: 'captain', project: 'captain', status: 'done', endedAt: Date.now(),
+    detail: `New container settings: ${p.changes.map((c) => `${c.key} ${c.from || '(empty)'} → ${c.to || '(empty)'}`).join(', ') || 'the compose file is rewritten'}`,
+  });
+  demoConfig.lastResult = { status: 'applied', detail: '', at: Date.now(), undo: false, auto: false, changes: p.changes, from, to };
+  // The demo doesn't really move: it still asks, as the real one does at the new address.
+  demoConfig.confirm = p.addressChanged ? { changes: p.changes, from, to, backup, deadline: Date.now() + 180_000 } : null;
+  return { started: true, actionId: action.id, addressChanged: p.addressChanged, to, confirmSec: 180 };
+}
+
+export async function captainConfigConfirm() {
+  const c = demoConfig.confirm;
+  if (!c) throw err(409, 'There is no change waiting to be confirmed.');
+  demoConfig.confirm = null;
+  demoConfig.lastResult = { ...demoConfig.lastResult, confirmed: true };
+  composeLog.add({ kind: 'captain-settings', target: 'captain', status: 'done', endedAt: Date.now(), detail: `Confirmed the new address (port ${c.to.port}${c.to.bind ? `, address ${c.to.bind}` : ''})` });
+  return demoConfigView();
+}
+
+export async function captainConfigUndo() {
+  const c = demoConfig.confirm;
+  if (!c) throw err(409, 'There is no change waiting to be confirmed.');
+  demoConfig.confirm = { ...c, deadline: 0 };
+  demoConfigTick();
+  return { started: true };
+}
+
+export function captainConfigPending() {
+  demoConfigTick();
+  return demoConfigView();
+}
+
+// The demo has been "in use" already, so the setup wizard isn't shown by itself.
+export function freshInstall() {
+  return false;
+}
+
+export function recordSettings(changed = [], labels = {}) {
+  if (!changed.length) return;
+  composeLog.add({ kind: 'settings', target: 'captain', status: 'done', endedAt: Date.now(), detail: `Settings changed: ${changed.map((k) => labels[k] || k).join(', ')}` });
+}
+
+export function settingsChanged() {}

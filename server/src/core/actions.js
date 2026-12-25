@@ -63,18 +63,25 @@ function readLegacyItems(dataDir) {
 /** Persistent recent-action log (updates, rebuilds, patches, applies, reverts, rollbacks, cleanup). */
 export function createActionLog({
   dataDir = null,
-  max = Number(process.env.ACTION_HISTORY_MAX) || 200,
-  maxAgeDays = Number(process.env.ACTION_HISTORY_DAYS) || 90,
+  max = null,
+  maxAgeDays = null,
   now = Date.now,
 } = {}) {
-  const keep = Math.max(1, Number.isFinite(max) ? Math.trunc(max) : 200);
-  const days = Math.max(1, Number.isFinite(maxAgeDays) ? maxAgeDays : 90);
+  // Read on use, so a change on the Settings page applies without a restart.
+  const keepOf = () => {
+    const m = max ?? (Number(process.env.ACTION_HISTORY_MAX) || 200);
+    return Math.max(1, Number.isFinite(m) ? Math.trunc(m) : 200);
+  };
+  const daysOf = () => {
+    const d = maxAgeDays ?? (Number(process.env.ACTION_HISTORY_DAYS) || 90);
+    return Math.max(1, Number.isFinite(d) ? d : 90);
+  };
   const db = getDb(dataDir);
   let items = [];
 
   const prune = () => {
-    const cutoff = now() - days * 86_400_000;
-    const next = items.filter((i) => (i.at || 0) >= cutoff).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, keep);
+    const cutoff = now() - daysOf() * 86_400_000;
+    const next = items.filter((i) => (i.at || 0) >= cutoff).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, keepOf());
     const changed = next.length !== items.length;
     if (changed) {
       const keepIds = new Set(next.map((i) => i.id));
@@ -136,8 +143,8 @@ export function createActionLog({
   };
 
   return {
-    max: keep,
-    maxAgeDays: days,
+    get max() { return keepOf(); },
+    get maxAgeDays() { return daysOf(); },
     add(entry) {
       const { key: entryKey, actionKey, deduped: _ignored, ...rest } = entry || {};
       const key = entryKey ?? actionKey ?? null;
@@ -180,7 +187,7 @@ export function createActionLog({
     update,
     list({ limit = 50 } = {}) {
       if (prune()) { /* already persisted by prune */ }
-      return items.slice(0, Math.max(1, Math.min(keep, Number(limit) || 50))).map((i) => ({ ...i }));
+      return items.slice(0, Math.max(1, Math.min(keepOf(), Number(limit) || 50))).map((i) => ({ ...i }));
     },
   };
 }

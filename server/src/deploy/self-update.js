@@ -19,6 +19,8 @@ const CHECK_EVERY_MS = 12 * 3_600_000;
 // "Check now" still waits this long between questions to GitHub (60 an hour without a token).
 const FORCE_MIN_MS = 60_000;
 const ACTION = `${HELPER_LABEL}.action`;
+// 'settings' on a helper that recreates Captain with new container settings.
+const MODE = `${HELPER_LABEL}.mode`;
 
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const dirOf = (f) => f.slice(0, f.lastIndexOf('/')) || '/';
@@ -72,7 +74,11 @@ export function createSelfUpdate({
     const socketIn = env.DOCKER_SOCKET || '/var/run/docker.sock';
     const socket = (c.Mounts || []).find((m) => m.Type === 'bind' && m.Destination === socketIn)?.Source || null;
     const labels = c.Config?.Labels || {};
-    return { id: c.Id, name: String(c.Name || '').replace(/^\//, ''), ref: c.Config?.Image || '', imageId: c.Image, socket, compose: composeOf(labels) };
+    const binds = (c.Mounts || []).filter((m) => m.Type === 'bind').map((m) => ({ source: m.Source, target: m.Destination, rw: m.RW !== false }));
+    return {
+      id: c.Id, name: String(c.Name || '').replace(/^\//, ''), ref: c.Config?.Image || '', imageId: c.Image, socket,
+      compose: composeOf(labels), binds,
+    };
   }
 
   const planFor = (me) => planUpdate({
@@ -214,7 +220,7 @@ export function createSelfUpdate({
       kind: 'self-update-edit', target: me.name, project: me.compose.project, status: 'done', endedAt: now(),
       detail: `${file}: ${view.summary} (previous copy ${backup})`,
     });
-    return launch({ me, plan, to: plan.edit.to, restore: { file, from: backup } });
+    return launch({ me, plan, to: plan.edit.to, restore: [{ file, from: backup }] });
   }
 
   let starting = false;
@@ -230,32 +236,39 @@ export function createSelfUpdate({
     return launch({ me, plan, to: plan.newVersion || 'the newest build', auto });
   }
 
-  async function launch({ me, plan, to, auto = false, restore = null }) {
+  // Starts the helper that recreates Captain. `restore` is [{ file, from }]: files written before
+  // this, put back from their copies if the new container doesn't come up. `settings` is set when
+  // the helper applies new container settings instead of pulling: { detail }.
+  async function launch({ me, plan, to, auto = false, restore = [], settings = null }) {
     if (starting) throw httpError(409, 'An update is already starting.');
     starting = true;
     try {
       const list = await helpers('update');
-      if (list.some((h) => h.State === 'running')) throw httpError(409, 'An update is already running.');
+      if (list.some((h) => h.State === 'running')) throw httpError(409, 'Captain is already being recreated: an update or new settings are already running.');
       // A finished helper keeps its name until its result is read.
       await reconcile();
       const cmd = helperCommand(me.compose, me.imageId);
       const mounts = new Map(helperMounts(me.compose).map((d) => [d, 'ro']));
-      if (restore) mounts.set(dirOf(restore.file), 'rw');
+      for (const r of restore) mounts.set(dirOf(r.file), 'rw');
       const binds = [`${me.socket}:/var/run/docker.sock`, ...[...mounts].map(([d, mode]) => `${d}:${d}:${mode}`)];
       const from = current() || me.ref;
-      const action = actionLog.add({
-        kind: 'self-update', target: me.name, project: me.compose.project, key: 'self-update',
-        detail: `${auto ? 'Automatic update' : 'Update'}: ${from} → ${to}${plan.newVersion ? '' : ` (${me.ref})`}`,
-      });
-      if (action.deduped) throw httpError(409, 'An update is already running.');
+      const action = actionLog.add(settings
+        ? { kind: 'captain-settings', target: me.name, project: me.compose.project, key: 'self-update', detail: settings.detail }
+        : {
+          kind: 'self-update', target: me.name, project: me.compose.project, key: 'self-update',
+          detail: `${auto ? 'Automatic update' : 'Update'}: ${from} → ${to}${plan.newVersion ? '' : ` (${me.ref})`}`,
+        });
+      if (action.deduped) throw httpError(409, 'Captain is already being recreated: an update or new settings are already running.');
+      const envList = restore.flatMap((r, i) => [`CAPTAIN_RESTORE_FILE${i ? i + 1 : ''}=${r.file}`, `CAPTAIN_RESTORE_FROM${i ? i + 1 : ''}=${r.from}`]);
+      if (settings) envList.push('CAPTAIN_MODE=settings');
       try {
         const c = await docker.createContainer({
           name: HELPER_NAME,
           Image: me.imageId,
           Entrypoint: [cmd[0]],
           Cmd: cmd.slice(1),
-          Env: restore ? [`CAPTAIN_RESTORE_FILE=${restore.file}`, `CAPTAIN_RESTORE_FROM=${restore.from}`] : [],
-          Labels: { [HELPER_LABEL]: 'update', [ACTION]: action.id },
+          Env: envList,
+          Labels: { [HELPER_LABEL]: 'update', [ACTION]: action.id, ...(settings ? { [MODE]: 'settings' } : {}) },
           // Docker does the pulling; the helper only talks to it over the socket.
           HostConfig: { Binds: binds, NetworkMode: 'none' },
         });
@@ -264,12 +277,16 @@ export function createSelfUpdate({
         actionLog.update(action.id, { status: 'failed', error: e.message, endedAt: now() });
         throw e;
       }
-      save({ running: { at: now(), actionId: action.id, from, to, auto } });
+      if (!settings) save({ running: { at: now(), actionId: action.id, from, to, auto } });
       return { started: true, actionId: action.id, to };
     } finally {
       starting = false;
     }
   }
+
+  // Told the outcome of a settings helper: (result, actionId) => detail to record, or nothing.
+  let settingsListener = null;
+  const onSettingsResult = (fn) => { settingsListener = fn; };
 
   // Reads finished helpers: records the outcome, notifies and removes them. Runs on start (the new
   // Captain, or the previous one after a rollback) and every few seconds.
@@ -284,6 +301,15 @@ export function createSelfUpdate({
         if (h.Labels?.[HELPER_LABEL] === 'update' && h.State !== 'created') {
           const info = await c.inspect().catch(() => null);
           const logs = demux(await c.logs({ stdout: true, stderr: true }).catch(() => null));
+          if (h.Labels?.[MODE] === 'settings') {
+            const r = helperResult(`${logs.out}\n${logs.err}`, info?.State?.ExitCode ?? null, 'settings');
+            const actionId = h.Labels?.[ACTION];
+            const ok = r.status === 'applied';
+            if (actionId) actionLog.update(actionId, { status: ok ? 'done' : 'failed', endedAt: now(), error: ok ? null : r.detail });
+            try { await settingsListener?.(r, actionId); } catch (e) { console.error(`[captain-settings] ${e.message}`); }
+            await c.remove({ force: true }).catch(() => {});
+            continue;
+          }
           const r = helperResult(`${logs.out}\n${logs.err}`, info?.State?.ExitCode ?? null);
           const ok = r.status === 'updated' || r.status === 'current';
           const detail = r.status === 'current' ? 'Captain already ran the newest image' : r.detail;
@@ -312,6 +338,7 @@ export function createSelfUpdate({
       running = {
         since: state.running?.at || h.Created * 1000,
         to: state.running?.to || null,
+        settings: h.Labels?.[MODE] === 'settings',
         log: `${logs.out}${logs.err}`.split('\n').filter(Boolean).slice(-20).join('\n'),
       };
     }
@@ -381,5 +408,8 @@ export function createSelfUpdate({
     return () => { clearTimeout(t1); clearInterval(t2); clearInterval(t3); };
   }
 
-  return { status, check: forceCheck, start, previewEdit, applyEdit, setSettings, reconcile, tick, startTimers };
+  // What changing Captain's container settings (deploy/captain-config.js) builds on.
+  const kit = { self, runOnce, readFiles, launch, helpers, onSettingsResult, assertWritable };
+
+  return { status, check: forceCheck, start, previewEdit, applyEdit, setSettings, reconcile, tick, startTimers, kit };
 }

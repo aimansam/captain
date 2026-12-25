@@ -7,6 +7,7 @@ export const ACTIVITY_GROUPS = [
   ['patch', 'Patches', (a) => ['patch', 'apply', 'revert'].includes(a.kind)],
   ['compose', 'Compose', (a) => String(a.kind || '').startsWith('compose')],
   ['cleanup', 'Cleanup', (a) => a.kind === 'cleanup'],
+  ['settings', 'Settings', (a) => a.kind === 'settings' || a.kind === 'captain-settings'],
   ['failed', 'Failed', (a) => !['done', 'running', 'queued'].includes(a.status)],
 ];
 

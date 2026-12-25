@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { parseTrustProxy } from './http/auth.js';
+import { createSettings } from './core/settings.js';
 
 // Node tries each address of a host for only 250 ms by default. Containers often have no IPv6 route,
 // and a registry far away can take longer than that per connection, so every attempt gave up.
@@ -37,6 +38,12 @@ if (trustProxyRaw && trustProxyRaw !== 'true' && trustProxyRaw !== 'false' && !/
   if (!ok) fail('TRUST_PROXY must be true, false, a hop count, or a comma list of addresses, subnets or loopback');
 }
 
+const dataDir = process.env.DATA_DIR || '/data';
+// Values saved on the Settings page replace the .env ones, before anything reads them. The demo
+// keeps them in memory.
+const settings = createSettings({ dataDir: demo ? null : dataDir });
+settings.applyToEnv();
+
 const backend = demo ? await import('./demo.js') : await import('./docker.js');
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -46,9 +53,10 @@ const app = createApp({
   backend,
   demo,
   readOnly: process.env.READ_ONLY === 'true',
-  secureCookie: process.env.SECURE_COOKIE === 'true',
+  secureCookie: () => process.env.SECURE_COOKIE === 'true',
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
-  dataDir: process.env.DATA_DIR || '/data',
+  dataDir,
+  settings,
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
 });
 

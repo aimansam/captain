@@ -106,7 +106,8 @@ volumes:
 - **Auto-start switch**: choose per container whether it comes back after a reboot or Docker restart (`unless-stopped` vs `no`).
 - **Cleanup with a preview**: see stopped containers, unused images, dangling images, build cache, unused networks and unused volumes, then tick exactly what to remove. Containers and volumes are grouped by compose project, biggest volumes first, with leftover anonymous volumes in a group of their own. Only containers that are safe to drop are pre-selected: stopped 7+ days, part of a compose project (so compose can recreate them) and holding no data outside a volume. Ones that do hold data are flagged with how much. **Unused images and volumes are never pre-selected**, because deleting a volume destroys its data. Running containers, images in use and in-use volumes are refused, and the result shows the space freed per type. Open it from the containers toolbar or the System page.
 - **Updates itself**: Captain checks GitHub for new releases and shows a badge on the System icon when one is out. **Update** on the System page installs it without a shell: a short-lived helper container pulls the new image, recreates Captain with the same settings and puts the previous version back if the new one isn't healthy. An optional switch does this automatically at an hour you pick. See [Updating Captain](#updating-captain).
-- **System page**: what Docker's disk use is made of (images, volumes, build cache, containers) and the free space Captain needs to patch or rebuild, the Docker host (version, kernel, seccomp, AppArmor, rootless, storage driver), Captain's own version and those of Trivy and copa, its current settings (secrets only as set or not set), **Download backup** and **Restore** with a preview, and the **Activity** of every update, rebuild, patch, compose edit and cleanup, filterable and exportable as JSON or CSV.
+- **Settings page and first setup**: change Captain's settings, its sign-in password, and (for `install.sh` installs) its own port, address and mounted project folders from the browser, no shell or `.env` editing needed. A new install opens a short guided setup after the first sign-in. See [Settings](#settings).
+- **System page**: what Docker's disk use is made of (images, volumes, build cache, containers) and the free space Captain needs to patch or rebuild, the Docker host (version, kernel, seccomp, AppArmor, rootless, storage driver), Captain's own version and those of Trivy and copa, **Download backup** and **Restore** with a preview, and the **Activity** of every update, rebuild, patch, compose edit and cleanup, filterable and exportable as JSON or CSV.
 - **Open vs internal ports**: each row shows the published ports, and the drawer shows two labelled groups. **Open** ports are published on the host, so you can reach them from your network (click one to open it); a lock marks ports open only to the Docker host. **Internal** ports are what the container listens on inside Docker; one that isn't open can only be reached by other containers on the same network. Ranges are collapsed and UDP is marked. The **Ports** page lists every open port in one table sorted by port number (`53/udp` for UDP), with an **Internal only** section below it; chips filter it to ports open to all networks, to this machine only, or to **Conflicts** (ports wanted by two containers, also flagged in a banner). It tells you when a port number is free, names containers on the host network (whose ports Docker can't list), and opens a container's drawer when you click its row.
 - **Logs**: the last 200 lines of any container, in its drawer next to the list.
 - **Search and filter** by name, image, project or port number (`8080`, `53/udp`). **Search** in the header (⌘K, Ctrl+K or `/`) jumps to any container, compose project, image or page from anywhere; a port number finds the container that publishes it.
@@ -127,8 +128,8 @@ volumes:
 | ![Compose editor](docs/compose-editor.png) | ![Ports](docs/ports.png) |
 | **Cleanup preview** | **Rebuild with live output** |
 | ![Cleanup](docs/cleanup.png) | ![Rebuild](docs/rebuild.png) |
-| **System: disk, Docker, updates, settings, backup, activity** | |
-| ![System](docs/system.png) | |
+| **System: disk, Docker, updates, backup, activity** | **Settings** |
+| ![System](docs/system.png) | ![Settings](docs/settings.png) |
 
 ## Where it fits
 
@@ -306,7 +307,26 @@ Captain started with `docker run` instead of compose can't recreate itself with 
 
 **Update automatically** (off by default) runs the update once a day at the hour you pick, in the server's time zone, which the panel shows. It only installs updates that need no file change: a pinned version is announced, not changed. Each automatic update is recorded in Activity like a manual one.
 
+## Settings
+
+The **Settings** page (the gear icon, admins only) has four parts.
+
+**Captain**: settings Captain uses straight away, without a restart: how often images are scanned, Trivy database mirrors, the health check after updates and rebuilds, when patched copies need attention, the free disk patching needs, BuildKit, release checks, the HTTPS cookie and reverse proxy, the notification webhook, the API and CI tokens (**Generate** makes one in the browser), and how long Activity is kept. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
+
+**Sign-in password**: change it with the current one. It's stored hashed (scrypt) in Captain's data and replaces `ADMIN_PASSWORD`; every other browser is signed out. If you forget it:
+
+```bash
+docker exec captain node src/reset-password.js
+docker restart captain   # then sign in with ADMIN_PASSWORD from .env
+```
+
+**Captain's container**: the port, the address it listens on (every address, only this host, or one address), which compose project folders are mounted (every project found, chosen ones, or none), the stacks folder and whether compose files can be edited. These are fixed when Captain's container is made, so they work only for an install made by `install.sh`, whose files Captain can rewrite the same way. **Review change** shows the `.env` lines and the compose file diff; **Apply** writes both (keeping a copy of each next to them) and recreates Captain through the same helper container as [updates](#updating-captain), which puts both copies back if Captain doesn't come up healthy within 90 seconds. After a new port or address, open Captain at the new address and press **Keep** within 3 minutes; otherwise it goes back to the previous settings by itself. Running `install.sh` again later keeps what you set here.
+
+**First setup**: a new install opens a guided setup after the first sign-in: your own password, which projects Captain sees, scans and Captain updates, the reverse proxy and how Captain is reached, then a summary. **Skip setup** closes it for good, and **Run setup again** opens it again. `install.sh` stays the way to get Captain running; the setup takes over from there.
+
 ## Configuration
+
+The variables below go in Captain's `.env` (or the compose file). Most can also be changed later on the [Settings](#settings) page.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -328,11 +348,11 @@ Captain started with `docker run` instead of compose can't recreate itself with 
 
 Captain mounts the Docker socket. **Anyone who can sign in can control every container on the host**, which is effectively root. Please:
 
-- Use a long, unique password. Failed logins are rate limited (5 per 15 minutes per address). Changing the password signs out every session.
+- Use a long, unique password. Failed logins are rate limited (5 per 15 minutes per address). Changing the password (on the Settings page, or `ADMIN_PASSWORD`) signs out every session.
 - Don't expose it directly to the internet. Keep it on your LAN, behind a VPN, or behind a reverse proxy or tunnel with its own authentication, and set `SECURE_COOKIE=true` when using HTTPS. Behind a proxy, also set `TRUST_PROXY` so one person's failed logins don't lock everyone out.
 - Use `READ_ONLY=true` if you only want to look.
 
-Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers, and it writes compose files only when `COMPOSE_EDIT=true` and an admin saves a reviewed change, and creates or deletes project folders only inside `COMPOSE_ROOT`. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch selected, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag (alongside patch records and scan results in the same database) so it can be restored. It contacts image registries for your images only when you press **Check for updates** or **Scan to compare**. For itself, it asks GitHub's API about twice a day for the newest Captain release and Docker for the newest build of its own tag (`UPDATE_CHECK=false` stops both until you press **Check now**), and an update starts the `captain-self-update` helper container described in [Updating Captain](#updating-captain). See [SECURITY.md](SECURITY.md) to report a vulnerability.
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers, and it writes compose files only when `COMPOSE_EDIT=true` and an admin saves a reviewed change (and its own compose file and `.env` only when an admin applies reviewed container settings), and creates or deletes project folders only inside `COMPOSE_ROOT`. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch selected, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag (alongside patch records and scan results in the same database) so it can be restored. It contacts image registries for your images only when you press **Check for updates** or **Scan to compare**. For itself, it asks GitHub's API about twice a day for the newest Captain release and Docker for the newest build of its own tag (`UPDATE_CHECK=false` stops both until you press **Check now**), and an update starts the `captain-self-update` helper container described in [Updating Captain](#updating-captain). See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 Captain's own image is scanned the same way: CI scans every build with the bundled Trivy and fails on fixable high or critical findings in its Alpine or Node packages. The bundled Trivy and copa are compiled from their release source with the newest Go patch release and `golang.org/x` libraries, and the latest release is rebuilt every day with fresh base packages under the same tags. The **Updates** panel on the System page offers those builds too, or run `docker compose pull && docker compose up -d`.
 

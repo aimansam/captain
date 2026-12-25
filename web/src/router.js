@@ -25,7 +25,7 @@ export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'change
 // Filters a link can open a page on (image IDs start with sha256:, so these can't clash with one).
 export const PATCH_VIEWS = ['attention', 'patchable', 'progress', 'patched', 'blocked'];
 export const PORT_FILTERS = ['network', 'local', 'conflicts'];
-export const ACTIVITY_GROUP_KEYS = ['deploy', 'patch', 'compose', 'cleanup', 'failed'];
+export const ACTIVITY_GROUP_KEYS = ['deploy', 'patch', 'compose', 'cleanup', 'settings', 'failed'];
 export const CONTAINER_TABS = ['overview', 'logs'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
@@ -44,6 +44,8 @@ export function pageOf(route) {
     if (sub === 'activity') return { section: 'system', focus: 'activity', group: ACTIVITY_GROUP_KEYS.includes(id) ? id : 'all' };
     return { section: 'system' };
   }
+  // #/settings: what Captain applies while running, the password and its container
+  if (section === 'settings') return { section: 'settings' };
   // #/compose (every project) and #/compose/new (create one)
   if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]

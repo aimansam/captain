@@ -28,6 +28,7 @@ import { createCatalog } from './catalog/catalog.js';
 import { createAudit } from './catalog/audit.js';
 import { buildSystemInfo } from './core/system-info.js';
 import { createSelfUpdate } from './deploy/self-update.js';
+import { createCaptainConfig } from './deploy/captain-config.js';
 
 export { detectSelfId };
 
@@ -35,9 +36,10 @@ const docker = new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/d
 const dataDir = process.env.DATA_DIR || '/data';
 const PROJECT_LABEL = 'com.docker.compose.project';
 
-const MIN_FREE_DISK_BYTES = Math.max(0, Number(process.env.MIN_FREE_DISK_MB ?? 2048)) * 1024 * 1024;
-const PATCH_MAX_AGE_DAYS = process.env.PATCH_MAX_AGE_DAYS === undefined || process.env.PATCH_MAX_AGE_DAYS === ''
-  ? 30 : Math.max(0, Number(process.env.PATCH_MAX_AGE_DAYS));
+// Read on use, so a change on the Settings page applies without a restart.
+const minFreeDiskBytes = () => Math.max(0, Number(process.env.MIN_FREE_DISK_MB ?? 2048)) * 1024 * 1024;
+const patchMaxAgeDays = () => (process.env.PATCH_MAX_AGE_DAYS === undefined || process.env.PATCH_MAX_AGE_DAYS === ''
+  ? 30 : Math.max(0, Number(process.env.PATCH_MAX_AGE_DAYS)));
 
 function diskFreeBytes() {
   for (const dir of [dataDir, '/']) {
@@ -56,10 +58,11 @@ export function httpError(status, message) {
 }
 
 function assertDiskSpace(action) {
-  if (!Number.isFinite(MIN_FREE_DISK_BYTES) || MIN_FREE_DISK_BYTES <= 0) return;
+  const min = minFreeDiskBytes();
+  if (!Number.isFinite(min) || min <= 0) return;
   const free = diskFreeBytes();
-  if (free >= MIN_FREE_DISK_BYTES) return;
-  throw httpError(507, `Not enough disk space to ${action}: ${formatBytes(free)} free, need at least ${formatBytes(MIN_FREE_DISK_BYTES)}. Free space from Cleanup (unused images/build cache) or raise/lower MIN_FREE_DISK_MB, then retry.`);
+  if (free >= min) return;
+  throw httpError(507, `Not enough disk space to ${action}: ${formatBytes(free)} free, need at least ${formatBytes(min)}. Free space from Cleanup (unused images/build cache) or change the minimum on the Settings page (MIN_FREE_DISK_MB), then retry.`);
 }
 
 const readMountinfo = () => {
@@ -89,7 +92,8 @@ const withTimeout = (promise, ms) =>
 
 const ctx = {
   docker, dataDir, PROJECT_LABEL, selfId, isSelf,
-  httpError, assertDiskSpace, formatBytes, PATCH_MAX_AGE_DAYS,
+  httpError, assertDiskSpace, formatBytes,
+  get PATCH_MAX_AGE_DAYS() { return patchMaxAgeDays(); },
   inspectCache: new Map(),
   dfCache: { at: 0, value: null },
   dockerDf,
@@ -170,11 +174,15 @@ ctx.securityImage = createSecurityImage(ctx);
 ctx.catalog = createCatalog(ctx);
 ctx.audit = createAudit(ctx);
 ctx.selfUpdate = createSelfUpdate({ docker, dataDir, selfId, actionLog: ctx.actionLog, notify: ctx.notify, httpError });
+// Before the helper's result is read below, so a settings change's outcome reaches it.
+ctx.captainConfig = createCaptainConfig({ docker, dataDir, kit: ctx.selfUpdate.kit, actionLog: ctx.actionLog, httpError });
 
 // ---- startup side effects -------------------------------------------------
 
 // Reads a finished self-update helper's result, checks for a new release and runs the automatic update.
 ctx.selfUpdate.startTimers();
+// Goes back to the previous container settings when a new address isn't confirmed in time.
+ctx.captainConfig.startTimers();
 
 // Existing installs stored replaced images as dangling IDs; give them their backup tags on start.
 ctx.apply.backfillBackups().catch(() => {});
@@ -216,9 +224,37 @@ const appPatchWatch = setInterval(async () => {
 }, 10_000);
 appPatchWatch.unref();
 
-const intervalHours = Number(process.env.SCAN_INTERVAL_HOURS) || 0;
-if (intervalHours > 0) {
-  setInterval(() => ctx.securityImage.securityScan({ all: true }).catch(() => {}), intervalHours * 3_600_000).unref();
+// Scheduled scans, set up again when SCAN_INTERVAL_HOURS changes on the Settings page.
+let scanTimer = null;
+function scheduleScans() {
+  if (scanTimer) clearInterval(scanTimer);
+  scanTimer = null;
+  const hours = Number(process.env.SCAN_INTERVAL_HOURS) || 0;
+  if (hours > 0) {
+    scanTimer = setInterval(() => ctx.securityImage.securityScan({ all: true }).catch(() => {}), hours * 3_600_000);
+    scanTimer.unref();
+  }
+}
+scheduleScans();
+
+/** Whether this looks like a new install: nothing has been done in it yet (for the setup wizard). */
+export function freshInstall() {
+  return ctx.actionLog.list({ limit: 1 }).length === 0;
+}
+
+/** Records a change on the Settings page: which settings, never their values. */
+export function recordSettings(changed = [], labels = {}) {
+  if (!changed.length) return;
+  ctx.actionLog.add({
+    kind: 'settings', target: 'captain', status: 'done', endedAt: Date.now(),
+    detail: `Settings changed: ${changed.map((k) => labels[k] || k).join(', ')}`,
+  });
+}
+
+/** Settings changed on the Settings page (already in process.env): redo what was set up from them. */
+export function settingsChanged(keys = []) {
+  if (keys.includes('SCAN_INTERVAL_HOURS')) scheduleScans();
+  if (keys.includes('COPA_BUILDKIT_ADDR')) ctx.patches.forgetCopaStatus();
 }
 
 // ---- public backend namespace (what routes.js and app.js call) ------------
@@ -255,6 +291,12 @@ export const updateStart = ctx.selfUpdate.start;
 export const updateEditPreview = ctx.selfUpdate.previewEdit;
 export const updateEditApply = ctx.selfUpdate.applyEdit;
 export const updateSettings = ctx.selfUpdate.setSettings;
+export const captainConfig = ctx.captainConfig.info;
+export const captainConfigPreview = ctx.captainConfig.preview;
+export const captainConfigApply = ctx.captainConfig.apply;
+export const captainConfigConfirm = ctx.captainConfig.confirm;
+export const captainConfigUndo = ctx.captainConfig.undo;
+export const captainConfigPending = ctx.captainConfig.pending;
 
 // cleanup
 export const cleanupPreview = ctx.cleanup.cleanupPreview;

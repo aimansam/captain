@@ -9,6 +9,7 @@ import CleanupModal from '../cleanup/CleanupModal.jsx';
 import RebuildModal from '../containers/RebuildModal.jsx';
 import { RecentActions } from '../deploy/UpdateHistory.jsx';
 import UpdatePanel from './UpdatePanel.jsx';
+import { href } from '../../router.js';
 
 const RELEASES = 'https://github.com/aimansam/captain/releases';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -72,6 +73,7 @@ function Captain({ c }) {
       <div className="panel-head">
         <h2>Captain</h2>
         <span className="muted small">{c.version ? `version ${c.version}` : 'a development build'}</span>
+        <a className="btn-link ghost small-btn" href={href('settings')}>Settings</a>
         <a className="ghost small-btn" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
       </div>
       <dl className="facts">
@@ -80,29 +82,6 @@ function Captain({ c }) {
         <dt>Runtime</dt><dd>Node {c.node}</dd>
         <dt>Data</dt><dd><code>{c.dataDir}</code></dd>
       </dl>
-    </section>
-  );
-}
-
-function Settings({ settings }) {
-  return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2>Settings</h2>
-        <span className="muted small">change them in Captain’s <code>.env</code> or compose file, then recreate it; secrets show only whether they are set</span>
-      </div>
-      <div className="settings">
-        {settings.map((s) => (
-          <div key={s.key} className="set-row">
-            <span>{s.label}<span className="muted small set-key"> <code>{s.key}</code></span></span>
-            <span>
-              {s.secret
-                ? <span className={s.set ? '' : 'muted'}>{s.set ? 'set' : 'not set'}</span>
-                : <><code>{s.value || '—'}</code>{s.default && <span className="muted small"> default</span>}</>}
-            </span>
-          </div>
-        ))}
-      </div>
     </section>
   );
 }
@@ -268,7 +247,7 @@ function Activity({ readOnly, onUnauthorized, group: linkedGroup }) {
   );
 }
 
-/** Host things: disk and cleanup, Docker, Captain and its settings, backup, and every action. */
+/** Host things: disk and cleanup, Docker, Captain, backup, and every action. Settings have their own page. */
 export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
@@ -316,7 +295,6 @@ export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
           <Backup readOnly={readOnly} />
         </div>
       </div>
-      <Settings settings={info.settings} />
       <div id="sys-activity" className="sys-anchor"><Activity readOnly={readOnly} onUnauthorized={onUnauthorized} group={group} /></div>
       {cleanup && <CleanupModal onClose={() => { setCleanup(false); load(); }} />}
     </>
