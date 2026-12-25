@@ -25,5 +25,5 @@ body:
     id: logs
     attributes:
       label: Container logs
-      description: Output of `docker logs captain` (remove anything private).
+      description: Output of `docker logs captain` (remove anything private, such as a `Setup code:` line).
       render: shell

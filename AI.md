@@ -40,7 +40,9 @@ expose the same backend namespace and behavior.
 - Match surrounding style. There is no formatter; run ESLint.
 - Add a line under `## Unreleased` in `CHANGELOG.md` for user-visible changes (create the heading
   at the top if the last release removed it). Update README/docs when behavior, API,
-  configuration, or workflows change.
+  configuration, or workflows change, including the ones that drift quietly: the code map in
+  `docs/architecture.md` (a new module or component folder), `docs/troubleshooting.md` (a new
+  error a user can hit) and `docs/backup.md` (new state, and whether backups include it).
 - Update this guide in the same change whenever development changes what it describes: a new
   module, page, script, workflow, convention or verification step, or a rule that no longer holds.
   Work isn't finished until `AI.md` matches the code.

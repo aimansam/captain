@@ -20,7 +20,9 @@
 - Advisory update checks (newer builds, versions and `latest`) with compare scans and copyable commands; updates themselves go through CI/CD or compose. Manual project rebuild with health gate, rollback and action history.
 - Compose tab: every project, create (blank or starter template), deploy, start/stop, delete (stacks folder only, previewed), and an opt-in, reviewed compose and `.env` editor (diff, `docker compose config` check, history/undo, save-and-rebuild with rollback), prefilled from **Show fix** and the Update tab.
 - Cleanup preview and removal for containers, images, volumes and build cache.
-- Self-contained deployment, login/read-only mode, host/origin checks and debug details.
+- Self-contained deployment that needs no `.env` (a one-time setup code from the log picks the password), login/read-only mode, host/origin checks and debug details.
+- Dashboard landing page, Settings page (live settings, password, Captain's own container settings with a confirm-or-go-back step) and a first-setup wizard.
+- Captain updates itself from its System page, with a health check and automatic go-back, and optional daily automatic updates.
 
 ## Roadmap
 
