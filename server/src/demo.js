@@ -44,7 +44,7 @@ let state = [
   mk('qbittorrent', 'linuxserver/qbittorrent:4.6', 'media', { rebuildable: true, ports: ['8080:8080', '6881:6881', '6881:6881/udp'], cpu: 3.4, mem: 380 * MB }),
   mk('shop-web', 'acme/shop-web:2.4.1', 'shop', { rebuildable: true, ports: ['127.0.0.1:3000:3000'], cpu: 2.1, mem: 190 * MB }),
   mk('shop-api', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, ports: ['127.0.0.1:4000:4000'], cpu: 4.7, mem: 420 * MB }),
-  mk('shop-worker', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, expose: ['4000'], cpu: 9.5, mem: 510 * MB }),
+  mk('shop-worker', 'acme/shop-api:2.4.1', 'shop', { rebuildable: true, expose: ['4000'], cpu: 9.5, mem: 510 * MB, health: 'unhealthy' }),
   mk('shop-postgres', 'postgres:16', 'shop', { rebuildable: true, ports: ['5432:5432'], cpu: 1.9, mem: 640 * MB, restart: 'always' }),
   mk('shop-redis', 'redis:7-alpine', 'shop', { rebuildable: true, expose: ['6379'], cpu: 0.4, mem: 28 * MB }),
   mk('grafana', 'grafana/grafana:11', 'monitoring', { ports: ['127.0.0.1:3001:3000'], cpu: 0.9, mem: 260 * MB }),
@@ -114,7 +114,7 @@ export async function listContainers() {
       state: c.state, ports: summarizePorts(rawPorts(c.ports)),
       internal: summarizeInternal([...rawPorts(c.ports), ...c.expose.map((p) => ({ PrivatePort: Number(p), Type: 'tcp' }))]),
       hostNetwork: SEC[c.name]?.net === 'host', self: c.self,
-      status: c.state === 'running' ? `Up ${3 + (c.name.length % 9)} days` : `Exited ${ago(c.stoppedAt)}`,
+      status: c.state === 'running' ? `Up ${3 + (c.name.length % 9)} days${c.health ? ` (${c.health})` : ''}` : `Exited ${ago(c.stoppedAt)}`,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

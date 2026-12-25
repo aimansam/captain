@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { attentionItems, containerHealth, projectStates, pushSample, sparkPoints, topBy } from '../src/dashboard.js';
+
+const c = (name, state, status, extra = {}) => ({ id: name, name, state, status, ports: [], ...extra });
+
+test('containerHealth reads Docker’s status line', () => {
+  assert.equal(containerHealth(c('a', 'running', 'Up 2 hours (unhealthy)')), 'unhealthy');
+  assert.equal(containerHealth(c('a', 'running', 'Up 5 seconds (health: starting)')), 'starting');
+  assert.equal(containerHealth(c('a', 'restarting', 'Restarting (1) 3 seconds ago')), 'restarting');
+  assert.equal(containerHealth(c('a', 'exited', 'Exited (1) 5 minutes ago')), 'crashed');
+  assert.equal(containerHealth(c('a', 'exited', 'Exited (2) About an hour ago')), 'crashed');
+  assert.equal(containerHealth(c('a', 'exited', 'Exited (1) 3 days ago')), 'ok', 'an old crash is not news');
+  assert.equal(containerHealth(c('a', 'exited', 'Exited (0) 5 minutes ago')), 'ok');
+  assert.equal(containerHealth(c('a', 'exited', 'Exited (137) 2 hours ago')), 'ok', 'docker stop');
+  assert.equal(containerHealth(c('a', 'running', 'Up 3 days (healthy)')), 'ok');
+  assert.equal(containerHealth({}), 'ok');
+});
+
+test('attentionItems ranks problems first and links each to its fix', () => {
+  const now = Date.now();
+  const items = attentionItems({
+    containers: [
+      c('web', 'running', 'Up 2 hours (unhealthy)'),
+      c('job', 'exited', 'Exited (1) 10 minutes ago'),
+      c('a', 'running', 'Up 1 day', { ports: [{ host: 8080, hostEnd: 8080, proto: 'tcp', bind: 'all' }] }),
+      c('b', 'exited', 'Exited (0) 2 days ago', { ports: [{ host: 8080, hostEnd: 8080, proto: 'tcp', bind: 'all' }] }),
+    ],
+    counts: { config: 3, critical: 1, patchable: 2, updates: 1, unscanned: 0, changes: 0, patchAttention: 0 },
+    disk: { low: true },
+    actions: [
+      { kind: 'patch', target: 'redis', status: 'failed', at: now - 3_600_000, endedAt: now - 3_500_000 },
+      { kind: 'update', target: 'old', status: 'failed', at: now - 3 * 86_400_000 },
+    ],
+    update: { newVersion: '0.9.1', current: '0.9.0' },
+    now,
+  });
+  assert.deepEqual(items.map((i) => i.key), ['unhealthy', 'crashed', 'disk', 'config', 'critical', 'ports', 'failed', 'captain', 'patchable', 'updates']);
+  assert.equal(items[0].text, '1 container is unhealthy');
+  assert.equal(items[0].to, '#/containers/web/logs');
+  assert.equal(items[1].detail, 'job (1)');
+  assert.equal(items.find((i) => i.key === 'failed').detail, 'patch redis');
+  assert.equal(items.find((i) => i.key === 'config').to, '#/security/config');
+  assert.equal(items.find((i) => i.key === 'updates').text, '1 image has a newer build or version');
+  assert.ok(items.every((i) => i.to.startsWith('#/') && i.action));
+});
+
+test('attentionItems is empty when all is well', () => {
+  assert.deepEqual(attentionItems({ containers: [c('a', 'running', 'Up 3 days (healthy)')], counts: { config: 0 } }), []);
+  assert.deepEqual(attentionItems(), []);
+});
+
+test('several containers link to the list and name a few', () => {
+  const many = ['a', 'b', 'c', 'd', 'e'].map((n) => c(n, 'running', 'Up 1 hour (unhealthy)'));
+  const [item] = attentionItems({ containers: many });
+  assert.equal(item.to, '#/containers');
+  assert.equal(item.detail, 'a, b, c and 2 more');
+  assert.equal(item.text, '5 containers are unhealthy');
+});
+
+test('projectStates puts partly running projects first', () => {
+  const states = projectStates([
+    c('a1', 'running', '', { project: 'media' }), c('a2', 'running', '', { project: 'media' }),
+    c('b1', 'running', '', { project: 'mon' }), c('b2', 'exited', '', { project: 'mon' }),
+    c('c1', 'exited', '', { project: 'old' }),
+    c('solo', 'running', ''),
+  ]);
+  assert.deepEqual(states, [
+    { name: 'mon', running: 1, total: 2, state: 'partial' },
+    { name: 'media', running: 2, total: 2, state: 'up' },
+    { name: 'old', running: 0, total: 1, state: 'down' },
+  ]);
+});
+
+test('topBy, pushSample and sparkPoints', () => {
+  const list = [c('a', 'running', ''), c('b', 'running', ''), c('z', 'exited', ''), c('d', 'running', '')];
+  const stats = { a: { cpu: 1, memUsed: 30 }, b: { cpu: 5, memUsed: 10 }, z: { cpu: 99 }, d: { cpu: 1, memUsed: 20 } };
+  assert.deepEqual(topBy(list, stats, 'cpu', 2).map((t) => [t.c.name, t.value]), [['b', 5], ['a', 1]]);
+  assert.deepEqual(topBy(list, stats, 'memUsed').map((t) => t.c.name), ['a', 'd', 'b']);
+  assert.deepEqual(pushSample([1, 2, 3], 4, 3), [2, 3, 4]);
+  assert.equal(sparkPoints([5]), '');
+  assert.equal(sparkPoints([0, 10], 100, 20), '0.0,20.0 100.0,0.0');
+  assert.equal(sparkPoints([3, 3], 10, 10), '0.0,0.0 10.0,0.0');
+});

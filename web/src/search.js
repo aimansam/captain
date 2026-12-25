@@ -3,7 +3,8 @@ import { composeHref, href } from './router.js';
 import { portMatches } from './ports.js';
 
 export const PAGES = [
-  ['Containers', href('containers'), 'dashboard list running stopped'],
+  ['Dashboard', href('dashboard'), 'home overview attention health busiest'],
+  ['Containers', href('containers'), 'list running stopped'],
   ['Compose projects', href('compose'), 'stacks'],
   ['New compose project', href('compose', 'new'), 'create stack'],
   ['Ports', href('ports'), 'open published conflicts'],

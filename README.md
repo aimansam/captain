@@ -93,11 +93,12 @@ volumes:
 
 ## Features
 
+- **Dashboard**: the page Captain opens on. The host's figures (running containers, CPU and memory with a 10-minute trend, free disk, security score, updates) sit above one **Needs attention** list of everything that needs you, worst first: unhealthy, restarting or crashed containers, low disk, risky settings, fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions, a new Captain version, images to patch, update, scan or review. Each line links straight to its fix. Beside it: the busiest containers by CPU and memory, compose projects at a glance, the score trend and recent activity.
 - **Security score**: one number out of 100, with a grade from A to F, that sums up container settings, vulnerabilities, updates and the Docker daemon. It shows a 60-day trend and a **Fix first** list of what costs the most points, each with a link to the fix. See [Security score](#security-score).
 - **Security checks**: reviews every container's configuration (privileged, Docker socket mounted, host network, database ports open to the network, root user, no limits...) and the Docker daemon, with a fix hint for each finding. Containers with a high or medium finding get a badge right on the dashboard. See [Security checks](#security-checks).
 - **Vulnerability scan**: scans the images your containers actually use for known CVEs with [Trivy](https://github.com/aquasecurity/trivy). Images are sorted by what to fix first, weighed by how reachable their containers are. Findings are split into system packages and app libraries, can be filtered by severity, kind or "fixable only", and link out to each CVE.
 - **Fix guidance**: each config finding comes with the exact compose change for that service (or the `docker run` flags), ready to copy. Each image shows whether a newer build or version exists, what it would fix before you pull it, a one-click update for compose projects, and which packages to upgrade. When no newer build exists yet, **Patch** upgrades the image's system packages in place with [copa](https://github.com/project-copacetic/copacetic) and stacks the app-library upgrades on top in one combined patched copy. A patched copy can be switched in one click (retag + recreate) and reverted again; Captain also tracks what was fixed and what is new since your last review or scan.
-- **Live overview**: one table of every container with its published ports, status, CPU and memory, grouped by compose project and refreshed every 3 seconds; the running count, CPU, memory, disk and security score sit in the header. Click a container for its details drawer: network use, every port, start on boot, security findings and logs.
+- **Live overview**: one table of every container with its published ports, status, CPU and memory, grouped by compose project and refreshed every 3 seconds. Click a container for its details drawer: network use, every port, start on boot, security findings and logs.
 - **One-click control**: start, stop and restart any container from its row (on hover or the **⋯** menu) or its drawer. Stopping Captain itself is blocked.
 - **Compose projects**: containers are grouped by project, with **Start all** and **Stop all** in each project's **⋯** menu. Down only stops containers; nothing is removed.
 - **Rebuild a project**: one click runs `docker compose up -d --build` with live output, optionally pulling newer images first. Containers whose image or settings changed are recreated; volumes are kept. See [Enabling Rebuild](#enabling-rebuild).
@@ -113,19 +114,21 @@ volumes:
 - **Text size**: the **Aa** button in the top bar makes text smaller or bigger (Compact, Default, Large, Larger), and is remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](web/src/assets/fonts/Inter-LICENSE.txt)).
 - **Light**: one small container, no external database (state is in a bundled SQLite file), no agent.
 
-| Dashboard | Container details and logs |
+| Dashboard: what needs you, worst first | Containers |
 |---|---|
-| ![Dashboard](docs/dashboard-dark.png) | ![Logs](docs/logs.png) |
-| **Security score** | **Config check fix** |
-| ![Security score](docs/security-score.png) | ![Security checks](docs/security.png) |
-| **Vulnerability scan** | **Patch** |
-| ![Vulnerabilities](docs/vulnerabilities.png) | ![Patch](docs/patch.png) |
-| **Compose projects** | **Compose editor: review before saving** |
-| ![Compose projects](docs/compose.png) | ![Compose editor](docs/compose-editor.png) |
-| **Ports** | **Cleanup preview** |
-| ![Ports](docs/ports.png) | ![Cleanup](docs/cleanup.png) |
-| **Rebuild with live output** | **System: disk, Docker, updates, settings, backup, activity** |
-| ![Rebuild](docs/rebuild.png) | ![System](docs/system.png) |
+| ![Dashboard](docs/dashboard-dark.png) | ![Containers](docs/containers.png) |
+| **Container details and logs** | **Security score** |
+| ![Logs](docs/logs.png) | ![Security score](docs/security-score.png) |
+| **Config check fix** | **Vulnerability scan** |
+| ![Security checks](docs/security.png) | ![Vulnerabilities](docs/vulnerabilities.png) |
+| **Patch** | **Compose projects** |
+| ![Patch](docs/patch.png) | ![Compose projects](docs/compose.png) |
+| **Compose editor: review before saving** | **Ports** |
+| ![Compose editor](docs/compose-editor.png) | ![Ports](docs/ports.png) |
+| **Cleanup preview** | **Rebuild with live output** |
+| ![Cleanup](docs/cleanup.png) | ![Rebuild](docs/rebuild.png) |
+| **System: disk, Docker, updates, settings, backup, activity** | |
+| ![System](docs/system.png) | |
 
 ## Where it fits
 

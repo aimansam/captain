@@ -132,6 +132,10 @@ Web (`web/src/`): React app grouped by feature.
   `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
 - `search.js`: the search palette's index and ranking (pure); `days.js`: grouping by day for timelines.
+- `dashboard.js`: pure helpers for the Dashboard, the landing page (`#/`, `#/dashboard`): container
+  health from Docker's status line, the ranked **Needs attention** list (each item links to its
+  fix), compose project states, the busiest containers and the trend lines. A new kind of problem
+  Captain can detect belongs in `attentionItems`, with a test.
 - `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
 - `selfUpdate.js`: pure helpers for the System page's Updates panel (what it says and offers, the
   phase of an update in progress through Captain's restart, result lines).
@@ -143,6 +147,10 @@ Web (`web/src/`): React app grouped by feature.
   Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
   the title and the controls, and inside a `panel strip-panel` they become equal columns across
   the full width. Use it rather than adding rows of stat cards.
+- `components/dashboard/`: the Dashboard page. It reuses what the shell already polls (containers,
+  stats, security counts, Captain's update status) and fetches only disk space and activity itself;
+  the shell keeps the CPU and memory samples for its trend lines. The header stat strip lives here,
+  not on Containers.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
