@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 - **Dashboard**: Captain now opens on a Dashboard. The host's figures (running containers, CPU and memory with a 10-minute trend line, free disk, security score, updates) sit above a **Needs attention** list of everything that needs you, worst first, each with a link to its fix: unhealthy, restarting or crashed containers, low disk, risky settings, images with fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions and a new Captain version, then images to patch, update, scan or review. Beside it are the busiest containers, compose projects at a glance, the security score trend and recent activity
 - The figures moved from the Containers header to the Dashboard, so the container list starts higher up
