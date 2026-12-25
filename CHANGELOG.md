@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 - **Settings page**: a new **Settings** page (admins only) changes Captain's settings from the browser, used straight away without a restart: scan interval and database mirrors, the health check after updates and rebuilds, patch age and free disk limits, BuildKit, release checks, HTTPS cookie and reverse proxy, the notification webhook, API and CI tokens (with **Generate**), and how long Activity is kept. A value set here replaces the one in `.env`, and **use .env** goes back to it. Secrets are never shown again, only whether they are set. Read-only mode, the health-check policy and single sign-on stay on the host. Every change is recorded in Activity, without its value
 - **Change the password in Captain**: the sign-in password can be changed on the Settings page (the current one is needed). It is stored hashed, signs out every other browser, and replaces `ADMIN_PASSWORD` from `.env`. Forgot it: `docker exec captain node src/reset-password.js`, then restart Captain
