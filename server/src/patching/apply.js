@@ -1,5 +1,5 @@
 import { validImageId, validRef } from '../security/scanner.js';
-import { backupRef, canonicalRef, patchedRefFor, tagParts } from './refs.js';
+import { backupRef, canonicalRef, isBackupTag, patchedRefFor, tagParts } from './refs.js';
 import { recreateCommand } from '../deploy/rebuild.js';
 import { explainFailure } from '../core/jobError.js';
 import { deployPolicy } from '../core/policy.js';
@@ -10,7 +10,7 @@ import { settleHealth } from '../deploy/deploy.js';
 export function createApply(ctx) {
   const { docker, httpError } = ctx;
 
-  const isBackupRef = (ref) => Object.values(ctx.patchState.applied)
+  const isBackupRef = (ref) => isBackupTag(ref) || Object.values(ctx.patchState.applied)
     .some((e) => Object.keys(e.tags || {}).some((k) => backupRef(k) === ref));
 
   // Tag `imageId` as `ref`, untagging any other image already on that tag first: Docker 29's

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { evaluateDeployHealth, settleHealth } from '../src/deploy/deploy.js';
 import { createApply } from '../src/patching/apply.js';
 import { createPatchState } from '../src/patching/patch-state.js';
+import { isBackupTag } from '../src/patching/refs.js';
+import { createImageTargets } from '../src/security/targets.js';
+import { createCleanup } from '../src/containers/cleanup.js';
 
 const ORIG = `sha256:${'a'.repeat(64)}`;
 const PATCHED = `sha256:${'b'.repeat(64)}`;
@@ -160,4 +163,85 @@ test('a reverted copy is declined, and switching to it on purpose clears that', 
   await ctx.apply.applyPatchNow({ imageId: ORIG, source: 'app' });
   assert.equal(patchState.isDeclined(ORIG, PATCHED), false);
   await ctx.apply.awaitSwitch(ORIG);
+});
+
+// A host where a switch retagged app:1 but couldn't recreate the container (its compose folder
+// isn't mounted), and the patched copy was then deleted: the container still runs the original,
+// which only its backup tag names.
+function lostSwitch({ applied = true } = {}) {
+  const tags = new Map([['app:1-original', ORIG]]);
+  const ids = new Set([ORIG]);
+  const removed = [];
+  const image = (name) => ({
+    inspect: async () => {
+      const id = ids.has(name) ? name : tags.get(name);
+      if (!id) throw Object.assign(new Error('no such image'), { statusCode: 404 });
+      return { Id: id, RepoTags: [...tags].filter(([, v]) => v === id).map(([k]) => k) };
+    },
+    tag: async ({ repo, tag }) => { tags.set(`${repo}:${tag}`, ids.has(name) ? name : tags.get(name)); },
+    remove: async () => { removed.push(name); tags.delete(name); },
+  });
+  const docker = {
+    getImage: image,
+    listContainers: async () => [{
+      Id: 'c1', Names: ['/app-web-1'], Image: ORIG, ImageID: ORIG, State: 'running',
+      Labels: { [PROJECT_LABEL]: 'app', 'com.docker.compose.service': 'web' },
+    }],
+    listImages: async () => [...ids].map((id) => ({ Id: id, RepoTags: [...tags].filter(([, v]) => v === id).map(([k]) => k), RepoDigests: [] })),
+  };
+  const patchState = createPatchState({ dataDir: null });
+  if (applied) patchState.applied[ORIG] = { source: 'app', patchedId: PATCHED, tags: { 'app:1': ORIG }, projects: ['app'], at: Date.now() };
+  const forgotten = [];
+  const ctx = {
+    docker, PROJECT_LABEL, patchState, isSelf: () => false,
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+    patches: { patcher: { forget: (k) => forgotten.push(k), get: () => null }, appPatcher: { forget: () => {}, get: () => null } },
+  };
+  ctx.apply = createApply(ctx);
+  ctx.targets = createImageTargets(ctx);
+  return { ctx, tags, removed, patchState, forgotten };
+}
+
+test('backup tags are never an image name, even with no switch to say so', async () => {
+  assert.equal(isBackupTag('app:1-original'), true);
+  assert.equal(isBackupTag('registry:5000/app:1-original-original'), true);
+  assert.equal(isBackupTag('app:1'), false);
+  assert.equal(isBackupTag('original/app:1'), false);
+  const { ctx } = lostSwitch({ applied: false });
+  const [t] = await ctx.targets.imageTargets(true);
+  assert.deepEqual(t.refs, [], 'app:1-original is not a name to patch or update by');
+});
+
+test('a lost switch puts the original back on its tag instead of leaving only the backup', async () => {
+  const { ctx, tags, patchState, forgotten } = lostSwitch();
+  const [t] = await ctx.targets.imageTargets(true);
+  assert.deepEqual(Object.keys(patchState.applied), [], 'the switch is forgotten');
+  assert.deepEqual(forgotten, [ORIG]);
+  assert.equal(tags.get('app:1'), ORIG, 'app:1 names the running image again');
+  assert.equal(tags.has('app:1-original'), false, 'the backup tag is gone');
+  assert.deepEqual(t.refs, ['app:1'], 'the next patch is named app:1-patched, not app:1-original-patched');
+});
+
+test('cleanup never offers or removes an image a patch switch still needs', async () => {
+  const OTHER = `sha256:${'c'.repeat(64)}`;
+  const patchState = createPatchState({ dataDir: null });
+  patchState.applied[ORIG] = { source: 'os', patchedId: PATCHED, tags: { 'app:1': ORIG }, at: Date.now() };
+  const images = [ORIG, PATCHED, OTHER].map((Id) => ({ Id, RepoTags: [], RepoDigests: [], Size: 1 }));
+  const removed = [];
+  const docker = {
+    listContainers: async () => [],
+    listImages: async ({ filters } = {}) => (filters ? [] : images),
+    listNetworks: async () => [],
+    df: async () => ({}),
+    getImage: (id) => ({ inspect: async () => ({ Id: id, RepoTags: [], Size: 1 }), remove: async () => { removed.push(id); } }),
+  };
+  const cleanup = createCleanup({
+    docker, patchState, isSelf: () => false, formatBytes: String, PROJECT_LABEL, actionLog: { add: () => {} },
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+  });
+  const preview = await cleanup.cleanupPreview();
+  assert.deepEqual(preview.unusedImages.map((i) => i.id), [OTHER], 'not the patched copy nobody runs yet, nor the original');
+  const r = await cleanup.cleanupRun({ unusedImages: [PATCHED, OTHER] });
+  assert.deepEqual(removed, [OTHER]);
+  assert.match(r.failed[0], /patch switch still needs it/);
 });

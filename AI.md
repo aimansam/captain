@@ -22,7 +22,13 @@ expose the same backend namespace and behavior.
 - Every state-changing operation must be refused in `READ_ONLY` mode. The same rule applies to
   background jobs, scheduled actions, and operations the web UI offers.
 - Any operation that replaces an image must record what it replaced so it can be reverted. A
-  patch keeps the previous image under `<tag>-original` and switches to `<tag>-patched`.
+  patch keeps the previous image under `<tag>-original` and switches to `<tag>-patched`. A
+  `-original` tag (`isBackupTag` in `patching/refs.js`) is never an image's name to patch, check
+  or switch, with or without a switch record: naming a patch after one backed it up again on each
+  round (`app:1-original-original-…`). Cleanup never offers or removes the originals or the
+  patched copies of active switches (`keptForPatches`): a copy whose containers weren't recreated
+  looks unused but is still needed. When a switched tag is gone altogether, `targets.js` puts the
+  original back on it before forgetting the switch.
 - Servers must never log or expose secrets (`ADMIN_PASSWORD`, `SESSION_SECRET`, cookies, Docker
   credentials). Never commit `.env`. Child processes get a minimal environment built for them
   (`childEnv()` in `deploy/rebuild.js` for compose, `scanEnv()` for Trivy, an explicit `env` for

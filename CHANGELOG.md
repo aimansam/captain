@@ -5,9 +5,7 @@
 - **Adopt into Compose**: a compose project whose compose files were moved or deleted on the host (so Captain couldn't rebuild, patch or recreate it) gets an **Adopt** button on the Compose tab. Captain writes a `compose.yaml` from what its containers run (image, command, environment, ports, volumes, networks, restart policy, limits, healthcheck, labels), keeping only what differs from the image and keeping volume and network names so the data stays. Environment values go in a private `.env`. You review and edit both, `docker compose config` checks them, and **Adopt and deploy** puts them in the stacks folder and runs `docker compose up -d`, which takes over the containers under the same project name. Afterwards it's a project like any other
 - A project whose folder is gone now says so ("moved or deleted on the host") instead of asking you to mount it, when Captain can see the folder it was in
 - New `.env` files written by Captain are readable only by their owner
-
-## Unreleased
-
+- **Fixed: a patch could keep re-patching its own backup**: when a switch couldn't recreate the containers (their compose folder isn't mounted in Captain), the patched copy looked unused and Cleanup offered to remove it. Removing it made Captain forget the switch with the original image named only by its `-original` backup tag, and the next patch was named after that tag, adding another `-original` each round (`app:latest-original-original-…`). Cleanup now keeps the patched copy of an active switch, a `-original` tag is never used as an image's name, and a switched tag that disappeared gets the original image back. Leftover `-original-original` tags from earlier versions can be removed by hand; see the troubleshooting guide
 - Docs: troubleshooting covers signing in and the setup code, and no longer says Captain can't update itself; the backup guide lists what backups leave out; the architecture code map and roadmap include the Settings page, first-run setup and self-update
 
 ## 0.13.0

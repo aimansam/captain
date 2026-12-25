@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { validImageId, validRef } from './scanner.js';
-import { canonicalRef, patchedRefFor } from '../patching/refs.js';
+import { canonicalRef, isBackupTag, patchedRefFor } from '../patching/refs.js';
 import { composeSpec, isRebuildable } from '../deploy/rebuild.js';
 import { isActive } from '../containers/states.js';
 
@@ -77,7 +77,19 @@ export function createImageTargets(ctx) {
           delete ctx.patchState.applied[key];
           ctx.patches.patcher.forget(key);
           changed = true;
-          ctx.apply.removeBackups(e?.tags || {}).catch(() => {});
+          // A tag that is gone altogether (its patched copy was deleted) rather than moved to a newer
+          // image: put the original back on it, so the containers' image keeps its name. Otherwise
+          // only its backup tag would be left, and the next patch would be named after that.
+          const missing = Object.fromEntries(Object.entries(e?.tags || {})
+            .filter(([tag, id]) => validRef(tag) && !isBackupTag(tag) && !tagToId.has(canonicalRef(tag)) && byId.has(id)));
+          const restored = await ctx.apply.restoreTags(missing).catch(() => []);
+          for (const tag of restored) {
+            const id = missing[tag];
+            tagToId.set(canonicalRef(tag), id);
+            if (!byId.get(id).tags.includes(canonicalRef(tag))) byId.get(id).tags.push(canonicalRef(tag));
+          }
+          if (restored.length) console.warn(`[patch] put the original image back on ${restored.join(', ')}`);
+          await ctx.apply.removeBackups(e?.tags || {}).catch(() => {});
           continue;
         }
         appliedEntries.push([key, e]);
@@ -114,13 +126,14 @@ export function createImageTargets(ctx) {
         mounts: (c.Mounts || []).map((m) => ({ type: m.Type, source: m.Source || null, name: m.Name || null })),
       });
       // What the container was started from: the tag to check for updates, even if it moved since.
-      if (isRef(c.Image) && !t.refs.includes(c.Image)) t.refs.push(c.Image);
+      if (isRef(c.Image) && !isBackupTag(c.Image) && !t.refs.includes(c.Image)) t.refs.push(c.Image);
     }
-    for (const t of byId.values()) for (const tag of t.tags) if (!t.refs.includes(tag)) t.refs.push(tag);
+    // Backup tags (<tag>-original) are never a name to patch or check for updates by.
+    for (const t of byId.values()) for (const tag of t.tags) if (!isBackupTag(tag) && !t.refs.includes(tag)) t.refs.push(tag);
     for (const t of byId.values()) {
       const ap = ctx.patchState.for(t.imageId);
       if (!ap) continue;
-      const refs = Object.keys(ap.tags || {}).filter(validRef);
+      const refs = Object.keys(ap.tags || {}).filter((r) => validRef(r) && !isBackupTag(r));
       t.refs = [...refs, ...t.refs.filter((r) => !refs.includes(r))];
     }
     for (const t of byId.values()) {
