@@ -204,11 +204,12 @@ function Backup({ readOnly }) {
   );
 }
 
-function Activity({ readOnly, onUnauthorized }) {
+function Activity({ readOnly, onUnauthorized, group: linkedGroup }) {
   const [actions, setActions] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [group, setGroup] = useState('all');
+  const [group, setGroup] = useState(linkedGroup || 'all');
+  useEffect(() => { if (linkedGroup) setGroup(linkedGroup); }, [linkedGroup]);
   const [rolling, setRolling] = useState('');
   const [log, setLog] = useState(null);
 
@@ -254,7 +255,7 @@ function Activity({ readOnly, onUnauthorized }) {
         toolbar={items.length > 0 && (
           <FilterChips label="Show" value={group} onChange={setGroup}
             items={ACTIVITY_GROUPS.map(([k, label]) => [k, label, k === 'all' ? null : counts[k], k === 'failed' && counts.failed ? 'bad' : undefined])
-              .filter(([k, , n]) => k === 'all' || n > 0)} />
+              .filter(([k, , n]) => k === 'all' || n > 0 || k === group)} />
         )}
         loading={loading} error={error} onRetry={load}
         rolling={rolling} readOnly={readOnly} onRollback={rollback} onLog={setLog}
@@ -268,7 +269,7 @@ function Activity({ readOnly, onUnauthorized }) {
 }
 
 /** Host things: disk and cleanup, Docker, Captain and its settings, backup, and every action. */
-export default function SystemPage({ readOnly, onUnauthorized }) {
+export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
   const [cleanup, setCleanup] = useState(false);
@@ -283,6 +284,10 @@ export default function SystemPage({ readOnly, onUnauthorized }) {
     }
   }, [onUnauthorized]);
   useEffect(() => { load(); }, [load]);
+  // A link such as #/system/updates or #/system/activity/failed scrolls to that panel once it's there.
+  useEffect(() => {
+    if (info && focus) document.getElementById(`sys-${focus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [info, focus, group]);
 
   if (error && !info) return <p className="banner">{error}</p>;
   if (!info) return <p className="muted">Loading…</p>;
@@ -307,12 +312,12 @@ export default function SystemPage({ readOnly, onUnauthorized }) {
         </div>
         <div className="sys-col">
           <Captain c={captain} />
-          <UpdatePanel readOnly={readOnly} onUnauthorized={onUnauthorized} />
+          <div id="sys-updates" className="sys-anchor"><UpdatePanel readOnly={readOnly} onUnauthorized={onUnauthorized} /></div>
           <Backup readOnly={readOnly} />
         </div>
       </div>
       <Settings settings={info.settings} />
-      <Activity readOnly={readOnly} onUnauthorized={onUnauthorized} />
+      <div id="sys-activity" className="sys-anchor"><Activity readOnly={readOnly} onUnauthorized={onUnauthorized} group={group} /></div>
       {cleanup && <CleanupModal onClose={() => { setCleanup(false); load(); }} />}
     </>
   );

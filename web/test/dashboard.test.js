@@ -41,6 +41,11 @@ test('attentionItems ranks problems first and links each to its fix', () => {
   assert.equal(items[1].detail, 'job (1)');
   assert.equal(items.find((i) => i.key === 'failed').detail, 'patch redis');
   assert.equal(items.find((i) => i.key === 'config').to, '#/security/config');
+  assert.equal(items.find((i) => i.key === 'ports').to, '#/ports/conflicts');
+  assert.equal(items.find((i) => i.key === 'failed').to, '#/system/activity/failed');
+  assert.equal(items.find((i) => i.key === 'captain').to, '#/system/updates');
+  assert.equal(items.find((i) => i.key === 'patchable').to, '#/patch/patchable');
+  assert.deepEqual(items[1].links, [{ label: 'job (1)', to: '#/containers/job/logs' }]);
   assert.equal(items.find((i) => i.key === 'updates').text, '1 image has a newer build or version');
   assert.ok(items.every((i) => i.to.startsWith('#/') && i.action));
 });
@@ -50,10 +55,12 @@ test('attentionItems is empty when all is well', () => {
   assert.deepEqual(attentionItems(), []);
 });
 
-test('several containers link to the list and name a few', () => {
+test('several containers: the first one’s logs, and a logs link for each', () => {
   const many = ['a', 'b', 'c', 'd', 'e'].map((n) => c(n, 'running', 'Up 1 hour (unhealthy)'));
   const [item] = attentionItems({ containers: many });
-  assert.equal(item.to, '#/containers');
+  // The button opens the first one's logs; each container has its own link to its logs.
+  assert.equal(item.to, '#/containers/a/logs');
+  assert.deepEqual(item.links.map((l) => l.to), ['a', 'b', 'c', 'd', 'e'].map((n) => `#/containers/${n}/logs`));
   assert.equal(item.detail, 'a, b, c and 2 more');
   assert.equal(item.text, '5 containers are unhealthy');
 });

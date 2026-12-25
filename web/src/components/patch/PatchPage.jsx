@@ -40,9 +40,11 @@ function Section({ title, hint, children, actions }) {
 }
 
 /** Everything about patching images: what needs attention, can be patched, is running, is in use. */
-export default function PatchPage({ readOnly, imageId }) {
+export default function PatchPage({ readOnly, imageId, view: linkedView }) {
   const { images, status, error, setError, load, mergeProgress, scanning, patching } = useSecurity();
-  const [view, setView] = useState('all');
+  const [view, setView] = useState(linkedView || 'all');
+  // A link such as #/patch/attention opens one section.
+  useEffect(() => { if (linkedView) setView(linkedView); }, [linkedView]);
   const [picked, setPicked] = useState(() => new Set());
   const [autoSwitch, setAutoSwitch] = useState(true);
   const [working, setWorking] = useState(() => new Set());

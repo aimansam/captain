@@ -171,12 +171,12 @@ function Shell({ onLogout, readOnly, demo }) {
           series={series} onUnauthorized={onLogout} />
       )}
 
-      {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} />}
+      {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} view={page.view} />}
 
-      {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} />}
+      {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} focus={page.focus} group={page.group} />}
 
       {view === 'ports' && (
-        <PortsView containers={containers} onShow={(name) => go('containers', name)} />
+        <PortsView containers={containers} filter={page.filter} onShow={(name) => go('containers', name)} />
       )}
 
       {view === 'containers' && (

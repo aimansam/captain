@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Dashboard links go where they say**: each container in a **Needs attention** item links to its own logs, and **Logs** opens the first one's logs instead of the container list (which hid restarting and stopped containers). The other items open their page already filtered: Patch on **Needs attention** or **Patchable**, Ports on **Conflicts**, System scrolled to **Updates**, or to **Activity** showing only failed actions
+
 ## 0.10.0
 
 - **Dashboard**: Captain now opens on a Dashboard. The host's figures (running containers, CPU and memory with a 10-minute trend line, free disk, security score, updates) sit above a **Needs attention** list of everything that needs you, worst first, each with a link to its fix: unhealthy, restarting or crashed containers, low disk, risky settings, images with fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions and a new Captain version, then images to patch, update, scan or review. Beside it are the busiest containers, compose projects at a glance, the security score trend and recent activity
