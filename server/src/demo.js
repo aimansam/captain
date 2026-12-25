@@ -17,6 +17,7 @@ import { buildSystemInfo, latestRelease } from './core/system-info.js';
 import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
 import { RELEASES_URL, planUpdate, validSettings } from './core/self-update.js';
+import { isActive } from './containers/states.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -253,7 +254,7 @@ export async function projectAction(project, action) {
   if (!['up', 'down'].includes(action)) throw err(400, 'bad action');
   const members = state.filter((c) => c.project === project);
   if (!members.length) throw err(404, 'project not found');
-  const targets = members.filter((c) => (action === 'down' ? c.state === 'running' : c.state !== 'running'));
+  const targets = members.filter((c) => (action === 'down' ? isActive(c.state) && !c.self : !isActive(c.state)));
   targets.forEach((c) => {
     c.state = action === 'down' ? 'exited' : 'running';
     c.stoppedAt = action === 'down' ? Date.now() : null;
@@ -282,7 +283,7 @@ export async function logs(id, tail = 200) {
 }
 
 export async function cleanupPreview() {
-  const stopped = state.filter((c) => c.state !== 'running' && !c.self);
+  const stopped = state.filter((c) => !isActive(c.state) && !c.self);
   return {
     staleDays: STALE_DAYS,
     dataWarnBytes: DATA_WARN_BYTES,
@@ -312,7 +313,7 @@ export async function cleanupRun(body = {}) {
   for (const id of list(body.containers)) {
     const c = state.find((x) => x.id === id);
     if (!c) continue;
-    if (c.state === 'running' || c.self) { failed.push(`container ${c.name}: container is running`); continue; }
+    if (isActive(c.state) || c.self) { failed.push(`container ${c.name}: container is running`); continue; }
     state = state.filter((x) => x.id !== id);
     removed.containers += 1;
     freed.containers += c.size;

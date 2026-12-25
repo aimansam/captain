@@ -13,6 +13,7 @@ import SystemPage from './components/system/SystemPage.jsx';
 import DashboardPage from './components/dashboard/DashboardPage.jsx';
 import { pushSample } from './dashboard.js';
 import { portMatches } from './ports.js';
+import { isActive } from './containerState.js';
 import Rail from './components/layout/Rail.jsx';
 import TopBar, { SecurityTabs } from './components/layout/TopBar.jsx';
 import Login from './components/layout/Login.jsx';
@@ -113,7 +114,8 @@ function Shell({ onLogout, readOnly, demo }) {
     const map = new Map();
     const q = query.trim().toLowerCase();
     const visible = containers.filter((c) =>
-      (filter === 'all' || (filter === 'running') === (c.state === 'running')) &&
+      // Running, as in `docker ps`, includes restarting and paused containers: they aren't stopped.
+      (filter === 'all' || (filter === 'running') === isActive(c)) &&
       (!q || c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q) ||
         (c.project || '').toLowerCase().includes(q) || portMatches(c.ports, q, c.internal || [])));
     for (const c of visible) {
@@ -125,7 +127,7 @@ function Shell({ onLogout, readOnly, demo }) {
       a === 'standalone' ? 1 : b === 'standalone' ? -1 : a.localeCompare(b));
   }, [containers, query, filter]);
 
-  const running = containers.filter((c) => c.state === 'running').length;
+  const running = containers.filter(isActive).length;
   const filterCount = { running, stopped: containers.length - running, all: containers.length };
 
   const handlers = {

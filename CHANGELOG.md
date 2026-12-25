@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Stop works on restarting containers**: a container in a crash loop is `restarting` between attempts, and Captain only stopped `running` ones, so **Stop all** skipped it (and hid itself when nothing else was running) and its row offered **Start** instead of **Stop**. Docker then kept restarting it. Stop now covers restarting and paused containers on the Containers and Compose pages, the **Running** filter lists them as `docker ps` does, and a project with one in a loop shows as partly running instead of stopped
+
 ## 0.10.1
 
 - **Dashboard links go where they say**: each container in a **Needs attention** item links to its own logs, and **Logs** opens the first one's logs instead of the container list (which hid restarting and stopped containers). The other items open their page already filtered: Patch on **Needs attention** or **Patchable**, Ports on **Conflicts**, System scrolled to **Updates**, or to **Activity** showing only failed actions

@@ -1,5 +1,6 @@
 import { fmtBytes } from '../../api.js';
 import { composeHref } from '../../router.js';
+import { isActive } from '../../containerState.js';
 import { Logs, Play, Restart, Shield } from '../layout/Icons.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import PortChip from './PortChip.jsx';
@@ -42,7 +43,8 @@ export function Meter({ label, value, pct, className = '' }) {
 
 /** What can be done to a container, for its ⋯ menu (and the drawer's). */
 export function containerMenu(c, { readOnly, onOpen, onLogs, onAction, onAutoStart, onRisk }) {
-  const running = c.state === 'running';
+  // Restarting and paused containers get Stop too: a crash loop goes on until it is stopped.
+  const running = isActive(c);
   const autoStart = c.restart !== 'no';
   return [
     onOpen && { label: 'Details', onSelect: () => onOpen(c) },
@@ -58,8 +60,8 @@ export function containerMenu(c, { readOnly, onOpen, onLogs, onAction, onAutoSta
 
 export default function ContainerRow({ c, stat, busy, readOnly, ...handlers }) {
   const { onOpen, onAction, onLogs, onRisk } = handlers;
-  const running = c.state === 'running';
-  const live = running && stat;
+  const running = isActive(c);
+  const live = c.state === 'running' && stat;
   const memPct = live && stat.memLimit ? Math.min((stat.memUsed / stat.memLimit) * 100, 100) : 0;
   const cpuPct = live ? Math.min(stat.cpu, 100) : 0;
   // A click anywhere on the row opens the drawer, except on its own links and buttons.

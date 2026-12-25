@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { COMPOSE_MAX_BYTES, createFsComposeIo } from './compose-editor.js';
+import { isActive } from '../containers/states.js';
 
 // The Compose tab: every compose project Captain can see, new projects in one stacks folder
 // (COMPOSE_ROOT), and deleting projects that live there.
@@ -72,6 +73,8 @@ export function createComposeProjects({
 
   function describe({ project, spec, self = false, containers = [] }) {
     const running = containers.filter((c) => c.state === 'running').length;
+    // Also restarting and paused ones: the containers Stop acts on.
+    const active = containers.filter((c) => isActive(c.state)).length;
     const total = containers.length;
     const reachable = Boolean(spec && io.exists(spec.dir) && spec.files.every((f) => io.exists(f)));
     const reason = !spec
@@ -87,8 +90,9 @@ export function createComposeProjects({
       inRoot: inRoot(spec?.dir),
       self: Boolean(self),
       running,
+      active,
       total,
-      state: !total ? 'not started' : running === total ? 'running' : running ? 'partly running' : 'stopped',
+      state: !total ? 'not started' : running === total ? 'running' : active ? 'partly running' : 'stopped',
       reachable,
       editable: reachable && !reason,
       reason: reason || null,

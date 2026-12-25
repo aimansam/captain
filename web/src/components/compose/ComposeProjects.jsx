@@ -139,8 +139,8 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
 
 function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete }) {
   const menu = readOnly ? [] : [
-    p.total > 0 && p.running < p.total && { label: 'Start', onSelect: () => onAction(p, 'up'), disabled: busy },
-    p.running > 0 && !p.self && { label: 'Stop', onSelect: () => onAction(p, 'down'), disabled: busy },
+    p.total > 0 && p.active < p.total && { label: 'Start', onSelect: () => onAction(p, 'up'), disabled: busy },
+    p.active > 0 && !p.self && { label: 'Stop', onSelect: () => onAction(p, 'down'), disabled: busy },
     p.canDeploy && p.total > 0 && { label: 'Rebuild…', onSelect: onRebuild, disabled: busy },
     p.canDeploy && p.total === 0 && { label: 'Deploy', onSelect: () => onAction(p, 'deploy'), disabled: busy },
     p.canDelete && editing && { label: 'Delete…', onSelect: onDelete, danger: true, disabled: busy },

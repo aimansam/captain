@@ -1,5 +1,6 @@
 import { fmtBytes } from '../../api.js';
 import { composeHref } from '../../router.js';
+import { isActive } from '../../containerState.js';
 import Drawer from '../layout/Drawer.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import { Restart, Play, Stop } from '../layout/Icons.jsx';
@@ -41,7 +42,7 @@ export default function ContainerDrawer({ name, c, stat, tab, busy, readOnly, on
     );
   }
   const { onAction, onAutoStart, onRisk } = handlers;
-  const running = c.state === 'running';
+  const running = isActive(c);
   const autoStart = c.restart !== 'no';
   const actions = !readOnly && (running ? (
     <>
