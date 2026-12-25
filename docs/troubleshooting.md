@@ -19,7 +19,7 @@ Restart Captain, then open the image and click **Retry recreate**. Containers st
 
 ## Updates are advisory
 
-Captain no longer has **Update all** or automatic/scheduled updates; apply newer images through your CI/CD pipeline or compose and use **Patch** when no newer image exists. Newer versions (including `latest`) need a compose tag change; Captain only reads registry metadata and compare-scans. **Captain itself** cannot rebuild its own container; use the install script or `docker compose up -d --build` on the host.
+Captain no longer has **Update all** or automatic/scheduled updates; apply newer images through your CI/CD pipeline or compose and use **Patch** when no newer image exists. Newer versions (including `latest`) need a compose tag change; Captain only reads registry metadata and compare-scans. **Captain itself** is different: it updates from the **Updates** panel on its System page (see the README's *Updating Captain*).
 
 ## Image replaced outside Captain / vulnerability counts changed
 
@@ -58,6 +58,14 @@ After a switch Captain watches the recreated containers for about 20 seconds. If
 ## Patch backup / untagged images
 
 Replaced images are kept under `<tag>-original` backup tags and hidden from Cleanup while the switch is active. Use **Rollback/Revert** to restore them; once reverted, the backup tag is removed. Stop or remove containers still running old layers (marked **recreate pending**) so the patch takes effect and old images can be cleaned up.
+
+## Signing in and the setup code
+
+- **Where's the setup code?** A Captain with no password prints it when it starts: `docker logs captain` and look for the last `Setup code:` line. `install.sh` prints it too.
+- **"Too many wrong setup codes"**: after 5 wrong tries Captain makes a new code and prints it in its log; run `docker logs captain` again and use the newest one.
+- **"Captain is already set up"**: a password exists (from the setup, the Settings page or `ADMIN_PASSWORD`); sign in with it.
+- **Forgot the password**: `docker exec captain node src/reset-password.js`, then `docker restart captain`. Captain then takes `ADMIN_PASSWORD` again if your `.env` has one, or prints a new setup code.
+- **Everyone was signed out**: changing the password signs out every other browser. Sessions otherwise survive restarts, since Captain keeps its session key in `/data`; a new data volume (or a changed `SESSION_SECRET`) signs everyone out.
 
 ## Debugging checklist
 

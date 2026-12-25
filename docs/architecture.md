@@ -18,19 +18,26 @@ server/src/
   index.js / app.js          entry points, HTTP server
   docker.js                  composition root + public backend namespace
   demo.js                    parallel in-memory backend (demo + tests)
-  http/                      routes.js, auth.js
+  http/                      routes.js, auth.js (session sign-in, tokens, the first-run setup),
+                             settings-routes.js (Settings page API)
   core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
                              notify, jobError, policy, system-info (System page),
-                             self-update (pure: update plan, helper scripts, pinned edit)
-  containers/                containers, cleanup, cleanup-rules, ports
+                             self-update (pure: update plan, helper scripts, pinned edit),
+                             settings (saved settings, password, first setup), captain-config
+                             (pure: install.sh's .env and compose file), first-run (kept
+                             session key, one-time setup code)
+  containers/                containers, cleanup, cleanup-rules, ports, states
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates, compose-editor
                              (view/save/history/restore, .env), compose-text
                              (pure line edits for fix and image proposals),
                              compose-projects (Compose tab: list, create, delete),
-                             self-update (release check, helper containers, auto update)
+                             self-update (release check, helper containers, auto update),
+                             captain-config (Captain's own container settings: apply
+                             through the helper, confirm or go back)
   security/                  scanner, security, security-config, security-read,
-                             security-image, review, remedy, targets, updates, score
+                             security-image, review, remedy, targets, updates, score,
+                             engines (npm fixes checked against the image's Node)
   patching/                  patching, patch, patch-state, apply, refs
   catalog/                   catalog, audit
 ```
@@ -63,7 +70,8 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 web/src/
   main.jsx / App.jsx         entry + shell
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
-                             search.js, days.js, selfUpdate.js, dashboard.js
+                             search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
+                             containerState.js
   hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap,
                              useRowNav, useUpdateStatus
   components/
@@ -78,13 +86,15 @@ web/src/
     dashboard/               DashboardPage (landing page: figures, needs attention,
                              busiest, projects, score trend, recent activity)
     patch/                   PatchPage, PatchDrawer
-    system/                  SystemPage (disk, Docker, Captain, settings, backup, activity),
+    system/                  SystemPage (disk, Docker, Captain, backup, activity),
                              UpdatePanel (updating Captain itself, automatic switch)
     deploy/                  Updates (advisory update list), UpdateHistory
                              (RecentActions for Changes, StarterTemplates)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
     compose/                 ComposeProjects (Compose tab: list, new project, delete),
                              ComposeEditor (view, edit, review diff, history/restore)
+    settings/                SettingsPage, LiveSettings, PasswordPanel, ContainerPanel,
+                             ConfirmBanner (keep a new address), Onboarding (first setup)
 ```
 
 `usePolling` centralises the interval + focus/visibility refresh loop; `useSecurity` owns the
