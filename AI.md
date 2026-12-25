@@ -36,6 +36,9 @@ expose the same backend namespace and behavior.
 - Add a line under `## Unreleased` in `CHANGELOG.md` for user-visible changes (create the heading
   at the top if the last release removed it). Update README/docs when behavior, API,
   configuration, or workflows change.
+- Update this guide in the same change whenever development changes what it describes: a new
+  module, page, script, workflow, convention or verification step, or a rule that no longer holds.
+  Work isn't finished until `AI.md` matches the code.
 - A new setting goes everywhere a user sets it: `.env.example`, the `environment:` list in
   `docker-compose.yml`, the `.env` template and generated compose file in `scripts/install.sh`,
   and the README configuration table. Do not leave settings that no longer do anything.
@@ -75,7 +78,7 @@ cd web && npm test && npm run lint && npm run build
   bug fix and new API behavior. Tests must pass without a Docker daemon.
 - Web tests use `node:test` for pure browser helpers; UI changes should still be tested through
   lint and a production build, and checked in a browser for layout/responsive behavior.
-- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh`
+- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh scripts/build-go-tool.sh`
   in CI; keep them POSIX `sh`.
 - CI builds the image and runs `scripts/scan-image.sh captain:ci`, which scans it with the Trivy
   it bundles and fails on fixable high or critical findings in its Alpine and Node packages
