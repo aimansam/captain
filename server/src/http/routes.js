@@ -174,6 +174,12 @@ export function createRoutes(d) {
     const b = req.body || {};
     res.json(await d.composeDelete(project(req), { confirm: b.confirm, volumes: b.volumes === true }));
   }));
+  // Adopt into Compose: a project whose compose files are gone gets a new one from its containers.
+  r.get('/compose/projects/:name/adopt', wrap(async (req, res) => res.json(await d.composeAdoptPreview(project(req)))));
+  r.post('/compose/projects/:name/adopt', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await d.composeAdopt(project(req), { content: b.content, env: b.env ?? '', deploy: b.deploy !== false, dryRun: b.dryRun === true }));
+  }));
 
   r.post('/projects/:name/:action', wrap(async (req, res) => {
     res.json(await d.projectAction(req.params.name, req.params.action));

@@ -79,6 +79,8 @@ export const api = {
   composeProjects: () => json('/compose'),
   composeCreate: (body) => json('/compose/projects', { method: 'POST', body: JSON.stringify(body) }),
   composeDeletePreview: (name) => json(`/compose/projects/${encodeURIComponent(name)}/delete`),
+  composeAdoptPreview: (name) => json(`/compose/projects/${encodeURIComponent(name)}/adopt`),
+  composeAdopt: (name, body) => json(`/compose/projects/${encodeURIComponent(name)}/adopt`, { method: 'POST', body: JSON.stringify(body) }),
   composeDelete: (name, body) =>
     json(`/compose/projects/${encodeURIComponent(name)}/delete`, { method: 'POST', body: JSON.stringify(body) }),
   securityChecks: () => json('/security/checks'),

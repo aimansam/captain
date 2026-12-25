@@ -31,7 +31,8 @@ server/src/
                              environments, templates, compose-editor
                              (view/save/history/restore, .env), compose-text
                              (pure line edits for fix and image proposals),
-                             compose-projects (Compose tab: list, create, delete),
+                             compose-projects (Compose tab: list, create, delete,
+                             adopt), adopt (pure: a compose file from docker inspect),
                              self-update (release check, helper containers, auto update),
                              captain-config (Captain's own container settings: apply
                              through the helper, confirm or go back)

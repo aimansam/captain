@@ -47,8 +47,23 @@ const err = (status, message) => Object.assign(new Error(message), { status });
 
 export const validProjectName = (name) => NAME_RE.test(name);
 
-// Compose records where a project was started from in container labels.
+// A project adopted into the stacks folder whose containers still name their old, missing folder
+// (Compose kept them as they were): (project) -> spec | null, set by the real backend.
+let adoptedSpec = null;
+export const setAdoptedSpec = (fn) => { adoptedSpec = fn; };
+
+// Compose records where a project was started from in container labels. When that folder is gone
+// and the project was adopted into the stacks folder, the adopted copy is the one to use.
 export function composeSpec(labels = {}) {
+  const spec = labelSpec(labels);
+  if (adoptedSpec && !isRebuildable(spec)) {
+    const adopted = adoptedSpec(labels['com.docker.compose.project']);
+    if (adopted) return adopted;
+  }
+  return spec;
+}
+
+function labelSpec(labels) {
   const dir = labels['com.docker.compose.project.working_dir'];
   const files = (labels['com.docker.compose.project.config_files'] || '').split(',').filter(Boolean);
   if (!dir || !files.length || !path.isAbsolute(dir)) return null;

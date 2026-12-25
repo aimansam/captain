@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Adopt into Compose**: a compose project whose compose files were moved or deleted on the host (so Captain couldn't rebuild, patch or recreate it) gets an **Adopt** button on the Compose tab. Captain writes a `compose.yaml` from what its containers run (image, command, environment, ports, volumes, networks, restart policy, limits, healthcheck, labels), keeping only what differs from the image and keeping volume and network names so the data stays. Environment values go in a private `.env`. You review and edit both, `docker compose config` checks them, and **Adopt and deploy** puts them in the stacks folder and runs `docker compose up -d`, which takes over the containers under the same project name. Afterwards it's a project like any other
+- A project whose folder is gone now says so ("moved or deleted on the host") instead of asking you to mount it, when Captain can see the folder it was in
+- New `.env` files written by Captain are readable only by their owner
+
+## Unreleased
+
 - Docs: troubleshooting covers signing in and the setup code, and no longer says Captain can't update itself; the backup guide lists what backups leave out; the architecture code map and roadmap include the Settings page, first-run setup and self-update
 
 ## 0.13.0

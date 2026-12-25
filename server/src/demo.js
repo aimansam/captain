@@ -378,6 +378,8 @@ export async function startRebuild(project, { pull = false } = {}) {
     demoJobs.set(id, { id, project, startedAt: Date.now(), lines });
     return { jobId: id };
   }
+  // Adopted into the stacks folder: its containers can be recreated from there now.
+  if (!members.some((c) => c.rebuildable) && composeStacks.rootSpec(project)) for (const c of members) c.rebuildable = true;
   if (!members.some((c) => c.rebuildable)) throw err(409, 'Compose files are not reachable from Captain.');
   if ([...demoJobs.values()].some((j) => j.project === project && Date.now() - j.startedAt < j.lines.length * 450)) {
     throw err(409, `a rebuild of "${project}" is already running`);
@@ -1206,6 +1208,24 @@ const composeStacks = createComposeProjects({
   actionLog: composeLog,
   root: () => process.env.COMPOSE_ROOT ?? DEMO_ROOT,
   enabled: () => process.env.COMPOSE_EDIT !== 'false',
+  // The same docker inspect shape the real backend reads, for Adopt into Compose.
+  inspectProject: async (project) => {
+    const containers = state.filter((c) => c.project === project).map((c) => {
+      const info = inspectOf(c);
+      const net = `${project}_default`;
+      return {
+        ...info,
+        Image: fakeId(c.image),
+        Config: { ...info.Config, Env: [...info.Config.Env, ...(c.project === 'monitoring' ? ['TZ=Europe/Berlin'] : [])] },
+        HostConfig: { ...info.HostConfig, NetworkMode: net, RestartPolicy: { Name: c.restart || 'unless-stopped' } },
+        NetworkSettings: { Networks: { [net]: {} } },
+        Mounts: c.vols ? [{ Type: 'volume', Name: `${project}_data`, Destination: '/data', RW: true }] : info.Mounts,
+      };
+    });
+    const volumes = Object.fromEntries(state.filter((c) => c.project === project && c.vols)
+      .map(() => [`${project}_data`, { labels: { 'com.docker.compose.project': project } }]));
+    return { containers, images: {}, volumes, networks: {} };
+  },
 });
 
 export const composeFiles = composeEdits.composeFiles;
@@ -1216,6 +1236,8 @@ export const composeProjects = composeStacks.list;
 export const composeCreate = composeStacks.create;
 export const composeDeletePreview = composeStacks.deletePreview;
 export const composeDelete = composeStacks.remove;
+export const composeAdoptPreview = composeStacks.adoptPreview;
+export const composeAdopt = composeStacks.adopt;
 
 // ---- Settings page: Captain's own container settings, the setup wizard --------------------------
 

@@ -14,7 +14,7 @@ const tempDir = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), pr
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 
 // A real stacks folder in a temp dir; validation and `docker compose down` are stand-ins.
-function setup({ groups = () => [], enabled = true, readOnly = false, valid = () => ({ ok: true }), downOk = true } = {}) {
+function setup({ groups = () => [], enabled = true, readOnly = false, valid = () => ({ ok: true }), downOk = true, inspect = null } = {}) {
   const root = tempDir('captain-stacks-');
   const io = createFsProjectIo(fs);
   const locks = createProjectLocks();
@@ -44,6 +44,7 @@ function setup({ groups = () => [], enabled = true, readOnly = false, valid = ()
     locks, actionLog,
     root: () => root,
     enabled: () => enabled, readOnly: () => readOnly,
+    inspectProject: inspect,
   });
   return { root, projects, edits, calls, actionLog, locks };
 }
@@ -196,4 +197,69 @@ test('a failed down keeps the folder; read-only, other folders, links and Captai
   fs.symlinkSync(outside, path.join(linked.root, 'evil'));
   await assert.rejects(linked.projects.remove('evil', { confirm: 'evil' }), /points somewhere else/);
   assert.ok(fs.existsSync(path.join(outside, 'compose.yaml')));
+});
+
+// The containers of a project whose compose folder was deleted on the host.
+const lostInspect = async (project) => ({
+  containers: [{
+    Id: 'c'.repeat(64), Name: '/lost-bot', Image: 'sha256:img',
+    Config: { Image: 'acme/bot:1', Env: ['TOKEN=abc'], Labels: { 'com.docker.compose.project': project, 'com.docker.compose.service': 'bot' } },
+    HostConfig: { NetworkMode: `${project}_default`, RestartPolicy: { Name: 'always' } },
+    Mounts: [{ Type: 'volume', Name: `${project}_data`, Destination: '/data', RW: true }],
+    NetworkSettings: { Networks: { [`${project}_default`]: {} } },
+  }],
+  images: { 'sha256:img': { Config: { Env: [] } } },
+  volumes: { [`${project}_data`]: { labels: { 'com.docker.compose.project': project } } },
+  networks: {},
+});
+
+test('adopt into compose: a project whose folder is gone gets a reviewed compose file in the stacks folder', async () => {
+  let selfToo = false;
+  const s = setup({
+    inspect: lostInspect,
+    groups: (root) => [
+      { project: 'lost', spec: spec(root, 'lost'), containers: [{ name: 'lost-bot', state: 'running' }] },
+      { project: 'far', spec: { dir: '/elsewhere/far', files: ['/elsewhere/far/compose.yaml'] }, containers: [{ name: 'far', state: 'running' }] },
+      { project: 'here', spec: spec(root, 'here'), containers: [{ name: 'here', state: 'running' }] },
+      ...(selfToo ? [{ project: 'captain', spec: null, self: true, containers: [{ name: 'captain', state: 'running' }] }] : []),
+    ],
+  });
+  mkProject(s.root, 'here');
+  const listed = Object.fromEntries((await s.projects.list()).projects.map((p) => [p.name, p]));
+  assert.match(listed.lost.reason, /lost is gone: moved or deleted on the host/);
+  assert.match(listed.far.reason, /mount \/elsewhere\/far at the same path/, 'a folder Captain can\'t see may just not be mounted');
+  assert.deepEqual([listed.lost.canAdopt, listed.far.canAdopt, listed.here.canAdopt], [true, true, false]);
+
+  const preview = await s.projects.adoptPreview('lost');
+  assert.equal(preview.dir, path.join(s.root, 'lost'));
+  assert.equal(preview.canAdopt, true);
+  assert.match(preview.compose, /image: acme\/bot:1[\s\S]*TOKEN: "\$\{TOKEN\}"[\s\S]*- data:\/data[\s\S]*restart: always/);
+  assert.equal(preview.env.split('\n')[1], "TOKEN='abc'");
+  assert.equal(fs.existsSync(path.join(s.root, 'lost')), false, 'a preview writes nothing');
+
+  const done = await s.projects.adopt('lost', { content: preview.compose, env: preview.env });
+  assert.equal(done.jobId, 'job-1');
+  assert.deepEqual(s.calls.rebuild, ['lost'], 'then docker compose up -d takes over its containers');
+  assert.equal(fs.readFileSync(path.join(s.root, 'lost', 'compose.yaml'), 'utf8'), preview.compose);
+  assert.equal(fs.statSync(path.join(s.root, 'lost', '.env')).mode & 0o777, 0o600, 'the .env with its values is private');
+  assert.equal(s.actionLog.list()[0].kind, 'compose-adopt');
+  assert.equal(s.edits.recentEdits(1)[0].kind, 'adopt', 'its history starts with the adopted file, with no earlier version to restore');
+  await assert.rejects(s.projects.adopt('lost', { content: preview.compose }), /compose files are there/, 'only once');
+
+  await assert.rejects(s.projects.adoptPreview('here'), (e) => e.status === 409 && /compose files are there/.test(e.message));
+  await assert.rejects(s.projects.adoptPreview('nope'), (e) => e.status === 404);
+  selfToo = true;
+  await assert.rejects(s.projects.adoptPreview('captain'), (e) => e.status === 409 && /own project/.test(e.message));
+});
+
+test('adopting is refused with editing off or read-only, but the preview still shows the file', async () => {
+  for (const opts of [{ enabled: false }, { readOnly: true }]) {
+    const s = setup({ ...opts, inspect: lostInspect, groups: (root) => [{ project: 'lost', spec: spec(root, 'lost'), containers: [{ name: 'lost-bot', state: 'running' }] }] });
+    const preview = await s.projects.adoptPreview('lost');
+    assert.equal(preview.canAdopt, false);
+    assert.match(preview.reason, opts.readOnly ? /read-only/ : /Editing is off/);
+    assert.match(preview.compose, /acme\/bot:1/);
+    await assert.rejects(s.projects.adopt('lost', { content: preview.compose }), (e) => e.status === 403);
+    assert.equal(fs.existsSync(path.join(s.root, 'lost')), false);
+  }
 });

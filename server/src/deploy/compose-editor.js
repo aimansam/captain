@@ -83,9 +83,10 @@ export function createComposeEdits({
   const lastEdit = (project) => (entriesOf(project)[0] ? publicEntry(entriesOf(project)[0]) : null);
 
   /** Record a project created here, so its history starts with it. */
-  function recordCreate(project, file, content) {
+  // `kind` is 'create', or 'adopt' for a compose file written from a project's containers.
+  function recordCreate(project, file, content, kind = 'create') {
     return publicEntry(record(project, {
-      kind: 'create', file, before: '', hashBefore: hashOf(''), hashAfter: hashOf(content), ...lineChanges('', content),
+      kind, file, before: '', hashBefore: hashOf(''), hashAfter: hashOf(content), ...lineChanges('', content),
     }));
   }
 
@@ -253,7 +254,7 @@ export function createComposeEdits({
     const { spec, self } = await resolveProject(project);
     const entry = entriesOf(project).find((e) => e.id === id);
     if (!entry) throw httpError(404, 'no such version');
-    if (entry.kind === 'create') throw httpError(409, 'that is when the project was created; there is no earlier version');
+    if (entry.kind === 'create' || entry.kind === 'adopt') throw httpError(409, 'that is when the project was created; there is no earlier version');
     if (!editableFiles(spec).includes(entry.file)) throw httpError(409, 'that file is no longer one of this project\'s compose files');
     const reason = blocked(spec, entry.file);
     if (reason) throw httpError(403, reason);
@@ -307,7 +308,8 @@ export function createFsComposeIo(fs) {
   return {
     exists: (file) => fs.existsSync(file),
     read: (file) => fs.readFileSync(file, 'utf8'),
-    write: (file, text) => fs.writeFileSync(file, text),
+    // A new .env can hold passwords: only its owner reads it. An existing file keeps its mode.
+    write: (file, text) => fs.writeFileSync(file, text, path.basename(file) === '.env' ? { mode: 0o600 } : undefined),
     // W_OK fails with EROFS on a :ro mount even for root.
     writable: (file) => { try { fs.accessSync(file, fs.constants.W_OK); return true; } catch { return false; } },
     isGitRepo: (dir) => {

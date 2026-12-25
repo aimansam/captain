@@ -67,6 +67,10 @@ Replaced images are kept under `<tag>-original` backup tags and hidden from Clea
 - **Forgot the password**: `docker exec captain node src/reset-password.js`, then `docker restart captain`. Captain then takes `ADMIN_PASSWORD` again if your `.env` has one, or prints a new setup code.
 - **Everyone was signed out**: changing the password signs out every other browser. Sessions otherwise survive restarts, since Captain keeps its session key in `/data`; a new data volume (or a changed `SESSION_SECRET`) signs everyone out.
 
+## "compose directory … is gone" / a project that can't be rebuilt or patched
+
+Captain recreates containers with their own compose files. When those were moved or deleted on the host, rebuild, patch switches and the compose editor can't reach them, and Captain says the folder is gone (or, when it can't see the folder's parent either, asks you to mount it). If the files still exist somewhere, put them back or mount them at the path the containers recorded. Otherwise press **Adopt** on the Compose tab: Captain writes a new compose file from what the containers run, for you to review, into the stacks folder.
+
 ## Debugging checklist
 
 1. Note the image tag and ID, action kind/time, and error summary.

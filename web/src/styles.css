@@ -643,6 +643,8 @@ a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
 .compose-note.ok b { color: var(--ok); }
 .compose-note.warn { background: var(--warn-bg); border-color: transparent; }
 .compose-note.warn b { color: var(--warn); }
+.adopt-notes { flex-basis: 100%; margin: 4px 0 0; padding-left: 18px; }
+.adopt-notes li + li { margin-top: 4px; }
 .compose-panel .panel-head h2 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1rem; }
 .compose-state { margin-left: auto; }
 .compose-buttons { display: flex; gap: 8px; }
