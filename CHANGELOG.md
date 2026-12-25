@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **npm fixes are checked against the image's Node**: before offering an npm library fix, Captain reads the fixed version's `engines.node` from the npm registry and marks it not fixable when the image's Node can't run it, with a note naming the Node it needs (as Python fixes already are against PyPI's `requires_python`). This stops a patched copy that crashes on start, for example a library release that needs Node 22 on a Node 20 image. Scans from earlier versions are cleared, so press **Scan all** once to pick up the check
+
 ## 0.10.2
 
 - **Stop works on restarting containers**: a container in a crash loop is `restarting` between attempts, and Captain only stopped `running` ones, so **Stop all** skipped it (and hid itself when nothing else was running) and its row offered **Start** instead of **Stop**. Docker then kept restarting it. Stop now covers restarting and paused containers on the Containers and Compose pages, the **Running** filter lists them as `docker ps` does, and a project with one in a loop shows as partly running instead of stopped

@@ -29,7 +29,7 @@ expose the same backend namespace and behavior.
   copa), never Captain's own `process.env`.
 - Keep the demo backend in sync. Add or change API behavior in the real backend and mirror it in
   `server/src/demo.js` when the demo/tests should support it.
-- Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/scanner.js`
+- Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/engines.js`, `security/scanner.js`
   helpers, `patching/patch.js`, `patching/refs.js`, `containers/cleanup-rules.js`,
   `containers/states.js`, etc.) so the
   real backend, demo backend, and tests can all use it.
@@ -181,6 +181,13 @@ Web (`web/src/`): React app grouped by feature.
   or stored package commands change, so old cached scans are discarded and regenerated.
 - Stored patches and image details use the scan's full package list, not a capped vulnerability
   list. Do not reintroduce capped-list recomputation.
+- `refineReport()` checks each fixable app finding against the image's runtime after parsing: a
+  Python fix needs a PyPI release whose `requires_python` allows the image's Python, an npm fix a
+  fixed version whose `engines.node` (from the npm registry; ranges read by the pure
+  `security/engines.js`) allows the image's Node (`NODE_VERSION`). Otherwise it is not actionable,
+  with a note. Lookups are cached for an hour; a failed lookup or an unreadable range leaves the
+  fix alone. Images on Node older than 20 also stay refused outright in `parseTrivy`, since many
+  packages declare no engines.
 
 ### App patch commands
 

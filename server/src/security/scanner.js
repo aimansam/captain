@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { createStateDoc } from '../core/db.js';
 import { diffScans, packageFixes, vulnKey } from './remedy.js';
+import { satisfies } from './engines.js';
 
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 const SEVERITY_RANK = { CRITICAL: 5, HIGH: 4, MEDIUM: 3, LOW: 2, UNKNOWN: 1 };
@@ -9,7 +10,7 @@ const MAX_VULNS = 500;
 const MAX_STDOUT = 64 * 1024 * 1024;
 const TIMEOUT_MS = 15 * 60 * 1000;
 // Bump when scanner inputs or the parsed result shape change, so cached scans are refreshed.
-const SCAN_VERSION = 7;
+const SCAN_VERSION = 8;
 
 // App ecosystems whose upgrade we either support or know cannot be patched in place.
 const KNOWN_APP_TYPES = new Set(['gobinary', 'node-pkg', 'python-pkg', 'composer-vendor', 'npm', 'yarn', 'pnpm', 'gem', 'jar']);
@@ -39,7 +40,7 @@ function summarizeFixable(packages = [], totals = null) {
 }
 
 // PyPI release metadata, cached for an hour; used to tell whether a fixed version can actually
-// be installed for the image's Python runtime.
+// be installed for the image's Python runtime. The npm lookup below shares the TTL.
 const pypiCache = new Map();
 const PYPI_TTL = 60 * 60 * 1000;
 const parseVer = (v) => String(v || '').replace(/^v/, '').split(/[.+-]/).map((x) => parseInt(x.replace(/[^\d].*$/, ''), 10) || 0);
@@ -73,10 +74,10 @@ const requiresOk = (req, pyVer) => {
   }
   return true;
 };
-async function pypiReleases(pkg) {
+async function pypiReleases(pkg, fetchImpl) {
   const hit = pypiCache.get(pkg);
   if (hit && Date.now() - hit.at < PYPI_TTL) return hit.releases;
-  const res = await fetch(`https://pypi.org/pypi/${encodeURIComponent(pkg)}/json`, { signal: AbortSignal.timeout(4000) });
+  const res = await fetchImpl(`https://pypi.org/pypi/${encodeURIComponent(pkg)}/json`, { signal: AbortSignal.timeout(4000) });
   if (!res.ok) throw new Error(`PyPI returned ${res.status}`);
   const data = await res.json();
   const releases = new Map();
@@ -87,13 +88,50 @@ async function pypiReleases(pkg) {
   pypiCache.set(pkg, { at: Date.now(), releases });
   return releases;
 }
-async function refineReport(report) {
-  const pyPkgs = (report.packages || []).filter((p) => p.kind === 'app' && p.type === 'python-pkg' && p.actionable);
-  if (!pyPkgs.length) return report;
+
+// The Node range (`engines.node`) one npm release declares, cached for an hour; null when it
+// declares none. Used to tell whether the fixed version runs on the image's Node.
+const npmCache = new Map();
+const NPM_PKG_RE = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i;
+const NPM_VER_RE = /^[0-9A-Za-z.+-]+$/;
+async function npmEngines(pkg, version, fetchImpl) {
+  const key = `${pkg}@${version}`;
+  const hit = npmCache.get(key);
+  if (hit && Date.now() - hit.at < PYPI_TTL) return hit.node;
+  const res = await fetchImpl(`https://registry.npmjs.org/${pkg.replace('/', '%2F')}/${version}`, { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) throw new Error(`npm registry returned ${res.status}`);
+  const data = await res.json();
+  const node = typeof data?.engines?.node === 'string' ? data.engines.node : null;
+  npmCache.set(key, { at: Date.now(), node });
+  return node;
+}
+
+/**
+ * Checks fixable app findings against the image's runtime: a Python fix needs a release whose
+ * requires_python allows the image's Python, an npm fix a fixed version whose engines.node allows
+ * the image's Node. A fix that can't run there is marked not fixable, with a note saying why.
+ * Lookups that fail (offline) leave the finding fixable; `--engine-strict` still guards the build.
+ */
+export async function refineReport(report, { fetchImpl = fetch } = {}) {
+  const app = (report.packages || []).filter((p) => p.kind === 'app' && p.actionable);
+  const pyPkgs = app.filter((p) => p.type === 'python-pkg');
+  const nodePkgs = report.nodeVersion
+    ? app.filter((p) => p.type === 'node-pkg' && p.fixedIn && NPM_PKG_RE.test(p.pkg) && NPM_VER_RE.test(p.fixedIn))
+    : [];
+  if (!pyPkgs.length && !nodePkgs.length) return report;
   let changed = false;
+  for (const p of nodePkgs) {
+    let range;
+    try { range = await npmEngines(p.pkg, p.fixedIn, fetchImpl); } catch { continue; }
+    if (range && satisfies(report.nodeVersion, range) === false) {
+      p.actionable = false;
+      p.note = `${p.pkg} ${p.fixedIn} needs Node ${range}; this image runs Node ${report.nodeVersion}. Update the image instead.`;
+      changed = true;
+    }
+  }
   for (const p of pyPkgs) {
     let releases;
-    try { releases = await pypiReleases(p.pkg); } catch { continue; } // offline: keep the finding fixable
+    try { releases = await pypiReleases(p.pkg, fetchImpl); } catch { continue; } // offline: keep the finding fixable
     const py = report.pythonVersion || (String(p.target || '').match(/lib\/python(\d+\.\d+)/) || [])[1] || '';
     const versions = [...releases.keys()].filter((v) => cmpVerNums(v, p.fixedIn) >= 0)
       .sort((a, b) => cmpVerNums(b, a));
