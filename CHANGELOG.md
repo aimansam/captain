@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.2
 
 - **Stop works on restarting containers**: a container in a crash loop is `restarting` between attempts, and Captain only stopped `running` ones, so **Stop all** skipped it (and hid itself when nothing else was running) and its row offered **Start** instead of **Stop**. Docker then kept restarting it. Stop now covers restarting and paused containers on the Containers and Compose pages, the **Running** filter lists them as `docker ps` does, and a project with one in a loop shows as partly running instead of stopped
 
