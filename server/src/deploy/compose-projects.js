@@ -26,6 +26,8 @@ import { adoptCompose } from './adopt.js';
 //       what its containers run, in the stacks folder under the same name.
 //   hostFiles.check(spec) -> 'present' | 'gone' | null: whether files Captain can't see are still
 //       on the host (see host-files.js), so a folder that just isn't mounted isn't offered for adopting.
+//   fromHost(dir) -> whether Captain's view of dir is the host's (dir is in a folder mounted at the
+//       same path), so a folder it sees, or doesn't see, there says something about the host.
 
 export const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -35,6 +37,7 @@ const httpError = (status, message, extra = {}) => Object.assign(new Error(messa
 
 export function createComposeProjects({
   io, listGroups, listVolumes, validate, down, edits, startRebuild, locks, actionLog, inspectProject = null, hostFiles = null,
+  fromHost = async () => true,
   root = () => process.env.COMPOSE_ROOT || '',
   enabled = () => process.env.COMPOSE_EDIT === 'true',
   readOnly = () => process.env.READ_ONLY === 'true',
@@ -83,17 +86,23 @@ export function createComposeProjects({
    * Where a project's compose files are: 'ok'; 'unrecorded' (its containers don't say); 'gone'
    * (moved or deleted: Captain sees the folder they were in, or Docker says they aren't on the
    * host); 'unmounted' (still on the host, in a folder that isn't mounted in Captain); 'unknown'
-   * (Captain can't see the folder and Docker can't say).
+   * (Captain can't see the folder and Docker can't say); 'self' (Captain's own files, which an
+   * install.sh install doesn't mount: Settings changes them).
    */
-  async function fileState(spec) {
+  async function fileState(spec, self = false) {
     if (!spec) return 'unrecorded';
     if (isReachable(spec)) return 'ok';
-    if (io.exists(spec.dir) || io.exists(path.dirname(spec.dir))) return 'gone';
+    if (self) return 'self';
+    // Seen from a folder mounted from the host: the folder, or the one it was in, is there but the
+    // files aren't. Not from Captain's own image, which has an /opt or /home of its own.
+    const seen = [spec.dir, path.dirname(spec.dir)].find((d) => io.exists(d));
+    if (seen && await fromHost(seen).catch(() => false)) return 'gone';
     const host = hostFiles ? await hostFiles.check(spec).catch(() => null) : null;
     return host === 'present' ? 'unmounted' : host === 'gone' ? 'gone' : 'unknown';
   }
 
   function unreachableReason(spec, state) {
+    if (state === 'self') return `These are Captain's own compose files in ${spec.dir}, which aren't mounted in it: change its container settings on the Settings page.`;
     if (state === 'unmounted') return `Its compose files are on the host in ${spec.dir}, but that folder isn't mounted in Captain: mount it at the same path.`;
     if (state === 'gone') {
       return io.exists(spec.dir) ? `Its compose file is gone from ${spec.dir}: moved or deleted on the host.` : `${spec.dir} is gone: moved or deleted on the host.`;
@@ -142,7 +151,7 @@ export function createComposeProjects({
     const groups = await listGroups();
     const seen = new Set(groups.map((g) => g.project));
     const fromRoot = rootProjects().filter((p) => !seen.has(p.project));
-    const projects = (await Promise.all([...groups, ...fromRoot].map(async (g) => describe(g, await fileState(g.spec)))))
+    const projects = (await Promise.all([...groups, ...fromRoot].map(async (g) => describe(g, await fileState(g.spec, g.self)))))
       .sort((a, b) => a.name.localeCompare(b.name));
     return {
       ...rootInfo(),
@@ -298,7 +307,7 @@ export function createComposeProjects({
     const group = (await listGroups()).find((g) => g.project === name);
     if (!group?.containers?.length) throw httpError(404, 'project not found');
     if (group.self) throw httpError(409, "Captain can't adopt its own project.");
-    const state = await fileState(group.spec);
+    const state = await fileState(group.spec, group.self);
     if (state === 'ok') throw httpError(409, 'Its compose files are there: open the project to edit them.');
     if (state === 'unmounted') {
       throw httpError(409, `Its compose files are still on the host in ${group.spec.dir}: mount that folder in Captain instead of adopting.`);

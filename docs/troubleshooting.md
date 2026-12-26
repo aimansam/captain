@@ -79,6 +79,7 @@ Captain recreates containers with their own compose files. When it can't read th
 
 - **On the host, not mounted in Captain**: the files are still there, in a folder Captain doesn't see. **How to mount** shows the volume line to add to Captain's compose file; an `install.sh` install finds the folder when you run the script again or apply the Settings page's container settings with every project found.
 - **Compose files gone: moved or deleted**: press **Adopt**: Captain writes a new compose file from what the containers run, for you to review, into the stacks folder.
+- **Captain's own: changed on the Settings page**: Captain's own folder (`/opt/captain` for an `install.sh` install) isn't mounted in it on purpose. Change its container settings on the Settings page.
 - **Captain can't see this folder**: Docker couldn't say either way (for example when Captain doesn't run in a container). Mount it if the files are there, or adopt it if they're gone.
 
 To tell the first two apart, Captain asks Docker to create (never start) a container from its own image with the compose file mounted read-only: Docker refuses for a path that isn't on the host. The container is removed at once and labelled `captain.probe`; any left behind by a crash are removed when Captain starts.

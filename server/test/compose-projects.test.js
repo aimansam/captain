@@ -14,7 +14,7 @@ const tempDir = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), pr
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 
 // A real stacks folder in a temp dir; validation and `docker compose down` are stand-ins.
-function setup({ groups = () => [], enabled = true, readOnly = false, valid = () => ({ ok: true }), downOk = true, inspect = null, hostFiles = null } = {}) {
+function setup({ groups = () => [], enabled = true, readOnly = false, valid = () => ({ ok: true }), downOk = true, inspect = null, hostFiles = null, fromHost } = {}) {
   const root = tempDir('captain-stacks-');
   const io = createFsProjectIo(fs);
   const locks = createProjectLocks();
@@ -46,6 +46,7 @@ function setup({ groups = () => [], enabled = true, readOnly = false, valid = ()
     enabled: () => enabled, readOnly: () => readOnly,
     inspectProject: inspect,
     hostFiles,
+    ...(fromHost ? { fromHost } : {}),
   });
   return { root, projects, edits, calls, actionLog, locks };
 }
@@ -283,4 +284,27 @@ test('files still on the host are to be mounted, not adopted; gone ones can be a
   const p = (await unknown.projects.list()).projects.find((x) => x.name === 'mounted-not');
   assert.deepEqual([p.fileState, p.canAdopt], ['unknown', true]);
   assert.match(p.reason, /can't see \/captain-test-nowhere\/app: mount it at the same path, or adopt/);
+});
+
+test("a folder Captain's image has of its own says nothing about the host: Docker is asked", async () => {
+  // The folder's parent exists in Captain (os.tmpdir() here, like the image's /opt or /home), but
+  // it isn't mounted from the host, so the files may well be there.
+  const dir = path.join(os.tmpdir(), `captain-test-missing-${process.pid}`);
+  const groups = () => [{ project: 'app', spec: { dir, files: [path.join(dir, 'compose.yaml')] }, containers: [{ name: 'app', state: 'running' }] }];
+  const hostFiles = { check: async () => 'present' };
+  const image = setup({ inspect: lostInspect, groups, hostFiles, fromHost: async () => false });
+  const p = (await image.projects.list()).projects[0];
+  assert.deepEqual([p.fileState, p.canAdopt], ['unmounted', false]);
+  // In a folder mounted from the host, seeing the parent without the folder is enough.
+  const mounted = setup({ inspect: lostInspect, groups, hostFiles, fromHost: async () => true });
+  assert.equal((await mounted.projects.list()).projects[0].fileState, 'gone');
+});
+
+test("Captain's own project, not mounted in it, points to Settings and is never adopted", async () => {
+  const groups = () => [{ project: 'captain', self: true, spec: { dir: '/captain-test-nowhere/captain', files: ['/captain-test-nowhere/captain/docker-compose.yml'] }, containers: [{ name: 'captain', state: 'running' }] }];
+  const s = setup({ inspect: lostInspect, groups, hostFiles: { check: async () => { throw new Error('not asked'); } } });
+  const p = (await s.projects.list()).projects[0];
+  assert.deepEqual([p.fileState, p.canAdopt, p.self], ['self', false, true]);
+  assert.match(p.reason, /Captain's own compose files in \/captain-test-nowhere\/captain.*Settings page/);
+  await assert.rejects(s.projects.adoptPreview('captain'), (e) => e.status === 409);
 });

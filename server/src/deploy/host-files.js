@@ -7,6 +7,18 @@
 // command run, nothing written. Results are cached, so the Compose tab's polling doesn't repeat it.
 
 export const PROBE_LABEL = 'captain.probe';
+
+/**
+ * Whether a path inside Captain is the host's own: at or under one of the folders mounted from the
+ * host at the same path (`binds`). Elsewhere it is Captain's image (its /opt, /home, /app...), so a
+ * folder seen there, or missing from there, says nothing about the host.
+ */
+export function onHostMount(binds, p) {
+  return binds.some((m) => m === '/' || p === m || p.startsWith(`${m.replace(/\/+$/, '')}/`));
+}
+
+/** The host folders mounted in a container at the same path, from its `docker inspect` Mounts. */
+export const samePathBinds = (mounts = []) => mounts.filter((m) => m.Type === 'bind' && m.Source === m.Destination).map((m) => m.Destination);
 const MISSING = /bind source path does not exist|no such file or directory/i;
 
 /**

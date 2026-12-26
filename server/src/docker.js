@@ -13,7 +13,7 @@ import { createScoreHistory } from './security/score.js';
 import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
 import { createComposeEdits, createFsComposeIo } from './deploy/compose-editor.js';
 import { createComposeProjects, createFsProjectIo } from './deploy/compose-projects.js';
-import { createHostFiles } from './deploy/host-files.js';
+import { createHostFiles, onHostMount, samePathBinds } from './deploy/host-files.js';
 import { createPatchState } from './patching/patch-state.js';
 import { createContainers, detectSelfId } from './containers/containers.js';
 import { createCleanup } from './containers/cleanup.js';
@@ -146,18 +146,27 @@ ctx.compose = createComposeEdits({
   locks: ctx.projectLocks,
   actionLog: ctx.actionLog,
 });
-// Whether compose files Captain can't see are still on the host: probes made from Captain's own image.
-let selfImage = null;
-const hostFiles = createHostFiles({
-  docker,
-  image: async () => {
-    if (!selfImage && selfId) selfImage = (await docker.getContainer(selfId).inspect()).Image;
-    return selfImage;
-  },
-});
+// Whether compose files Captain can't see are still on the host: probes made from Captain's own
+// image. Its mounts say which of the folders it sees are the host's (all of them when Captain runs
+// outside Docker).
+let selfMeta = null;
+const selfInfo = async () => {
+  if (!selfMeta && selfId) {
+    const info = await docker.getContainer(selfId).inspect();
+    selfMeta = { image: info.Image, binds: samePathBinds(info.Mounts) };
+  }
+  return selfMeta;
+};
+const hostFiles = createHostFiles({ docker, image: async () => (await selfInfo())?.image ?? null });
+const fromHost = async (dir) => {
+  if (!selfId) return true;
+  const info = await selfInfo();
+  return Boolean(info) && onHostMount(info.binds, dir);
+};
 hostFiles.cleanup().catch(() => {});
 ctx.composeProjects = createComposeProjects({
   hostFiles,
+  fromHost,
   io: createFsProjectIo(fs),
   listGroups: async () => {
     const items = await docker.listContainers({ all: true, filters: { label: [PROJECT_LABEL] } });
