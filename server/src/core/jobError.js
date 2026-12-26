@@ -10,7 +10,7 @@ function meaningfulLines(raw) {
 export function lastMeaningfulLine(raw) {
   const lines = meaningfulLines(raw);
   const hit = [...lines].reverse().find((l) =>
-    /level=(error|fatal)|failed to solve|^Error:|no space left|no such|denied|not permitted|timeout|timed out|conflict|unable to delete|already in use|not found/i.test(l));
+    /level=(error|fatal)|failed to solve|^Error:|no space left|no such|denied|not permitted|timeout|timed out|\bconflict\b|unable to delete|already in use|not found|dependency failed to start|is unhealthy/i.test(l));
   const line = hit || lines[lines.length - 1] || '';
   return line
     .replace(/^time="[^"]*"\s+/, '')
@@ -52,6 +52,11 @@ export function explainReason(raw, { fallback = '' } = {}) {
   }
   if (/deadline exceeded|context canceled|timed out|timeout/i.test(text)) {
     return `The operation timed out${line ? ` (${line})` : ''}. Check the log and retry.`;
+  }
+  // Compose started a service whose depends_on (condition: service_healthy) never got healthy.
+  const unhealthy = line.match(/container (\S+) is unhealthy/i)?.[1];
+  if (unhealthy) {
+    return `${unhealthy} didn't become healthy, so the containers that depend on it weren't started (${line}). Check ${unhealthy}'s logs: often a changed image or setting it can't start with.`;
   }
   if (/no such file or directory|ENOENT|compose file .* not found/i.test(text) || /no such file or directory|ENOENT/i.test(line)) {
     // Compose names the path it couldn't find, e.g. "resolve : lstat /srv/app/apps: no such file".

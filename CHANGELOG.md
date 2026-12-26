@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A failed rebuild's summary names the real error**: when a service's `depends_on` never got healthy, the summary quoted a build warning instead (pip's "conflicting behaviour" read as a conflict). It now says which container didn't become healthy, that the ones depending on it weren't started, and to check its logs.
+
 ## 0.14.4
 
 - **Rebuild works for projects that build from outside their folder**: `install.sh` and the Settings page's "every project found" mounted only each project's own folder, so a compose file in `deploy/` that builds from `..` failed to rebuild with `lstat …: no such file or directory`. They now also mount the folders a project builds from, found with `docker compose config`. The error names the folder Captain can't see and says to mount it.

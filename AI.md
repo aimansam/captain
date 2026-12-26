@@ -129,7 +129,9 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   `line` (compose validation) pass it through to the client. `http/settings-routes.js`: the
   Settings page's API (`/api/settings…`), admin-only through `adminOnly` in `app.js`.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
-  locks, notifications, policy, job errors, `system-info.js` (the System page's data; it reports
+  locks, notifications, policy, job errors (`jobError.js`: the line a failed job's summary quotes is
+  the last that matches its error patterns, so keep them whole words: build output such as pip's
+  "conflicting behaviour" warning must not win over Compose's own error), `system-info.js` (the System page's data; it reports
   only allow-listed settings, and secrets only as set or not set), `self-update.js` (pure parts of
   updating Captain itself: version and tag comparison, the update plan, the helper's shell
   scripts, the pinned-version edit, reading the helper's result, the automatic update's timing),
