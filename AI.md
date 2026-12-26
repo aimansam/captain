@@ -32,7 +32,10 @@ expose the same backend namespace and behavior.
 - Servers must never log or expose secrets (`ADMIN_PASSWORD`, `SESSION_SECRET`, cookies, Docker
   credentials). Never commit `.env`. Child processes get a minimal environment built for them
   (`childEnv()` in `deploy/rebuild.js` for compose, `scanEnv()` for Trivy, an explicit `env` for
-  copa), never Captain's own `process.env`.
+  copa), never Captain's own `process.env`. The same goes for the helper containers, which run
+  from Captain's image: its `dc` runs compose under `env -i`, because the image's
+  `CAPTAIN_VERSION` would otherwise beat the tag in install.sh's `.env` and pin every update to the
+  running version.
 - Keep the demo backend in sync. Add or change API behavior in the real backend and mirror it in
   `server/src/demo.js` when the demo/tests should support it.
 - Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/engines.js`, `security/scanner.js`

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Updating an `install.sh` install from Captain works again**: the update helper runs from Captain's own image, whose `CAPTAIN_VERSION` variable beat the tag in `.env`, so Update recreated Captain from the version it already ran (and then said it was the newest). The helper now runs Compose with a clean environment. An install still on 0.14.2 or older updates once by running install.sh again; from then on Update in Captain works.
+
 ## 0.14.2
 
 - **Fewer "gone" by mistake on the Compose tab**: a project in a folder that Captain's own image also has, such as `/opt` or `/home`, was called gone without asking Docker; Captain now trusts what it sees only in folders mounted from the host. Captain's own project in an `install.sh` install (`/opt/captain`, not mounted in it on purpose) now says it's changed on the Settings page, instead of gone.

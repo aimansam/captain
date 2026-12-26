@@ -153,14 +153,16 @@ export function helperMounts(compose) {
 // ..._FROM2) name each edited file and its copy: rolling back puts the copies back, so compose
 // starts what ran before. Otherwise rolling back points the tag at the previous image again.
 // CAPTAIN_MODE=settings recreates Captain with its new settings: nothing is pulled, and the same
-// image must still come up healthy (result=applied).
+// image must still come up healthy (result=applied). Compose runs with a clean environment (see dc).
 export const HELPER_SCRIPT = `set -u
 p=$1; d=$2; svc=$3; old=$4; shift 4
 n=$#; i=0
 while [ "$i" -lt "$n" ]; do f=$1; shift; set -- "$@" -f "$f"; i=$((i + 1)); done
 mode=\${CAPTAIN_MODE:-update}
 say() { echo "[captain-update] $*"; }
-dc() { docker compose -p "$p" --project-directory "$d" "$@"; }
+# A clean environment, so the project's .env alone sets the compose file's variables: this runs from
+# Captain's image, whose CAPTAIN_VERSION would otherwise win over the tag install.sh's .env sets.
+dc() { env -i PATH="$PATH" HOME=/tmp docker compose -p "$p" --project-directory "$d" "$@"; }
 back() {
   if [ -n "\${CAPTAIN_RESTORE_FROM:-}" ]; then
     cat "$CAPTAIN_RESTORE_FROM" > "$CAPTAIN_RESTORE_FILE"

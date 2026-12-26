@@ -126,6 +126,31 @@ esac
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("compose in the helper doesn't see Captain's image environment, so .env picks the tag", () => {
+  // Captain's image sets CAPTAIN_VERSION to its own version; install.sh's compose file reads the
+  // tag from the same name in .env. Compose prefers the environment, so leaking it pinned updates.
+  const [, , script] = helperCommand(compose, OLD);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-helper-'));
+  const log = path.join(dir, 'env');
+  fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/sh
+case "$*" in
+  compose*) echo "$1 CAPTAIN_VERSION=\${CAPTAIN_VERSION-unset} TRIVY_VERSION=\${TRIVY_VERSION-unset}" >> "${log}" ;;
+esac
+case "$*" in
+  *"ps -q"*) echo cid1 ;;
+  *"inspect -f {{.Image}}"*) echo sha256:new ;;
+  *"inspect -f"*) echo healthy ;;
+esac
+`, { mode: 0o755 });
+  const out = execFileSync('sh', ['-c', script, 'captain-update', 'captain', '/opt/captain', 'captain', OLD, '/opt/captain/docker-compose.yml'],
+    { env: { PATH: `${dir}:${process.env.PATH}`, CAPTAIN_VERSION: '0.14.1', TRIVY_VERSION: '0.77.0' }, encoding: 'utf8' });
+  assert.equal(helperResult(out, 0).status, 'updated');
+  const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
+  assert.ok(lines.length >= 3);
+  for (const l of lines) assert.equal(l, 'compose CAPTAIN_VERSION=unset TRIVY_VERSION=unset');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('the helper rolls back when the new container never gets healthy', () => {
   const [, , script] = helperCommand(compose, OLD);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-helper-'));
