@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.7
 
 - **Every setting works in an install.sh `.env`**: the compose file install.sh writes passed on only eleven variables, so API tokens, single sign-on, the health check, rollout and the other settings added to its `.env` never reached Captain. It now passes all of them (each only when it is in `.env`, so Captain's defaults still apply), and install.sh ignores Captain's variables exported in your shell, so an exported `PORT` can't change Captain's port. Run install.sh again once to get the new compose file.
 - **Docs reorganized**: the README is a short overview with a quick start, and the details moved to pages of their own: install and update, a feature tour, security, patching, compose projects, and settings with every environment variable (the README table had only 13 of them). Troubleshooting is grouped by area, the CI webhook and backup pages are corrected, and the README's roadmap section gave way to `roadmap.md`.
