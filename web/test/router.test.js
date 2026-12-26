@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { composeHref, pageOf, href, SECURITY_PAGES } from '../src/router.js';
+import { composeHref, pageOf, href, SECURITY_PAGES, SETTINGS_PAGES } from '../src/router.js';
+import { SETTINGS_TABS } from '../src/settings.js';
 
 test('pageOf defaults to the dashboard', () => {
   assert.deepEqual(pageOf([]), { section: 'dashboard' });
@@ -95,4 +96,11 @@ test('pageOf opens pages on a filter or panel, for links from the Dashboard', ()
   assert.deepEqual(pageOf(['system', 'activity', 'failed']), { section: 'system', focus: 'activity', group: 'failed' });
   assert.deepEqual(pageOf(['system', 'activity', 'bogus']), { section: 'system', focus: 'activity', group: 'all' });
   assert.deepEqual(pageOf(['system']), { section: 'system' });
+});
+
+test('pageOf routes the Settings tabs, General by default', () => {
+  assert.deepEqual(pageOf(['settings']), { section: 'settings', tab: 'general' });
+  assert.deepEqual(pageOf(['settings', 'container']), { section: 'settings', tab: 'container' });
+  assert.deepEqual(pageOf(['settings', 'nope']), { section: 'settings', tab: 'general' });
+  assert.deepEqual(SETTINGS_TABS.map((t) => t.key), SETTINGS_PAGES, 'every tab has a route');
 });

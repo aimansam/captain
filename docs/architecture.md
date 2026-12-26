@@ -95,7 +95,7 @@ web/src/
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
     compose/                 ComposeProjects (Compose tab: list, new project, delete),
                              ComposeEditor (view, edit, review diff, history/restore)
-    settings/                SettingsPage, LiveSettings, PasswordPanel, ContainerPanel,
+    settings/                SettingsPage (tabs), LiveSettings, PasswordPanel, ContainerPanel,
                              ConfirmBanner (keep a new address), Onboarding (first setup)
 ```
 

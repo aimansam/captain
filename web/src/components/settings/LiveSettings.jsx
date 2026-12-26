@@ -1,6 +1,4 @@
-import { useMemo, useState } from 'react';
-import { api } from '../../api.js';
-import { draftChanges, fieldValue, groupItems, randomToken, sourceLabel } from '../../settings.js';
+import { fieldValue, randomToken, sourceLabel } from '../../settings.js';
 
 function Source({ item, onReset, disabled }) {
   const s = sourceLabel(item);
@@ -63,37 +61,14 @@ function Input({ item, value, onChange, disabled, https }) {
   );
 }
 
-/** The settings Captain applies while running, in their groups, saved together. */
-export default function LiveSettings({ data, onSaved, readOnly }) {
-  const [draft, setDraft] = useState({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [saved, setSaved] = useState('');
-  const groups = useMemo(() => groupItems(data.items, data.groups), [data]);
-  const changes = draftChanges(data.items, draft);
-  const count = Object.keys(changes).length;
-  const disabled = readOnly || busy;
-
-  const save = async (c = changes) => {
-    setBusy(true);
-    setError('');
-    try {
-      const r = await api.saveSettings(c);
-      setDraft({});
-      setSaved(r.changed.length ? `Saved: ${r.changed.length} ${r.changed.length === 1 ? 'setting' : 'settings'}, in use now.` : 'Nothing changed.');
-      onSaved(r);
-    } catch (e) {
-      setError(e.message);
-    }
-    setBusy(false);
-  };
-
+/**
+ * Settings Captain applies while running, for the groups one tab shows. The draft lives in the
+ * Settings page, so edits on one tab are kept while another is open, and saved together.
+ */
+export function LiveGroups({ groups, data, draft, changes, disabled, onChange, onReset }) {
   return (
-    <section className="panel" id="settings-live">
-      <div className="panel-head">
-        <h2>Captain</h2>
-        <span className="muted small">used straight away, no restart; a value set here replaces the one in <code>.env</code></span>
-      </div>
+    <section className="panel settings-live">
+      <p className="muted small settings-note">Used straight away, no restart. A value set here replaces the one in Captain’s <code>.env</code>.</p>
       {groups.map((g) => (
         <div key={g.key} className="set-group">
           <h3>{g.label}</h3>
@@ -107,23 +82,32 @@ export default function LiveSettings({ data, onSaved, readOnly }) {
                   <code className="muted set-key">{item.key}</code>
                 </div>
                 <div className="set-input">
-                  <Input item={item} value={value} disabled={disabled} https={data.https}
-                    onChange={(v) => { setSaved(''); setDraft((d) => ({ ...d, [item.key]: v })); }} />
-                  <Source item={item} disabled={disabled} onReset={() => save({ [item.key]: null })} />
+                  <Input item={item} value={value} disabled={disabled} https={data.https} onChange={(v) => onChange(item.key, v)} />
+                  <Source item={item} disabled={disabled} onReset={() => onReset(item.key)} />
                 </div>
               </div>
             );
           })}
         </div>
       ))}
-      <div className={`save-bar ${count ? 'on' : ''}`} aria-live="polite">
-        {error && <span className="bad-text small" role="alert">{error}</span>}
-        {!error && saved && <span className="ok-text small">{saved}</span>}
-        {!error && !saved && <span className="muted small">{count ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : 'No unsaved changes'}</span>}
-        <span className="grow" />
-        <button className="ghost" disabled={!count || busy} onClick={() => { setDraft({}); setError(''); }}>Discard</button>
-        <button disabled={!count || disabled} onClick={() => save()}>{busy ? 'Saving…' : 'Save'}</button>
-      </div>
     </section>
+  );
+}
+
+/** Save or discard every unsaved change, on any tab. `elsewhere` counts those not on this tab. */
+export function SaveBar({ count, elsewhere, error, saved, busy, disabled, onDiscard, onSave }) {
+  return (
+    <div className={`save-bar panel ${count ? 'on' : ''}`} aria-live="polite">
+      {error && <span className="bad-text small" role="alert">{error}</span>}
+      {!error && saved && <span className="ok-text small">{saved}</span>}
+      {!error && !saved && (
+        <span className="muted small">
+          {count ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}${elsewhere ? ` (${elsewhere} on other tabs)` : ''}` : 'No unsaved changes'}
+        </span>
+      )}
+      <span className="grow" />
+      <button className="ghost" disabled={!count || busy} onClick={onDiscard}>Discard</button>
+      <button disabled={!count || disabled} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
+    </div>
   );
 }

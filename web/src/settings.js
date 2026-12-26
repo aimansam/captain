@@ -1,5 +1,28 @@
 // Pure helpers for the Settings page and the setup wizard.
 
+// The Settings page's tabs and the server's setting groups each shows (see SETTINGS_PAGES in
+// router.js). A group no tab names shows on General, so a new one is never hidden.
+export const SETTINGS_TABS = [
+  { key: 'general', label: 'General', groups: ['scanning', 'updates', 'activity'] },
+  { key: 'patching', label: 'Patching', groups: ['patching'] },
+  { key: 'access', label: 'Access', groups: ['access', 'tokens'] },
+  { key: 'notifications', label: 'Notifications', groups: ['notifications'] },
+  { key: 'container', label: 'Container', groups: [] },
+];
+
+/** The tab a setting group is on. */
+export function tabOfGroup(group) {
+  return SETTINGS_TABS.find((t) => t.groups.includes(group))?.key || 'general';
+}
+
+/** The groups (from groupItems) one tab shows, in the server's order. */
+export const groupsOnTab = (groups, tab) => groups.filter((g) => tabOfGroup(g.key) === tab);
+
+/** The tabs with unsaved changes, from draftChanges' result. */
+export function dirtyTabs(items = [], changes = {}) {
+  return new Set(items.filter((i) => i.key in changes).map((i) => tabOfGroup(i.group)));
+}
+
 /** Items in their groups, in the server's order, empty groups left out. */
 export function groupItems(items = [], groups = []) {
   return groups

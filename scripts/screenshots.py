@@ -95,8 +95,8 @@ def security_shots(page):
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "system.png")
 
-    nav(page, "Settings")
-    page.wait_for_selector("#settings-container .cfg-fields")
+    nav(page, "Settings")  # the General tab
+    page.wait_for_selector(".settings-live .set-field")
     page.mouse.move(1200, 900)
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "settings.png")

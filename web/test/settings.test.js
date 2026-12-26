@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addressFor, containerBody, containerDirty, containerForm, countdown, draftChanges, fieldValue, groupItems, randomToken, sourceLabel,
+  addressFor, containerBody, containerDirty, containerForm, countdown, dirtyTabs, draftChanges, fieldValue, groupItems, groupsOnTab, randomToken,
+  sourceLabel, tabOfGroup,
 } from '../src/settings.js';
 import { pageOf } from '../src/router.js';
 
@@ -9,7 +10,7 @@ const items = [
   { key: 'SCAN_INTERVAL_HOURS', group: 'scanning', type: 'int', value: '0' },
   { key: 'UPDATE_CHECK', group: 'updates', type: 'bool', value: 'true' },
   { key: 'TRUST_PROXY', group: 'access', type: 'text', value: '' },
-  { key: 'CAPTAIN_ADMIN_TOKEN', group: 'integrations', type: 'secret', set: true },
+  { key: 'CAPTAIN_ADMIN_TOKEN', group: 'tokens', type: 'secret', set: true },
 ];
 
 test('settings are grouped in the server’s order, empty groups left out', () => {
@@ -59,5 +60,23 @@ test('the container form round-trips the settings and knows when it changed', ()
 test('countdown and the settings route', () => {
   assert.equal(countdown(125), '2m 05s');
   assert.equal(countdown(-3), '0m 00s');
-  assert.deepEqual(pageOf(['settings']), { section: 'settings' });
+  assert.deepEqual(pageOf(['settings']), { section: 'settings', tab: 'general' });
+});
+
+test('each setting group is on one tab; an unknown group shows on General', () => {
+  assert.equal(tabOfGroup('patching'), 'patching');
+  assert.equal(tabOfGroup('tokens'), 'access');
+  assert.equal(tabOfGroup('notifications'), 'notifications');
+  assert.equal(tabOfGroup('scanning'), 'general');
+  assert.equal(tabOfGroup('something-new'), 'general');
+  const groups = [{ key: 'scanning' }, { key: 'access' }, { key: 'something-new' }, { key: 'tokens' }];
+  assert.deepEqual(groupsOnTab(groups, 'general').map((g) => g.key), ['scanning', 'something-new']);
+  assert.deepEqual(groupsOnTab(groups, 'access').map((g) => g.key), ['access', 'tokens']);
+  assert.deepEqual(groupsOnTab(groups, 'container'), []);
+});
+
+test('the tabs with unsaved changes', () => {
+  const changes = draftChanges(items, { SCAN_INTERVAL_HOURS: '6', CAPTAIN_ADMIN_TOKEN: 'abc' });
+  assert.deepEqual([...dirtyTabs(items, changes)].sort(), ['access', 'general']);
+  assert.equal(dirtyTabs(items, {}).size, 0);
 });
