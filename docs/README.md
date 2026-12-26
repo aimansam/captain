@@ -20,4 +20,4 @@ docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # pa
 | [Compared with other tools](comparison.md) | Captain next to Portainer, Dockge, Dozzle, Komodo, Dokploy, Trivy and Docker Bench |
 | [Architecture](architecture.md) | How the code is organized, for contributors |
 
-Back to the [project README](../README.md) · [Roadmap](../roadmap.md) · [Questions and ideas](https://github.com/aimansam/captain/discussions)
+Back to the [project README](https://github.com/aimansam/captain#readme) · [Roadmap](https://github.com/aimansam/captain/blob/main/roadmap.md) · [Questions and ideas](https://github.com/aimansam/captain/discussions)

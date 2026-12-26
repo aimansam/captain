@@ -58,6 +58,8 @@ What Captain runs and contacts: [Captain's own security](docs/security.md#captai
 
 ## Docs
 
+Read them on the **[docs site](https://aimansam.github.io/captain/)**, with search, or here on GitHub:
+
 [Install and update](docs/install.md) · [Features](docs/features.md) · [Security](docs/security.md) · [Patching](docs/patching.md) · [Compose](docs/compose.md) · [Settings](docs/settings.md) · [Backup](docs/backup.md) · [CI/CD](docs/ci-cd.md) · [Troubleshooting](docs/troubleshooting.md) · [Compared with other tools](docs/comparison.md) · [Architecture](docs/architecture.md) · [Roadmap](roadmap.md)
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

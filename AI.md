@@ -55,7 +55,14 @@ expose the same backend namespace and behavior.
   cleanup, system), `docs/security.md`, `docs/patching.md`, `docs/compose.md`, `docs/settings.md`
   (the Settings page and every variable), `docs/ci-cd.md`, `docs/comparison.md` (Captain next to
   other tools; keep its licenses and claims checked). A new page also goes in the index in
-  `docs/README.md` (the repo's homepage link) and the README's docs line. Also the ones that drift quietly: the
+  `docs/README.md` and the README's docs line, and in `nav` in `mkdocs.yml`.
+- The docs site (https://aimansam.github.io/captain/, the repo's homepage) is built from `docs/`
+  by `.github/workflows/docs.yml` with Zensical (Material for MkDocs' successor, pinned in
+  `.github/docs/requirements.txt`, reading `mkdocs.yml`); pull requests build it with `--strict`, so
+  a broken link or anchor fails. The same Markdown is read on GitHub: link within `docs/` with
+  relative paths, and outside it with absolute `https://github.com/aimansam/captain/...` URLs.
+  Local preview: `pip install -r .github/docs/requirements.txt && zensical serve`; `site/` is
+  ignored. Also the ones that drift quietly: the
   code map in `docs/architecture.md` (a new module or component folder),
   `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
   (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.

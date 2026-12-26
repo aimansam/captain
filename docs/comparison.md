@@ -23,7 +23,7 @@ Plenty of good tools overlap with parts of it. This page says where each one fit
 
 ## When something else fits better
 
-- **Many hosts or Kubernetes**: Portainer, or Komodo for deployment. A multi-host Captain is [planned](../roadmap.md#commercial-edition-plan).
+- **Many hosts or Kubernetes**: Portainer, or Komodo for deployment. A multi-host Captain is [planned](https://github.com/aimansam/captain/blob/main/roadmap.md#commercial-edition-plan).
 - **Deploying apps from git**: Dokploy or Coolify.
 - **Scanning in CI pipelines**: Trivy on its own.
 - **A full CIS audit for compliance**: Docker Bench for Security.
