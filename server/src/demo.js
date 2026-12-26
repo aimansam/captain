@@ -422,7 +422,10 @@ const SEC = {
   pihole: { net: 'host', caps: ['NET_ADMIN'], hc: true },
 };
 
-const stackDir = (project) => `/srv/stacks/${project}`;
+// wiki was started from a folder in someone's home, which isn't mounted in Captain: its files are
+// still on the host. monitoring's folder in the stacks folder was deleted.
+const ELSEWHERE = { wiki: '/home/demo/wiki' };
+const stackDir = (project) => ELSEWHERE[project] || `/srv/stacks/${project}`;
 
 function inspectOf(c) {
   const o = SEC[c.name] || {};
@@ -1209,6 +1212,8 @@ const composeStacks = createComposeProjects({
   root: () => process.env.COMPOSE_ROOT ?? DEMO_ROOT,
   enabled: () => process.env.COMPOSE_EDIT !== 'false',
   // The same docker inspect shape the real backend reads, for Adopt into Compose.
+  // The demo host still has wiki's files in /home/demo; nothing else outside the stacks folder.
+  hostFiles: { check: async (spec) => (spec.dir.startsWith('/home/demo/') ? 'present' : 'gone') },
   inspectProject: async (project) => {
     const containers = state.filter((c) => c.project === project).map((c) => {
       const info = inspectOf(c);

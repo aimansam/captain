@@ -33,6 +33,7 @@ server/src/
                              (pure line edits for fix and image proposals),
                              compose-projects (Compose tab: list, create, delete,
                              adopt), adopt (pure: a compose file from docker inspect),
+                             host-files (are compose files Captain can't see on the host?),
                              self-update (release check, helper containers, auto update),
                              captain-config (Captain's own container settings: apply
                              through the helper, confirm or go back)

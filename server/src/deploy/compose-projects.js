@@ -24,6 +24,8 @@ import { adoptCompose } from './adopt.js';
 //   inspectProject(project) -> { containers, images, volumes, networks } (docker inspect output),
 //       for Adopt into Compose: a project whose compose files are gone gets a new one, written from
 //       what its containers run, in the stacks folder under the same name.
+//   hostFiles.check(spec) -> 'present' | 'gone' | null: whether files Captain can't see are still
+//       on the host (see host-files.js), so a folder that just isn't mounted isn't offered for adopting.
 
 export const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -32,7 +34,7 @@ const STAGING = '.captain-new-';
 const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
 export function createComposeProjects({
-  io, listGroups, listVolumes, validate, down, edits, startRebuild, locks, actionLog, inspectProject = null,
+  io, listGroups, listVolumes, validate, down, edits, startRebuild, locks, actionLog, inspectProject = null, hostFiles = null,
   root = () => process.env.COMPOSE_ROOT || '',
   enabled = () => process.env.COMPOSE_EDIT === 'true',
   readOnly = () => process.env.READ_ONLY === 'true',
@@ -77,15 +79,29 @@ export function createComposeProjects({
 
   const isReachable = (spec) => Boolean(spec && io.exists(spec.dir) && spec.files.every((f) => io.exists(f)));
 
-  // Why a project's files can't be read: gone from a folder Captain can see (moved or deleted on
-  // the host), or in a folder that isn't mounted.
-  function unreachableReason(spec) {
-    if (io.exists(spec.dir)) return `Its compose file is gone from ${spec.dir}: moved or deleted on the host.`;
-    if (io.exists(path.dirname(spec.dir))) return `${spec.dir} is gone: moved or deleted on the host.`;
-    return `Not reachable from Captain: mount ${spec.dir} at the same path.`;
+  /**
+   * Where a project's compose files are: 'ok'; 'unrecorded' (its containers don't say); 'gone'
+   * (moved or deleted: Captain sees the folder they were in, or Docker says they aren't on the
+   * host); 'unmounted' (still on the host, in a folder that isn't mounted in Captain); 'unknown'
+   * (Captain can't see the folder and Docker can't say).
+   */
+  async function fileState(spec) {
+    if (!spec) return 'unrecorded';
+    if (isReachable(spec)) return 'ok';
+    if (io.exists(spec.dir) || io.exists(path.dirname(spec.dir))) return 'gone';
+    const host = hostFiles ? await hostFiles.check(spec).catch(() => null) : null;
+    return host === 'present' ? 'unmounted' : host === 'gone' ? 'gone' : 'unknown';
   }
 
-  function describe({ project, spec, self = false, containers = [] }) {
+  function unreachableReason(spec, state) {
+    if (state === 'unmounted') return `Its compose files are on the host in ${spec.dir}, but that folder isn't mounted in Captain: mount it at the same path.`;
+    if (state === 'gone') {
+      return io.exists(spec.dir) ? `Its compose file is gone from ${spec.dir}: moved or deleted on the host.` : `${spec.dir} is gone: moved or deleted on the host.`;
+    }
+    return `Captain can't see ${spec.dir}: mount it at the same path, or adopt the project if its files are gone.`;
+  }
+
+  function describe({ project, spec, self = false, containers = [] }, state) {
     const running = containers.filter((c) => c.state === 'running').length;
     // Also restarting and paused ones: the containers Stop acts on.
     const active = containers.filter((c) => isActive(c.state)).length;
@@ -93,7 +109,7 @@ export function createComposeProjects({
     const reachable = isReachable(spec);
     const reason = !spec
       ? "Its containers don't record their compose files."
-      : !reachable ? unreachableReason(spec)
+      : !reachable ? unreachableReason(spec, state)
       : edits.blocked(spec);
     const last = edits.lastEdit(project);
     return {
@@ -114,8 +130,10 @@ export function createComposeProjects({
       lastEdit: last ? { at: last.at, kind: last.kind, file: path.basename(last.file) } : null,
       canDeploy: reachable && !self && !readOnly(),
       canDelete: reachable && inRoot(spec?.dir) && !self,
-      // Containers whose compose files are gone (or never recorded) can get a new compose file.
-      canAdopt: Boolean(inspectProject) && total > 0 && !self && !reachable,
+      fileState: state,
+      // Containers whose compose files are gone (or never recorded) can get a new compose file. Not
+      // when the files are still on the host: mounting them is the fix.
+      canAdopt: Boolean(inspectProject) && total > 0 && !self && ['gone', 'unknown', 'unrecorded'].includes(state),
     };
   }
 
@@ -124,7 +142,8 @@ export function createComposeProjects({
     const groups = await listGroups();
     const seen = new Set(groups.map((g) => g.project));
     const fromRoot = rootProjects().filter((p) => !seen.has(p.project));
-    const projects = [...groups, ...fromRoot].map(describe).sort((a, b) => a.name.localeCompare(b.name));
+    const projects = (await Promise.all([...groups, ...fromRoot].map(async (g) => describe(g, await fileState(g.spec)))))
+      .sort((a, b) => a.name.localeCompare(b.name));
     return {
       ...rootInfo(),
       editing: enabled() && !readOnly(),
@@ -279,7 +298,11 @@ export function createComposeProjects({
     const group = (await listGroups()).find((g) => g.project === name);
     if (!group?.containers?.length) throw httpError(404, 'project not found');
     if (group.self) throw httpError(409, "Captain can't adopt its own project.");
-    if (isReachable(group.spec)) throw httpError(409, 'Its compose files are there: open the project to edit them.');
+    const state = await fileState(group.spec);
+    if (state === 'ok') throw httpError(409, 'Its compose files are there: open the project to edit them.');
+    if (state === 'unmounted') {
+      throw httpError(409, `Its compose files are still on the host in ${group.spec.dir}: mount that folder in Captain instead of adopting.`);
+    }
     return group;
   }
 

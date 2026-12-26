@@ -7,6 +7,7 @@ import RebuildModal from '../containers/RebuildModal.jsx';
 import Drawer from '../layout/Drawer.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import { Warn } from '../layout/Icons.jsx';
+import { CopyButton } from '../security/Remedy.jsx';
 import { CodeArea, goToLine, KIND } from './ComposeEditor.jsx';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -30,6 +31,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
   const [rebuild, setRebuild] = useState(null);
   const [remove, setRemove] = useState(null);
   const [adopt, setAdopt] = useState(null);
+  const [mount, setMount] = useState(null);
 
   const fail = useCallback((e) => {
     if (e instanceof UnauthorizedError) onUnauthorized?.();
@@ -110,7 +112,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
             </div>
             {data.projects.map((p) => (
               <ProjectRow key={p.name} p={p} readOnly={readOnly} editing={data.editing} busy={busy === p.name}
-                onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} onAdopt={() => setAdopt(p.name)} />
+                onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} onAdopt={() => setAdopt(p.name)} onMount={() => setMount(p)} />
             ))}
           </div>
         )}
@@ -135,6 +137,7 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
       </section>
 
       {create && <NewProject data={data} onCreated={created} onUnauthorized={onUnauthorized} />}
+      {mount && <MountHelp p={mount} onClose={() => setMount(null)} onAdopt={() => { setMount(null); setAdopt(mount.name); }} />}
       {adopt && <AdoptProject name={adopt} onClose={() => setAdopt(null)} onAdopted={adopted} onUnauthorized={onUnauthorized} />}
       {rebuild && <RebuildModal project={rebuild} onClose={() => { setRebuild(null); load(); }} />}
       {job && <RebuildModal project={job.project} existingJob={job.jobId} title={job.title} onClose={() => { setJob(null); load(); }} />}
@@ -146,9 +149,20 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
   );
 }
 
-function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete, onAdopt }) {
+// Where a project's compose files are, when Captain can't read them.
+const FILE_STATE = {
+  unmounted: { text: 'On the host, not mounted in Captain', cls: 'warn-text' },
+  gone: { text: 'Compose files gone: moved or deleted', cls: 'bad-text' },
+  unknown: { text: 'Captain can’t see this folder', cls: 'warn-text' },
+  unrecorded: { text: 'Compose files not recorded', cls: 'warn-text' },
+};
+
+function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete, onAdopt, onMount }) {
+  const canMount = ['unmounted', 'unknown'].includes(p.fileState);
+  const state = !p.reachable && FILE_STATE[p.fileState];
   const menu = readOnly ? [] : [
     p.canAdopt && { label: 'Adopt into Compose…', onSelect: onAdopt, disabled: busy },
+    canMount && { label: 'How to mount…', onSelect: onMount },
     p.total > 0 && p.active < p.total && { label: 'Start', onSelect: () => onAction(p, 'up'), disabled: busy },
     p.active > 0 && !p.self && { label: 'Stop', onSelect: () => onAction(p, 'down'), disabled: busy },
     p.canDeploy && p.total > 0 && { label: 'Rebuild…', onSelect: onRebuild, disabled: busy },
@@ -169,13 +183,17 @@ function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete,
       </span>
       <span className="cp-files muted small" role="cell" title={p.dir || ''}>
         {p.dir ? <code>{p.dir}</code> : 'folder unknown'}
-        <span className="cp-file-list">{[...p.files, p.env && '.env', p.git && 'git'].filter(Boolean).join(' · ')}</span>
+        {state
+          ? <span className={`cp-file-list ${state.cls}`} title={p.reason || ''}>{state.text}</span>
+          : <span className="cp-file-list">{[...p.files, p.env && '.env', p.git && 'git'].filter(Boolean).join(' · ')}</span>}
       </span>
       <span className="muted small" role="cell">
         {p.lastEdit ? `${(KIND[p.lastEdit.kind] || p.lastEdit.kind).toLowerCase()} ${ago(p.lastEdit.at)}` : '—'}
       </span>
       <span className="actions" role="cell">
-        {p.canAdopt && !readOnly ? (
+        {p.fileState === 'unmounted' ? (
+          <button className="ghost small-btn" onClick={onMount} title={p.reason || ''}>How to mount</button>
+        ) : p.canAdopt && !readOnly ? (
           <button className="small-btn" onClick={onAdopt} disabled={busy} title={`${p.reason || ''} Write a compose file from its containers.`}>Adopt</button>
         ) : (
           <a className="btn-link ghost small-btn" href={composeHref(p.name)} title={p.editable ? undefined : p.reason || 'View only'}>
@@ -306,6 +324,49 @@ function NewProject({ data, onCreated, onUnauthorized }) {
         </p>
       </div>
     </Drawer>
+  );
+}
+
+/**
+ * A project whose compose files Captain can't see, maybe because their folder isn't mounted in
+ * Captain: how to mount it (install.sh installs find it by themselves).
+ */
+function MountHelp({ p, onClose, onAdopt }) {
+  const ref = useRef(null);
+  useFocusTrap(ref);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const line = `      - ${p.dir}:${p.dir}`;
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={`Mount the folder of ${p.name}`} ref={ref}>
+        <div className="modal-head">
+          <h2>Mount {p.name}’s folder</h2>
+          <button className="ghost" onClick={onClose}>Close</button>
+        </div>
+        <div className="modal-body mount-help">
+          {p.fileState === 'unmounted' ? (
+            <p>Its compose files are still on the host in <code>{p.dir}</code>, but Captain only sees the folders mounted into it. Mount that folder at the same path and Captain can edit, rebuild and patch it.</p>
+          ) : (
+            <p>Captain can’t see <code>{p.dir}</code>, and Docker can’t say whether its files are still on the host. If they are, mount the folder at the same path. If they are gone, adopt the project instead.</p>
+          )}
+          <p><b>Installed with install.sh?</b> Run it again, or open <a href={href('settings')} onClick={onClose}>Settings</a> → Captain’s container with “every project found”: both find this project and mount its folder.</p>
+          <p><b>Otherwise</b> add this line under <code>volumes:</code> of Captain’s service in its compose file, then run <code>docker compose up -d</code> there:</p>
+          <pre className="mount-line"><span className="muted">{'services:\n  captain:\n    volumes:\n'}</span>{line}</pre>
+          <p className="muted small">Add <code>:ro</code> at the end to only view and rebuild it; editing it in Captain needs the folder writable.</p>
+        </div>
+        <div className="modal-foot">
+          <span />
+          <div className="confirm-actions">
+            {p.canAdopt && <button className="ghost" onClick={onAdopt}>Adopt instead…</button>}
+            <CopyButton text={line.trim()} label="Copy the line" />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

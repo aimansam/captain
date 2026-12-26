@@ -13,6 +13,7 @@ import { createScoreHistory } from './security/score.js';
 import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
 import { createComposeEdits, createFsComposeIo } from './deploy/compose-editor.js';
 import { createComposeProjects, createFsProjectIo } from './deploy/compose-projects.js';
+import { createHostFiles } from './deploy/host-files.js';
 import { createPatchState } from './patching/patch-state.js';
 import { createContainers, detectSelfId } from './containers/containers.js';
 import { createCleanup } from './containers/cleanup.js';
@@ -145,7 +146,18 @@ ctx.compose = createComposeEdits({
   locks: ctx.projectLocks,
   actionLog: ctx.actionLog,
 });
+// Whether compose files Captain can't see are still on the host: probes made from Captain's own image.
+let selfImage = null;
+const hostFiles = createHostFiles({
+  docker,
+  image: async () => {
+    if (!selfImage && selfId) selfImage = (await docker.getContainer(selfId).inspect()).Image;
+    return selfImage;
+  },
+});
+hostFiles.cleanup().catch(() => {});
 ctx.composeProjects = createComposeProjects({
+  hostFiles,
   io: createFsProjectIo(fs),
   listGroups: async () => {
     const items = await docker.listContainers({ all: true, filters: { label: [PROJECT_LABEL] } });
