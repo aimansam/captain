@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The repo's `docker-compose.yml` passes every setting on from `.env`** too, like the file install.sh writes since 0.14.7: tokens, single sign-on, the health check, rollout and the rest, each only when it's set.
+
 ## 0.14.7
 
 - **Every setting works in an install.sh `.env`**: the compose file install.sh writes passed on only eleven variables, so API tokens, single sign-on, the health check, rollout and the other settings added to its `.env` never reached Captain. It now passes all of them (each only when it is in `.env`, so Captain's defaults still apply), and install.sh ignores Captain's variables exported in your shell, so an exported `PORT` can't change Captain's port. Run install.sh again once to get the new compose file.
