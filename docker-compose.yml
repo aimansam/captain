@@ -18,6 +18,27 @@ services:
       UPDATE_CHECK: ${UPDATE_CHECK:-true}
       TRIVY_DB_REPOSITORY: ${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: ${COPA_BUILDKIT_ADDR:-}
+      # Passed on only when set in .env; when it isn't, Captain uses its default.
+      MIN_FREE_DISK_MB:
+      DEPLOY_HEALTH_CHECK:
+      DEPLOY_HEALTH_TIMEOUT_SEC:
+      POLICY_REQUIRE_HEALTH_CHECK:
+      PATCH_MAX_AGE_DAYS:
+      ROLLOUT_ONE_BY_ONE:
+      ROLLOUT_WAIT_TIMEOUT_SEC:
+      TRIVY_JAVA_DB_REPOSITORY:
+      ACTION_HISTORY_MAX:
+      ACTION_HISTORY_DAYS:
+      NOTIFY_WEBHOOK_URL:
+      CAPTAIN_WEBHOOK_TOKEN:
+      CAPTAIN_ADMIN_TOKEN:
+      CAPTAIN_OPERATOR_TOKEN:
+      CAPTAIN_VIEWER_TOKEN:
+      CAPTAIN_SSO_HEADER:
+      CAPTAIN_SSO_TRUST_PROXY:
+      CAPTAIN_SSO_ROLE:
+      CAPTAIN_ENVIRONMENTS:
+      DOCKER_CONFIG:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data   # vulnerability database cache and scan results
