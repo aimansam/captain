@@ -48,17 +48,13 @@ The **Container** tab changes the port, the address Captain listens on (every ad
 
 Variables go in Captain's `.env` (next to its compose file) or straight in the compose file's `environment:` list. A value saved on the Settings page takes the place of the `.env` value. The **Tab** column says where a setting is on the Settings page; *host* means it is only changed on the host.
 
-The compose file written by `install.sh` passes on only the variables in its `environment:` list (the first block of the table below, plus its own `CAPTAIN_VERSION`, `PORT`, `BIND` and `STACKS`). Set the others on the Settings page, or, for host-only ones, in a `docker-compose.override.yml` next to it, which Compose reads too and `install.sh` leaves alone:
+With `install.sh`, add a variable to the `.env` in Captain's folder (`/opt/captain`) and run `docker compose up -d` there, or run `install.sh` again. Its compose file passes every variable below on from `.env` (one that isn't in `.env` isn't passed at all, so Captain uses its default), and the Settings page keeps it when it changes Captain's container. `install.sh`, Captain's updates and the Settings page read only the `.env`, never a variable exported in your shell (a plain `docker compose up -d` would use one, so don't export Captain's variables there). An install made by the 0.14.6 script or older has a compose file without these variables: run `install.sh` again once.
 
-```yaml
-services:
-  captain:
-    environment:
-      CAPTAIN_SSO_HEADER: X-Forwarded-User
-      CAPTAIN_SSO_TRUST_PROXY: "true"
+```bash
+cd /opt/captain
+echo "CAPTAIN_SSO_HEADER='X-Forwarded-User'" >> .env
+docker compose up -d
 ```
-
-Then run `docker compose up -d` in that folder.
 
 ### Access and sign-in
 
@@ -83,7 +79,7 @@ Then run `docker compose up -d` in that folder.
 |---|---|---|---|
 | `SCAN_INTERVAL_HOURS` | `0` | General | Rescan images automatically every N hours (`0` = only when you press Scan). |
 | `TRIVY_DB_REPOSITORY` | Trivy default | General | Mirror for the vulnerability database, e.g. `public.ecr.aws/aquasecurity/trivy-db`. |
-| `TRIVY_JAVA_DB_REPOSITORY` | Trivy default | General | Mirror for Trivy's Java database. Not in the `install.sh` compose file: set it on the Settings page. |
+| `TRIVY_JAVA_DB_REPOSITORY` | Trivy default | General | Mirror for Trivy's Java database. |
 
 ### Captain updates
 

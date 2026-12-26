@@ -208,8 +208,8 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
     cat >"$env_file" <<EOF
 # Captain's container settings. Change them on Captain's Settings page, which rewrites this file
 # and restarts Captain, or here and re-run install.sh. Everything else (the password, scans,
-# tokens, the proxy...) is set in Captain. Other variables (docs/settings.md) go in a
-# docker-compose.override.yml next to docker-compose.yml, which this script leaves alone.
+# tokens, the proxy...) is set in Captain. Any other variable from docs/settings.md can be added
+# here too; it takes the place of the value from the Settings page until it's changed there.
 # STACKS: folders of compose projects, mounted at the same path for Rebuild and the compose
 # editor. auto = found from this host's containers on every run of install.sh.
 CAPTAIN_VERSION='latest'
@@ -268,6 +268,27 @@ services:
       UPDATE_CHECK: \${UPDATE_CHECK:-true}
       TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: \${COPA_BUILDKIT_ADDR:-}
+      # Passed on only when set in .env; when it isn't, Captain uses its default.
+      MIN_FREE_DISK_MB:
+      DEPLOY_HEALTH_CHECK:
+      DEPLOY_HEALTH_TIMEOUT_SEC:
+      POLICY_REQUIRE_HEALTH_CHECK:
+      PATCH_MAX_AGE_DAYS:
+      ROLLOUT_ONE_BY_ONE:
+      ROLLOUT_WAIT_TIMEOUT_SEC:
+      TRIVY_JAVA_DB_REPOSITORY:
+      ACTION_HISTORY_MAX:
+      ACTION_HISTORY_DAYS:
+      NOTIFY_WEBHOOK_URL:
+      CAPTAIN_WEBHOOK_TOKEN:
+      CAPTAIN_ADMIN_TOKEN:
+      CAPTAIN_OPERATOR_TOKEN:
+      CAPTAIN_VIEWER_TOKEN:
+      CAPTAIN_SSO_HEADER:
+      CAPTAIN_SSO_TRUST_PROXY:
+      CAPTAIN_SSO_ROLE:
+      CAPTAIN_ENVIRONMENTS:
+      DOCKER_CONFIG:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - captain-data:/data
@@ -279,10 +300,16 @@ EOF
     printf '\nvolumes:\n  captain-data:\n'
   } >"$dir/docker-compose.yml"
 
+  # Compose takes a variable from the shell before .env: clear Captain's own (the ones the compose
+  # file reads), so an exported PORT or DOCKER_CONFIG can't change Captain. The update helper and
+  # the Settings page read only .env, too.
+  own=$(sed -n 's/^      \([A-Z][A-Z0-9_]*\):.*/\1/p' "$dir/docker-compose.yml")
+  # shellcheck disable=SC2086 # $own is a list of names
+  in_dir() { (cd "$dir" && unset $own PORT BIND CAPTAIN_VERSION && $compose "$@"); }
   step "Pulling $IMAGE:$(env_get CAPTAIN_VERSION)"
-  (cd "$dir" && $compose pull --quiet)
+  in_dir pull --quiet
   step "Starting Captain"
-  (cd "$dir" && $compose up -d --remove-orphans)
+  in_dir up -d --remove-orphans
 
   # The image's own healthcheck first runs after 30s, so probe it directly.
   i=0

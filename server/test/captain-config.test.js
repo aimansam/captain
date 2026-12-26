@@ -10,6 +10,7 @@ import {
   addressFor, currentConfig, envGet, envSet, installCompose, installedByScript, INSTALL_HEADER, mountList, planConfig,
   validConfig, writeCommand,
 } from '../src/core/captain-config.js';
+import { HOST_SETTINGS, SETTINGS } from '../src/core/settings.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const INSTALL = path.resolve(here, '../../scripts/install.sh');
@@ -25,7 +26,8 @@ case "$1" in
   info) exit 0 ;;
   compose) if [ "$2" = version ] && [ "$3" = --short ]; then echo 2.29.1; fi
     # compose runs with a clean environment, so its answers come from files next to this script.
-    case "$*" in *"config --format json"*) [ -f "\${0%/*}/config.json" ] && cat "\${0%/*}/config.json" ;; esac; exit 0 ;;
+    case "$*" in *"config --format json"*) [ -f "\${0%/*}/config.json" ] && cat "\${0%/*}/config.json" ;; esac
+    case "$*" in *" up -d"*) env > "\${0%/*}/up-env" ;; esac; exit 0 ;;
   ps) case "$*" in *'project"}}|'*) [ -f "\${0%/*}/projects" ] && cat "\${0%/*}/projects" ;; *--format*) printf '%s\\n' $FAKE_STACKS ;; esac; exit 0 ;;
   exec) exit 0 ;;
   inspect) echo 0.0.0; exit 0 ;;
@@ -35,9 +37,9 @@ esac
   return bin;
 }
 
-function install(args, { bin, stacks = [] }) {
+function install(args, { bin, stacks = [], env = {} }) {
   execFileSync('sh', [INSTALL, ...args], {
-    env: { PATH: `${bin}:${process.env.PATH}`, HOME: os.tmpdir(), FAKE_STACKS: stacks.join(' ') },
+    env: { ...env, PATH: `${bin}:${process.env.PATH}`, HOME: os.tmpdir(), FAKE_STACKS: stacks.join(' ') },
     stdio: 'pipe',
   });
 }
@@ -170,4 +172,26 @@ test('the address to open after a change', () => {
   assert.equal(addressFor({ hostname: 'nas', bind: '127.0.0.1', port: 8787 }), 'http://localhost:8787');
   assert.equal(addressFor({ hostname: 'nas', bind: '10.0.0.2', port: 8787 }), 'http://10.0.0.2:8787');
   assert.equal(addressFor({ hostname: 'nas', bind: 'fd00::2', port: 80 }), 'http://[fd00::2]:80');
+});
+
+test('the compose file install.sh writes passes every setting on from .env', () => {
+  const keys = new Set(installCompose().split('\n')
+    .map((l) => /^ {6}([A-Z][A-Z0-9_]*):/.exec(l)?.[1]).filter(Boolean));
+  const example = fs.readFileSync(path.resolve(here, '../../.env.example'), 'utf8')
+    .split('\n').map((l) => /^([A-Z][A-Z0-9_]*)=/.exec(l)?.[1]).filter(Boolean);
+  // PORT is the port on the host in install.sh's .env; Captain listens on 8787 inside.
+  const wanted = [...SETTINGS, ...HOST_SETTINGS].map((s) => s.key).concat(example).filter((k) => k !== 'PORT');
+  assert.deepEqual(wanted.filter((k) => !keys.has(k)), []);
+});
+
+test('install.sh runs compose without the shell\'s own values for Captain\'s variables', () => {
+  const bin = fakeDocker();
+  const dir = tempDir('captain-install-');
+  install(['--dir', dir, '--stacks', 'none', '--compose-root', 'none'], {
+    bin, env: { PORT: '3000', CAPTAIN_VERSION: '0.1.0', DOCKER_CONFIG: '/home/me/.docker', CAPTAIN_SSO_HEADER: 'X-User', KEEP_ME: 'yes' },
+  });
+  const seen = fs.readFileSync(path.join(bin, 'up-env'), 'utf8');
+  for (const k of ['PORT', 'CAPTAIN_VERSION', 'DOCKER_CONFIG', 'CAPTAIN_SSO_HEADER']) assert.doesNotMatch(seen, new RegExp(`^${k}=`, 'm'));
+  assert.match(seen, /^KEEP_ME=yes$/m);
+  assert.match(fs.readFileSync(path.join(dir, '.env'), 'utf8'), /^PORT='8787'$/m);
 });

@@ -61,8 +61,12 @@ expose the same backend namespace and behavior.
   module, page, script, workflow, convention or verification step, or a rule that no longer holds.
   Work isn't finished until `AI.md` matches the code.
 - A new setting goes everywhere a user sets it: `.env.example`, the `environment:` list in
-  `docker-compose.yml`, the `.env` template and generated compose file in `scripts/install.sh`,
-  and the configuration reference in `docs/settings.md`. Do not leave settings that no longer do anything. If
+  `docker-compose.yml`, the generated compose file in `scripts/install.sh` and its copy in
+  `installCompose()` (`core/captain-config.js`), and the configuration reference in
+  `docs/settings.md`. In the generated file a new setting is a bare `KEY:` line, so it is passed on
+  only when set in `.env` and Captain's own default applies otherwise;
+  `test/captain-config.test.js` fails when a key from `SETTINGS`, `HOST_SETTINGS` or
+  `.env.example` is missing there. Do not leave settings that no longer do anything. If
   Captain can apply it while running, also add it to `SETTINGS` in `core/settings.js` (so it shows
   on the Settings page) and read it from `process.env` when it's used, not once at startup; if it
   is set up once (a timer, a cache), redo that in `settingsChanged` in `docker.js`.
@@ -400,6 +404,10 @@ Web (`web/src/`): React app grouped by feature.
   The Settings page finds the same folders: `detected()` in `deploy/captain-config.js` runs
   `CONTEXTS_SCRIPT` in a helper that sees the host at `/host`, mirroring install.sh's
   `build_contexts`; change both together (`test/captain-config.test.js` runs both).
+- install.sh runs `compose pull`/`up` through `in_dir`, which unsets every variable the generated
+  compose file reads (plus `PORT`, `BIND`, `CAPTAIN_VERSION`) so a value exported in the user's
+  shell can't beat `.env`; it doesn't use `env -i`, which would drop `DOCKER_HOST` (rootless
+  Docker). The helpers already run compose under `env -i`.
 - The Deploy catalog panel and `GET /api/security/catalog` were removed; project promote/rollback
   backend endpoints remain. Recent actions live on the **System** page (Activity), not Updates or Changes.
 - `POLICY_REQUIRE_HEALTH_CHECK` is the only remaining policy setting (`core/policy.js`); it keeps
