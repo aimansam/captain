@@ -1,3 +1,7 @@
+---
+title: Self-hosted Docker security dashboard
+---
+
 # Captain documentation
 
 Captain is a self-hosted Docker security dashboard: it audits container settings, scans images for vulnerabilities with Trivy, patches images with copa, and manages containers and compose projects on one host. Start with [Install](install.md), or try the demo:
