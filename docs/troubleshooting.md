@@ -84,6 +84,10 @@ Captain recreates containers with their own compose files. When it can't read th
 
 To tell the first two apart, Captain asks Docker to create (never start) a container from its own image with the compose file mounted read-only: Docker refuses for a path that isn't on the host. The container is removed at once and labelled `captain.probe`; any left behind by a crash are removed when Captain starts.
 
+## Rebuild fails with "Captain can't see …" / "lstat …: no such file or directory"
+
+The compose file builds from a folder Captain doesn't see, most often a build context outside the project's own folder (`context: ..`). An `install.sh` install finds and mounts those folders from 0.14.4 on: run install.sh again, or apply the Settings page's container settings with every project found. Otherwise mount that folder, or one above it, at the same path.
+
 ## Captain's Update finished but the version didn't change
 
 On an `install.sh` install, Captain 0.14.2 and older recreated itself from the version it already ran, and then said it was the newest: the update helper took the tag from Captain's image instead of `.env`. Run install.sh again once (`curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sudo sh`): it keeps your options and starts the newest version, and from then on Update in Captain works.

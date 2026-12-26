@@ -378,11 +378,17 @@ Web (`web/src/`): React app grouped by feature.
   when asked) and keeps the folder if that fails, and refuses Captain's own project and project
   folders that resolve outside `COMPOSE_ROOT` (links). Keep all of these.
 - `scripts/install.sh` turns everything on by default: `STACKS=auto` finds the host's compose
-  project folders from container labels on every run and mounts them at the same path, writable
+  project folders from container labels on every run, plus the build contexts their compose files
+  name (`docker compose config --format json`, which keeps a long path on one line; a context like
+  `..` is outside the project's folder and Rebuild can't build without it), and mounts them at the
+  same path, writable
   with `COMPOSE_EDIT=true`, and creates and mounts the stacks folder (`COMPOSE_ROOT`, default
   `/opt/stacks`). Opt-outs are `--stacks DIR`, `--stacks none`, `--compose-root none` and
   `--no-compose-edit`.
   Paths with `,` `:` `"` `\` or `$` are skipped, since they would break the generated compose file.
+  The Settings page finds the same folders: `detected()` in `deploy/captain-config.js` runs
+  `CONTEXTS_SCRIPT` in a helper that sees the host at `/host`, mirroring install.sh's
+  `build_contexts`; change both together (`test/captain-config.test.js` runs both).
 - The Deploy catalog panel and `GET /api/security/catalog` were removed; project promote/rollback
   backend endpoints remain. Recent actions live on the **System** page (Activity), not Updates or Changes.
 - `POLICY_REQUIRE_HEALTH_CHECK` is the only remaining policy setting (`core/policy.js`); it keeps

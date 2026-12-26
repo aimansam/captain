@@ -235,6 +235,7 @@ function Shell({ onLogout, readOnly, demo, admin }) {
               key={name}
               name={name}
               isProject={name !== 'standalone'}
+              searching={Boolean(query.trim())}
               readOnly={readOnly}
               containers={items}
               stats={stats}

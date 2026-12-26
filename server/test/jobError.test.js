@@ -10,6 +10,8 @@ test('job errors are explained with actionable causes', () => {
   assert.match(explainReason('dial tcp: lookup registry.example: no such host'), /Network or registry unreachable/);
   assert.match(explainReason('context deadline exceeded'), /timed out/);
   assert.match(explainReason('stat /home/me/app/docker-compose.yml: no such file or directory'), /required file or path is missing/i);
+  // A build context outside the project's folder: the path Compose couldn't see is named.
+  assert.match(explainReason('resolve : lstat /DATA/drill/apps: no such file or directory'), /Captain can't see \/DATA\/drill\/apps\. .*build context outside the project's folder/);
   assert.match(explainReason('Error response from daemon: conflict: unable to delete image'), /still used by a container/);
   assert.match(explainReason('container is running'), /still running/);
 });

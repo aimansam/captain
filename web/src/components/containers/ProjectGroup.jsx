@@ -5,9 +5,14 @@ import RowMenu from '../layout/RowMenu.jsx';
 import { composeHref } from '../../router.js';
 import { isActive } from '../../containerState.js';
 
-/** A compose project (or the standalone containers) as a band of rows in the containers table. */
-export default function ProjectGroup({ name, isProject, readOnly, containers, stats, pending, onProject, onRebuild, ...handlers }) {
-  const [open, setOpen] = useState(true);
+/**
+ * A compose project (or the standalone containers) as a band of rows in the containers table.
+ * Projects start collapsed, standalone containers open; a search opens them all, until toggled.
+ */
+export default function ProjectGroup({ name, isProject, readOnly, containers, stats, pending, onProject, onRebuild, searching = false, ...handlers }) {
+  const [toggled, setToggled] = useState(null);
+  const open = toggled ?? (searching || !isProject);
+  const setOpen = setToggled;
   const running = containers.filter((c) => c.state === 'running').length;
   // Restarting and paused containers aren't running, but Stop all has to stop them.
   const active = containers.filter(isActive).length;

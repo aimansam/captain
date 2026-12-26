@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CONTEXTS_SCRIPT,
   addressFor, currentConfig, envGet, envSet, installCompose, installedByScript, INSTALL_HEADER, mountList, planConfig,
   validConfig, writeCommand,
 } from '../src/core/captain-config.js';
@@ -22,8 +23,10 @@ function fakeDocker() {
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
 case "$1" in
   info) exit 0 ;;
-  compose) if [ "$2" = version ] && [ "$3" = --short ]; then echo 2.29.1; fi; exit 0 ;;
-  ps) case "$*" in *--format*) printf '%s\\n' $FAKE_STACKS ;; esac; exit 0 ;;
+  compose) if [ "$2" = version ] && [ "$3" = --short ]; then echo 2.29.1; fi
+    # compose runs with a clean environment, so its answers come from files next to this script.
+    case "$*" in *"config --format json"*) [ -f "\${0%/*}/config.json" ] && cat "\${0%/*}/config.json" ;; esac; exit 0 ;;
+  ps) case "$*" in *'project"}}|'*) [ -f "\${0%/*}/projects" ] && cat "\${0%/*}/projects" ;; *--format*) printf '%s\\n' $FAKE_STACKS ;; esac; exit 0 ;;
   exec) exit 0 ;;
   inspect) echo 0.0.0; exit 0 ;;
   *) exit 0 ;;
@@ -77,6 +80,41 @@ test('Captain writes the same compose file and .env as install.sh', () => {
   assert.equal(back.composeText, fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8'));
   assert.equal(back.addressChanged, true);
   assert.equal(envGet(back.envText, 'ADMIN_PASSWORD'), 'a-long-password', 'the password is left alone');
+});
+
+test('install.sh also mounts the folders projects build from, as Captain plans it', () => {
+  const bin = fakeDocker();
+  const dir = tempDir('captain-install-');
+  const drill = tempDir('captain-drill-');
+  const deploy = path.join(drill, 'deploy');
+  fs.mkdirSync(deploy);
+  // The project's compose file is in deploy/ and builds from the folder above (context: ..).
+  fs.writeFileSync(path.join(bin, 'projects'), `drill|${deploy}|${deploy}/compose.yml\ngone|/does/not/exist|/does/not/exist/compose.yml\n`);
+  fs.writeFileSync(path.join(bin, 'config.json'), `{\n  "services": {\n    "api": {\n      "build": {\n        "context": "${drill}",\n        "dockerfile": "apps/api/Dockerfile"\n      }\n    }\n  }\n}\n`);
+  install(['--dir', dir, '--compose-root', 'none'], { bin, stacks: [deploy] });
+  const compose = fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8');
+  const detected = [deploy, drill];
+  const mounts = mountList(detected, { selfDir: dir, exists: fs.existsSync });
+  assert.deepEqual(mounts, [drill]);
+  assert.equal(compose, installCompose({ bind: '', mounts, edit: true }));
+});
+
+test("Captain's helper finds the same build contexts, with the host's /host taken off", () => {
+  const bin = tempDir('captain-fake-compose-');
+  fs.writeFileSync(path.join(bin, 'args'), '');
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+echo "$*" >> "\${0%/*}/args"
+case "$*" in
+  *"-p drill "*) printf '%s\\n' '{' '      "context": "/host/srv/my drill",' '      "context": "/elsewhere/abs"' '      "context": "https://example.com/repo.git",' '}' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const out = execFileSync('sh', ['-c', CONTEXTS_SCRIPT, 'captain-contexts', '/host',
+    'drill', '/srv/my drill/deploy', '/srv/my drill/deploy/compose.yml,/srv/my drill/deploy/override.yml',
+    'gone', '/srv/gone', '/srv/gone/compose.yml'], { env: { PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  assert.deepEqual(out.trim().split('\n'), ['/srv/my drill', '/elsewhere/abs']);
+  const args = fs.readFileSync(path.join(bin, 'args'), 'utf8');
+  assert.match(args, /compose -p drill --project-directory \/host\/srv\/my drill\/deploy -f \/host\/srv\/my drill\/deploy\/compose.yml -f \/host\/srv\/my drill\/deploy\/override.yml config --format json/);
 });
 
 test('.env reading and writing follow install.sh', () => {

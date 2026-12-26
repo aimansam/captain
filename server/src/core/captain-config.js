@@ -246,6 +246,24 @@ export function writeCommand(items) {
   return ['sh', '-c', WRITE_SCRIPT, 'captain-write', ...args];
 }
 
+// Prints the build contexts of compose projects, one per line, as install.sh's build_contexts finds
+// them: `sh -c CONTEXTS_SCRIPT captain-contexts ROOT PROJECT DIR FILES...`, the last three repeated,
+// FILES comma-separated. The helper sees the host under ROOT (/host), which is taken off again.
+export const CONTEXTS_SCRIPT = `set -f
+root=$1; shift
+contexts() {
+  p=$1; d=$2; fs=$3; set --
+  IFS=,; for f in $fs; do set -- "$@" -f "$root$f"; done; unset IFS
+  env -i PATH="$PATH" HOME=/tmp docker compose -p "$p" --project-directory "$root$d" "$@" config --format json 2>/dev/null |
+    sed -n 's/^ *"context": "\\(\\/[^"\\\\]*\\)",\\{0,1\\}$/\\1/p' |
+    while IFS= read -r c; do
+      case $c in "$root"/*) printf '%s\\n' "\${c#"$root"}" ;; *) printf '%s\\n' "$c" ;; esac
+    done
+}
+while [ $# -ge 3 ]; do contexts "$1" "$2" "$3"; shift 3; done
+exit 0
+`;
+
 // Prints the given folders that exist on the host, which the helper sees under /host.
 export const DIRS_SCRIPT = `for d in "$@"; do if [ -d "/host$d" ]; then printf '%s\\n' "$d"; fi; done
 exit 0

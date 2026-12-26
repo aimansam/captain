@@ -54,6 +54,11 @@ export function explainReason(raw, { fallback = '' } = {}) {
     return `The operation timed out${line ? ` (${line})` : ''}. Check the log and retry.`;
   }
   if (/no such file or directory|ENOENT|compose file .* not found/i.test(text) || /no such file or directory|ENOENT/i.test(line)) {
+    // Compose names the path it couldn't find, e.g. "resolve : lstat /srv/app/apps: no such file".
+    const missing = `${line}\n${text}`.match(/(?:lstat|stat|open|resolve)\s+(\/[^:\n]+):\s*no such file or directory/i)?.[1];
+    if (missing) {
+      return `A required file or path is missing: Captain can't see ${missing}. If it's on the host, mount it, or a folder above it, in Captain at the same path (a build context outside the project's folder needs a mount of its own), then retry.`;
+    }
     return `A required file or path is missing${line ? ` (${line})` : ''}. Mount the compose project read-only at the same path and retry.`;
   }
   return line || fallback;

@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/insta
 | `--password PASS` | Set the password up front (`ADMIN_PASSWORD` in `.env`) instead of picking it on the first visit |
 | `--version TAG` | Run a specific release, e.g. `0.2.0` (default `latest`) |
 | `--read-only` | View-only dashboard |
-| `--stacks DIR` | Mount only this folder of compose projects instead of finding them; repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
+| `--stacks DIR` | Mount only this folder of compose projects instead of finding them (by default the folders of the host's compose projects and the folders they build from); repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
 | `--compose-root DIR` | Folder for projects created in the Compose tab (default `/opt/stacks`, `~/stacks` when not root); `--compose-root none` turns it off |
 | `--no-compose-edit` | Mount the project folders read-only: view and Rebuild, but no editing in Captain (`--compose-edit` turns it back on) |
 
