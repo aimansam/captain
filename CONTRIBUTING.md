@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping! Bug reports, ideas and pull requests are all welcome.
+Thanks for helping! Bug reports, ideas and pull requests are all welcome. Questions and ideas go in [Discussions](https://github.com/aimansam/captain/discussions), bugs in [Issues](https://github.com/aimansam/captain/issues). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 

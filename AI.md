@@ -53,7 +53,9 @@ expose the same backend namespace and behavior.
   screenshots, quick start, keeping it safe, a one-line docs index); details go in the page for their area: `docs/install.md`
   (install script, mounts, updating Captain), `docs/features.md` (dashboard, containers, ports,
   cleanup, system), `docs/security.md`, `docs/patching.md`, `docs/compose.md`, `docs/settings.md`
-  (the Settings page and every variable), `docs/ci-cd.md`. Also the ones that drift quietly: the
+  (the Settings page and every variable), `docs/ci-cd.md`, `docs/comparison.md` (Captain next to
+  other tools; keep its licenses and claims checked). A new page also goes in the index in
+  `docs/README.md` (the repo's homepage link) and the README's docs line. Also the ones that drift quietly: the
   code map in `docs/architecture.md` (a new module or component folder),
   `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
   (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.

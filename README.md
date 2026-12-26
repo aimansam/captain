@@ -4,7 +4,7 @@
 
 **Secure your Docker containers from one small dashboard.**
 
-Find risky container settings and vulnerable images, see what to fix first, and fix it in the same place.
+A lightweight, self-hosted Docker security dashboard and Portainer alternative: vulnerability scanning, configuration audit and image patching for Docker and Docker Compose. Find risky container settings and vulnerable images, see what to fix first, and fix it in the same place.
 
 [![CI](https://github.com/aimansam/captain/actions/workflows/ci.yml/badge.svg)](https://github.com/aimansam/captain/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/aimansam/captain)](https://github.com/aimansam/captain/releases)
@@ -58,7 +58,7 @@ What Captain runs and contacts: [Captain's own security](docs/security.md#captai
 
 ## Docs
 
-[Install and update](docs/install.md) · [Features](docs/features.md) · [Security](docs/security.md) · [Patching](docs/patching.md) · [Compose](docs/compose.md) · [Settings](docs/settings.md) · [Backup](docs/backup.md) · [CI/CD](docs/ci-cd.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Roadmap](roadmap.md)
+[Install and update](docs/install.md) · [Features](docs/features.md) · [Security](docs/security.md) · [Patching](docs/patching.md) · [Compose](docs/compose.md) · [Settings](docs/settings.md) · [Backup](docs/backup.md) · [CI/CD](docs/ci-cd.md) · [Troubleshooting](docs/troubleshooting.md) · [Compared with other tools](docs/comparison.md) · [Architecture](docs/architecture.md) · [Roadmap](roadmap.md)
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 

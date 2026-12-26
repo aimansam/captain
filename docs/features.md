@@ -68,13 +68,4 @@ See stopped containers, unused images, dangling images, build cache, unused netw
 
 ## Where it fits
 
-Plenty of good Docker tools exist. Captain aims at a specific gap: seeing and fixing container security issues without leaving a small, day-to-day dashboard.
-
-| Tool | Best for |
-|---|---|
-| **Captain** | Finding risky container settings and vulnerable images, then fixing them and managing containers and compose projects from one small dashboard. |
-| Trivy | The scanner Captain uses for image CVEs. Use it directly for CI pipelines and deeper scanning (secrets, IaC). |
-| Docker Bench for Security | A full CIS Docker Benchmark audit of the host. Captain's checks are a smaller, practical subset. |
-| Portainer | Full container platform: stacks, registries, users, teams, Kubernetes. |
-| Dockge | A dedicated compose-stack manager (web terminal, several hosts through agents). Captain's Compose tab covers creating, editing, deploying and deleting stacks on one host. |
-| Dozzle | Real-time log viewing. |
+How Captain compares with Portainer, Dockge, Dozzle, Komodo, Dokploy, Trivy and Docker Bench: [Captain compared with other Docker tools](comparison.md).
