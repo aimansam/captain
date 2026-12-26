@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Docs reorganized**: the README is a short overview with a quick start, and the details moved to pages of their own: install and update, a feature tour, security, patching, compose projects, and settings with every environment variable (the README table had only 13 of them). Troubleshooting is grouped by area, the CI webhook and backup pages are corrected, and the README's roadmap section gave way to `roadmap.md`.
+
 ## 0.14.6
 
 - **Settings is in tabs**: General, Patching, Access, Notifications and Container, each one column, instead of one long two-column page. Each tab has its own link (`#/settings/container` and so on), and Compose's **How to mount** opens the Container tab. Unsaved changes are kept across tabs, with a dot on each tab that has some and one **Save** for all. The API tokens moved to Access, next to the password.

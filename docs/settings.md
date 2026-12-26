@@ -1,0 +1,150 @@
+# Settings and configuration
+
+None of Captain's settings are required: it runs with none of them set. Most can be changed on the **Settings** page; the rest are environment variables on Captain's container.
+
+- [The Settings page](#the-settings-page)
+- [Password and first setup](#password-and-first-setup)
+- [Captain's container](#captains-container)
+- [Configuration reference](#configuration-reference)
+- [API tokens and single sign-on](#api-tokens-and-single-sign-on)
+- [Webhooks](#webhooks)
+
+![Settings](settings.png)
+
+## The Settings page
+
+The **Settings** page (the gear icon, admins only) has five tabs:
+
+| Tab | What's on it |
+|---|---|
+| **General** | Scans, Trivy database mirrors, release checks, how long Activity is kept, and **Run setup again** |
+| **Patching** | The health check after updates, rebuilds and patch switches, when patched copies need attention, the free disk patching needs, BuildKit |
+| **Access** | The sign-in password, the HTTPS cookie, the reverse proxy, the API tokens |
+| **Notifications** | The notification webhook and the CI webhook token |
+| **Container** | Captain's own port, address, mounted project folders and stacks folder, and the settings only changed on the host |
+
+Each tab has its own address (`#/settings/patching`). Unsaved changes are kept when you switch tabs: a dot marks each tab that has some, and **Save** saves them all.
+
+**Settings Captain uses straight away**, on the first four tabs, need no restart. **Generate** makes an API or CI token in the browser. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
+
+## Password and first setup
+
+**Sign-in password**: change it with the current one. It's stored hashed (scrypt) in Captain's data and replaces `ADMIN_PASSWORD`; every other browser is signed out. If you forget it, reset it; after a restart Captain signs in with `ADMIN_PASSWORD` again if one is set, or prints a new setup code:
+
+```bash
+docker exec captain node src/reset-password.js
+docker restart captain   # then enter the new setup code from: docker logs captain
+```
+
+**First setup**: a new install asks for the setup code from its log and a password, then opens a guided setup: your own password, which projects Captain sees, scans and Captain updates, the reverse proxy and how Captain is reached, then a summary. **Skip setup** closes it for good, and **Run setup again** on the General tab opens it again. `install.sh` stays the way to get Captain running; the setup takes over from there.
+
+## Captain's container
+
+The **Container** tab changes the port, the address Captain listens on (every address, only this host, or one address), which compose project folders are mounted (every project found, chosen ones, or none), the stacks folder and whether compose files can be edited. These are fixed when Captain's container is made, so they work only for an install made by [`install.sh`](install.md#install-with-the-script), whose files Captain can rewrite the same way.
+
+**Review change** shows the `.env` lines and the compose file diff; **Apply** writes both (keeping a copy of each next to them) and recreates Captain through the same helper container as [updates](install.md#updating-captain), which puts both copies back if Captain doesn't come up healthy within 90 seconds. After a new port or address, open Captain at the new address and press **Keep** within 3 minutes; otherwise it goes back to the previous settings by itself. Running `install.sh` again later keeps what you set here.
+
+## Configuration reference
+
+Variables go in Captain's `.env` (next to its compose file) or straight in the compose file's `environment:` list. A value saved on the Settings page takes the place of the `.env` value. The **Tab** column says where a setting is on the Settings page; *host* means it is only changed on the host.
+
+The compose file written by `install.sh` passes on only the variables in its `environment:` list (the first block of the table below, plus its own `CAPTAIN_VERSION`, `PORT`, `BIND` and `STACKS`). Set the others on the Settings page, or, for host-only ones, in a `docker-compose.override.yml` next to it, which Compose reads too and `install.sh` leaves alone:
+
+```yaml
+services:
+  captain:
+    environment:
+      CAPTAIN_SSO_HEADER: X-Forwarded-User
+      CAPTAIN_SSO_TRUST_PROXY: "true"
+```
+
+Then run `docker compose up -d` in that folder.
+
+### Access and sign-in
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `ADMIN_PASSWORD` | none | Access | Sign-in password, at least 8 characters. Without it, Captain prints a one-time setup code in its log and you pick the password on the first visit. A password changed on the Settings page replaces it. |
+| `SESSION_SECRET` | generated | host | Key that signs sessions. Captain makes one on its first start and keeps it in `/data`, so sessions survive restarts. Set it (`openssl rand -hex 32`) only to choose your own. |
+| `SECURE_COOKIE` | `false` | Access | Set `true` when served over HTTPS. |
+| `TRUST_PROXY` | `false` | Access | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
+| `READ_ONLY` | `false` | host | View-only mode: every action and cleanup is disabled. |
+
+### Compose projects
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `COMPOSE_EDIT` | `false` (`true` with `install.sh`) | Container | Let admins edit, create and delete compose projects in Captain. The project folders must be mounted without `:ro`. See [Compose projects](compose.md). |
+| `COMPOSE_ROOT` | none (`/opt/stacks` with `install.sh`) | Container | Stacks folder for projects created in the Compose tab, e.g. `/opt/stacks`. Mount it at the same path, writable. |
+
+### Scanning
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `SCAN_INTERVAL_HOURS` | `0` | General | Rescan images automatically every N hours (`0` = only when you press Scan). |
+| `TRIVY_DB_REPOSITORY` | Trivy default | General | Mirror for the vulnerability database, e.g. `public.ecr.aws/aquasecurity/trivy-db`. |
+| `TRIVY_JAVA_DB_REPOSITORY` | Trivy default | General | Mirror for Trivy's Java database. Not in the `install.sh` compose file: set it on the Settings page. |
+
+### Captain updates
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `UPDATE_CHECK` | `true` | General | Ask GitHub about twice a day whether a new Captain release is out, and the registry whether Captain's tag has a newer build. `false` asks only when you press **Check now**. See [Updating Captain](install.md#updating-captain). |
+| `CAPTAIN_VERSION` | `latest` | host | `install.sh` installs only: the image tag Captain runs, in its `.env`. **Update** on the System page changes it when you confirm. |
+
+### Patching, updates and rebuilds
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `DEPLOY_HEALTH_CHECK` | `true` | Patching | After updates, rebuilds and patch switches, new containers must keep running for 20 seconds and pass their healthcheck, or the previous images come back. |
+| `DEPLOY_HEALTH_TIMEOUT_SEC` | `90` | Patching | How long to wait for healthchecks (10 to 3600 seconds). |
+| `POLICY_REQUIRE_HEALTH_CHECK` | `false` | host | Keep the health check on even if `DEPLOY_HEALTH_CHECK` is `false`. |
+| `PATCH_MAX_AGE_DAYS` | `30` | Patching | Patched copies older than this need attention on the Patch page (`0` never warns about their age). |
+| `MIN_FREE_DISK_MB` | `2048` | Patching | Refuse to patch or rebuild below this free disk space (`0` turns the check off). |
+| `COPA_BUILDKIT_ADDR` | Docker's BuildKit | Patching | BuildKit address for **Patch**, for Docker setups without the containerd image store, e.g. `docker-container://buildkitd` or `tcp://buildkitd:1234`. |
+| `ROLLOUT_ONE_BY_ONE` | `false` | host | Recreate multi-service projects one service at a time, in `depends_on` order, waiting for each to be healthy. |
+| `ROLLOUT_WAIT_TIMEOUT_SEC` | `120` | host | How long `ROLLOUT_ONE_BY_ONE` waits for each service. |
+| `DOCKER_CONFIG` | none | host | A read-only folder holding a `config.json` with registry credentials, mounted at the same path in Captain, for private registry pulls by compose and copa. See [Private registries](ci-cd.md#private-registries). |
+| `CAPTAIN_ENVIRONMENTS` | none | host | Labels projects with an environment for the promote and rollback API, e.g. `prod:shop,api;staging:dev-shop`. |
+
+### Activity
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `ACTION_HISTORY_MAX` | `200` | General | Actions kept in **System → Activity** (10 to 10000). |
+| `ACTION_HISTORY_DAYS` | `90` | General | Days an action is kept (1 to 3650). |
+
+### Notifications, tokens and single sign-on
+
+| Variable | Default | Tab | Description |
+|---|---|---|---|
+| `NOTIFY_WEBHOOK_URL` | none | Notifications | Gets a JSON POST for failed actions, rollbacks and new Captain versions. See [Webhooks](#webhooks). |
+| `CAPTAIN_WEBHOOK_TOKEN` | none | Notifications | Lets CI call `/api/webhooks/ci` with the header `X-Captain-Token`. |
+| `CAPTAIN_ADMIN_TOKEN` | none | Access | API token with every permission. |
+| `CAPTAIN_OPERATOR_TOKEN` | none | Access | API token for actions, but no restore and no compose files. |
+| `CAPTAIN_VIEWER_TOKEN` | none | Access | Read-only API token. |
+| `CAPTAIN_SSO_HEADER` | none | host | The header a trusted proxy puts the signed-in user in, e.g. `X-Forwarded-User`. |
+| `CAPTAIN_SSO_TRUST_PROXY` | `false` | host | Set `true` to trust that header. |
+| `CAPTAIN_SSO_ROLE` | `viewer` | host | The role single sign-on users get: `viewer`, `operator` or `admin`. |
+
+### Development
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `8787` | Port inside the container. With `install.sh`, `PORT` in its `.env` is the port on the host instead, and Captain listens on 8787 inside. |
+| `DEMO` | `false` | Serve fake data instead of talking to Docker. |
+
+## API tokens and single sign-on
+
+API automation can authenticate with `Authorization: Bearer <token>`, using `CAPTAIN_VIEWER_TOKEN` (read-only), `CAPTAIN_OPERATOR_TOKEN` (actions, no restore and no compose files) or `CAPTAIN_ADMIN_TOKEN` (all). **Generate** on the Access tab makes one. Signing in with the password is always admin.
+
+```bash
+curl -H "Authorization: Bearer $CAPTAIN_VIEWER_TOKEN" http://captain:8787/api/containers
+```
+
+Single sign-on through an OIDC proxy (Authelia, oauth2-proxy and the like) works by setting `CAPTAIN_SSO_HEADER` (e.g. `X-Forwarded-User`), `CAPTAIN_SSO_TRUST_PROXY=true`, `TRUST_PROXY` and `CAPTAIN_SSO_ROLE`. The proxy must strip that header from client requests: anyone who can reach Captain without going through it could otherwise sign in as anyone.
+
+## Webhooks
+
+- `NOTIFY_WEBHOOK_URL` gets a JSON POST for `job_failed`, `rollback` and `deploy_healthy`, and for Captain itself `captain_update` (a new release is out), `captain_updated` and `captain_update_failed`.
+- `CAPTAIN_WEBHOOK_TOKEN` lets CI ask Captain to check for image updates or rebuild a project. See [CI/CD](ci-cd.md#notify-captain-from-ci).
