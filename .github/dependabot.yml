@@ -29,6 +29,10 @@ updates:
       - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: pip
+    directory: /.github/docs
+    schedule: { interval: monthly }
+
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }

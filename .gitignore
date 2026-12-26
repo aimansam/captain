@@ -5,3 +5,6 @@ web/dist
 __pycache__
 docker-compose.override.yml
 .kilo/
+
+# Docs site build output (mkdocs.yml)
+site/

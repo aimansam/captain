@@ -1,0 +1,85 @@
+# The docs site (https://aimansam.github.io/captain/), built from docs/ by .github/workflows/docs.yml.
+# The same Markdown is read on GitHub, so keep links relative within docs/ and absolute outside it.
+site_name: Captain
+site_url: https://aimansam.github.io/captain/
+site_description: >-
+  Captain is a lightweight, self-hosted Docker security dashboard: vulnerability scanning with
+  Trivy, configuration audit, image patching with copa, and compose project management.
+site_author: aimansam
+repo_url: https://github.com/aimansam/captain
+repo_name: aimansam/captain
+edit_uri: edit/main/docs/
+docs_dir: docs
+copyright: Captain is MIT licensed.
+
+theme:
+  name: material
+  favicon: assets/favicon.svg
+  icon:
+    logo: material/anchor
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue
+      accent: blue
+      toggle: { icon: material/weather-night, name: Dark theme }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue
+      accent: blue
+      toggle: { icon: material/weather-sunny, name: Light theme }
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.highlight: { anchor_linenums: true }
+  - pymdownx.superfences
+  - pymdownx.inlinehilite
+
+nav:
+  - Home: README.md
+  - Getting started:
+      - Install, update and uninstall: install.md
+      - Feature tour: features.md
+  - Guides:
+      - Security: security.md
+      - Patching images: patching.md
+      - Compose projects: compose.md
+      - Settings and configuration: settings.md
+      - Backup and restore: backup.md
+      - CI/CD: ci-cd.md
+  - Help:
+      - Troubleshooting: troubleshooting.md
+      - Compared with other tools: comparison.md
+  - Contributors:
+      - Architecture: architecture.md
+
+not_in_nav: |
+  /templates/
+
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/aimansam/captain
+    - icon: fontawesome/brands/docker
+      link: https://github.com/aimansam/captain/pkgs/container/captain
