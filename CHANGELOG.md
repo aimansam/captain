@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.5
 
 - **A failed rebuild's summary names the real error**: when a service's `depends_on` never got healthy, the summary quoted a build warning instead (pip's "conflicting behaviour" read as a conflict). It now says which container didn't become healthy, that the ones depending on it weren't started, and to check its logs.
 
