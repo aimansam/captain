@@ -58,7 +58,8 @@ expose the same backend namespace and behavior.
   `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
   (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.
 - `roadmap.md` also holds the commercial edition plan (Captain Teams: fleet, users, audit,
-  reports, policies). None of it is built. Until it is, all code is MIT, and no feature that
+  reports, policies); its waitlist is the pinned issue #52 (label `captain-teams`), linked from the
+  README and the roadmap. None of it is built. Until it is, all code is MIT, and no feature that
   exists may later move behind a paywall or a license key.
 - Update this guide in the same change whenever development changes what it describes: a new
   module, page, script, workflow, convention or verification step, or a rule that no longer holds.

@@ -62,6 +62,8 @@ What Captain runs and contacts: [Captain's own security](docs/security.md#captai
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Running Docker on several servers? **Captain Teams**, a planned edition with one dashboard for every host, users and roles, audit and reports, is in the works: [join the waitlist](https://github.com/aimansam/captain/issues/52).
+
 ## License
 
 [MIT](LICENSE). The bundled Inter font is under the [SIL Open Font License 1.1](web/src/assets/fonts/Inter-LICENSE.txt).
