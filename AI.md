@@ -48,16 +48,21 @@ expose the same backend namespace and behavior.
   Keep `state === 'running'` only for live stats and reachable ports.
 - Match surrounding style. There is no formatter; run ESLint.
 - Add a line under `## Unreleased` in `CHANGELOG.md` for user-visible changes (create the heading
-  at the top if the last release removed it). Update README/docs when behavior, API,
-  configuration, or workflows change, including the ones that drift quietly: the code map in
-  `docs/architecture.md` (a new module or component folder), `docs/troubleshooting.md` (a new
-  error a user can hit) and `docs/backup.md` (new state, and whether backups include it).
+  at the top if the last release removed it). Update the docs when behavior, API,
+  configuration, or workflows change. The README is a short overview (what it does, quick start,
+  securing Captain, the docs index); details go in the page for their area: `docs/install.md`
+  (install script, mounts, updating Captain), `docs/features.md` (dashboard, containers, ports,
+  cleanup, system), `docs/security.md`, `docs/patching.md`, `docs/compose.md`, `docs/settings.md`
+  (the Settings page and every variable), `docs/ci-cd.md`. Also the ones that drift quietly: the
+  code map in `docs/architecture.md` (a new module or component folder),
+  `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
+  (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.
 - Update this guide in the same change whenever development changes what it describes: a new
   module, page, script, workflow, convention or verification step, or a rule that no longer holds.
   Work isn't finished until `AI.md` matches the code.
 - A new setting goes everywhere a user sets it: `.env.example`, the `environment:` list in
   `docker-compose.yml`, the `.env` template and generated compose file in `scripts/install.sh`,
-  and the README configuration table. Do not leave settings that no longer do anything. If
+  and the configuration reference in `docs/settings.md`. Do not leave settings that no longer do anything. If
   Captain can apply it while running, also add it to `SETTINGS` in `core/settings.js` (so it shows
   on the Settings page) and read it from `process.env` when it's used, not once at startup; if it
   is set up once (a timer, a cache), redo that in `settingsChanged` in `docker.js`.
@@ -106,7 +111,7 @@ cd web && npm test && npm run lint && npm run build
 - For browser checks, run the demo against the built web app
   (`DEMO=true ADMIN_PASSWORD=demo WEB_DIR=../web/dist npm start` in `server/`). Restart it after
   server changes and rebuild the web app after UI changes; a running demo keeps the old code.
-- If a change affects what the README screenshots show, regenerate them with
+- If a change affects what the screenshots in the README or docs show, regenerate them with
   `scripts/screenshots.py` (see its header). Run it against a freshly started demo (it saves a
   compose change and creates a project, so a second run on the same demo fails), look at every
   image before committing, and move the mouse off the rail before a shot so no tooltip shows. The

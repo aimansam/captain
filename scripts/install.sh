@@ -208,8 +208,8 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
     cat >"$env_file" <<EOF
 # Captain's container settings. Change them on Captain's Settings page, which rewrites this file
 # and restarts Captain, or here and re-run install.sh. Everything else (the password, scans,
-# tokens, the proxy...) is set in Captain. A variable from Captain's README added here still
-# works, and takes the place of the value from the Settings page until it's changed there.
+# tokens, the proxy...) is set in Captain. Other variables (docs/settings.md) go in a
+# docker-compose.override.yml next to docker-compose.yml, which this script leaves alone.
 # STACKS: folders of compose projects, mounted at the same path for Rebuild and the compose
 # editor. auto = found from this host's containers on every run of install.sh.
 CAPTAIN_VERSION='latest'

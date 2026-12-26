@@ -1,0 +1,82 @@
+# Security
+
+The **Security** section has five tabs: **Overview** (the score), **Config checks**, **Vulnerabilities** (open an image for its findings, the packages that fix them and updates), **Updates** (every image's newer builds and versions, grouped; click one for what it fixes and the command to apply it) and **Changes** (what was fixed or is new since your last review, and each image's scan changes by day).
+
+It helps you find and fix problems; it doesn't guarantee a setup is secure, and the config checks are a practical set rather than the full CIS Docker Benchmark.
+
+- [Security score](#security-score)
+- [Config checks](#config-checks)
+- [Vulnerabilities](#vulnerabilities)
+- [Fixing an image](#fixing-an-image)
+
+![Security score](security-score.png)
+
+## Security score
+
+**Security → Overview** rolls everything Captain knows into one score out of 100:
+
+| Part | Points | What loses points |
+|---|---|---|
+| Container settings | 35 | Config findings: 6 points for a high one, 2 for a medium, ¼ for a low |
+| Vulnerabilities | 35 | Fixable critical and high findings in the images in use, weighed by how reachable each image's containers are |
+| Updates and coverage | 20 | Base systems at end of life, images with a newer build, images not scanned yet |
+| Docker daemon | 10 | Daemon findings such as seccomp turned off |
+
+Each part loses points more slowly as problems pile up, so one bad container can't zero a part and a long tail of low findings doesn't outweigh one critical. Accepted findings (see below) don't count, nor do findings with no fix yet, beyond a small amount for unfixed criticals. Grades: A from 90, B from 75, C from 60, D from 45, F below. The overview shows the change since a week ago, a 60-day trend (one point a day, recorded in the background and kept in `/data`), the **Fix first** list and every point lost by part. The grade is also shown in the navigation and in the dashboard header.
+
+Reachability is read from the containers using an image: **network** (a port published on all interfaces), **host network**, **this host only** (ports bound to `127.0.0.1`) or internal. A critical finding in an image whose container is open to the network counts 2.5 times as much as the same finding in an image that only talks to other containers.
+
+The score is a way to see progress and pick what to do next. It isn't an audit or a certification, and it only knows what Captain checks: a 100 doesn't mean nothing is wrong.
+
+## Config checks
+
+**Config checks** read each container's settings (nothing is scanned or installed) and group findings by severity:
+
+| Severity | Checks |
+|---|---|
+| High | privileged; host PID/IPC namespace; Docker socket mounted; writable mount of a system path (`/etc`, `/root`...); dangerous capabilities (`SYS_ADMIN`, `NET_ADMIN`...); a database port published on all interfaces |
+| Medium | host network; seccomp/AppArmor disabled; any other port published on all interfaces |
+| Low | runs as root; no memory limit; no healthcheck; image not pinned (`latest` or untagged) |
+
+It also checks the Docker daemon (for example, whether seccomp is active). If a finding is intentional, mark it as accepted with a label. It stays visible but stops counting:
+
+```yaml
+services:
+  traefik:
+    labels:
+      captain.security.ignore: "docker-sock,root-user"
+```
+
+Captain's own Docker socket mount is accepted automatically. Containers with a high or medium finding get a small badge on the main dashboard.
+
+Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Fixes that replace or edit lines mark the old ones and copy only the added lines, and a note warns when a key like `environment:` may already exist in your service. Copy the change and apply it with `docker compose up -d` or **Rebuild**, or press **Edit in compose** to have Captain make the change in the file for you to review and save (see [Compose projects](compose.md)). The **Changes** tab lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
+
+![Config check fix](security.png)
+
+## Vulnerabilities
+
+**Vulnerabilities** scans the images used by running containers with [Trivy](https://github.com/aquasecurity/trivy); images used only by stopped containers aren't included in the list or score. Images that come into use unscanned are scanned automatically, **Scan all** skips images already scanned (use **Rescan** on one image to force it), and scans run two at a time once the database is ready. Open an image to see each CVE, its package, the fixed version and a link to details. Images are sorted **Fix first** by default: fixable critical and high findings first, weighed by how reachable the image's containers are (see [Security score](#security-score)); you can also sort by number of findings or by name.
+
+Each finding is either a **system** package (installed by the base image's package manager: `apk`, `apt`, `dnf`...) or an **app** library (bundled inside a program: a Go binary, `node_modules`, a Python or Java app). The difference decides who can fix it:
+
+- System packages can be fixed by a newer build of the image, by your own Dockerfile (`apk upgrade` / `apt-get upgrade`), or by [Patch](patching.md).
+- App libraries live inside the program (`node_modules`, a Python environment, Composer vendor, Go binaries...), so only a new release of the program or a rebuilt image fixes them. **Fix packages** names the file each library was found in and, for pip, Composer, npm/yarn/pnpm and gem, a copyable command that upgrades it to the latest version; **Patch** builds those upgrades into `<tag>-patched` on top of any system patch, and the same commands are shown for manual or CI builds. Go libraries are compiled in, so the program has to be rebuilt.
+
+Things to know:
+
+- The first scan downloads Trivy's database: about 80 MB to download, **about 1.6 GB on disk**. Nothing is downloaded until you scan. Keep it in a volume at `/data` so it survives restarts.
+- Trivy adds about 50 MB to the image download (about 170 MB on disk).
+- Scans only read your images; they never change anything, so they still work in `READ_ONLY` mode.
+- Behind a firewall or offline, point `TRIVY_DB_REPOSITORY` at a mirror. Set `SCAN_INTERVAL_HOURS` to rescan automatically. Both are on the Settings page's **General** tab.
+
+![Vulnerabilities](vulnerabilities.png)
+
+## Fixing an image
+
+- **Check for updates** asks each image's registry whether its tag has a newer build, and lists newer patch, minor and major versions of the same tag line (`1.27-alpine` → `1.29-alpine`). Only public registry metadata is read, anonymously; nothing is pulled. Images that aren't in a public registry are marked *built here*.
+- **Scan to compare** scans a newer build or version straight from its registry and says how many findings it fixes, how many remain and how many it brings. Newer software sometimes has new findings of its own, so compare before you switch.
+- **Updates are advisory**: Captain never runs updates of your images on a schedule, and never changes compose image tags on its own. The Updates tab shows newer builds, newer versions (including the `latest` tag) and what each would fix, with copyable compose lines and pull commands so your CI/CD pipeline or compose workflow can apply them. **Edit in <project>’s compose** opens the project's file with the new tag filled in, for you to review and save in the [compose editor](compose.md) (saving needs `COMPOSE_EDIT=true`). The Update tab also lists which bind mounts and volumes to back up first. Captain itself is different: it [updates itself](install.md#updating-captain) from the System page.
+- **Fix packages** lists each package with fixes and the lowest version that fixes it, system packages and app libraries apart, with the base system (flagged when it's end of life), even on images with more than 500 findings. If a newer upstream build or version exists, a banner points you to the Update tab first; if the scan is old or still running, it says so (and old scans offer a rescan). For images you build, it gives the upgrade line for your Dockerfile; for app libraries it gives per-package commands and a one-line terminal command that builds the `<tag>-patched` copy.
+- **Patch** fixes system and app packages in a local `<tag>-patched` copy, for when the image's maintainer hasn't published a newer build yet, and can switch containers to it. See [Patching images](patching.md).
+- After an update or switching to a patched copy, the new image is scanned automatically when it comes into use, and **Changes** shows what was fixed and what is new since the previous scan.
+- **Activity** on the System page records updates, rebuilds, patches, applies, reverts, rollbacks, compose edits and cleanup with status, timing, errors and log links; chips filter it by kind or to the failed ones, and **Export JSON** / **Export CSV** download the full history. History is kept in `/data/captain.db`; retention is set with `ACTION_HISTORY_MAX` (default 200) and `ACTION_HISTORY_DAYS` (default 90).

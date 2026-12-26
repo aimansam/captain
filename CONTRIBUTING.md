@@ -36,7 +36,7 @@ conventions.
 - Add a test for new API behaviour. The demo backend (`server/src/demo.js`) mirrors the real backend in `server/src/docker.js`; keep them in sync, and keep shared logic in a pure module (`security/score.js`, `patching/patch.js`, `security/remedy.js`, …) so both use it. Domain modules get their shared state through `ctx`.
 - Tools bundled in the image (Trivy, copa) are pinned by version and sha256 in the `Dockerfile`. Update both when bumping one.
 - Match the surrounding style. There's no formatter to run; `npm run lint` (ESLint) catches bugs.
-- UI changes: regenerate the screenshots with `scripts/screenshots.py` (see its header) when they change what the README shows.
+- UI changes: regenerate the screenshots with `scripts/screenshots.py` (see its header) when they change what the README or docs show. Update the docs page for the area you changed (see the index in the README).
 
 ## Pull requests
 

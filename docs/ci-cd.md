@@ -1,6 +1,6 @@
 # CI/CD with Captain
 
-CI builds, tests, scans, signs and publishes immutable images. Captain deploys them by tag/digest, health-checks the result and can roll back the last deploy.
+CI builds, tests, scans, signs and publishes immutable images. Captain shows what is running and what is vulnerable, and can be told by CI to check for image updates or to rebuild a project, with the same health check and rollback as a rebuild from the page.
 
 ## Recommended flow
 
@@ -8,9 +8,9 @@ CI builds, tests, scans, signs and publishes immutable images. Captain deploys t
 2. Set `APP` and `IMAGE_NAME` (defaults to `ghcr.io/<owner>/my-app`), and replace the test step with your real test command.
 3. Every push to `main` publishes `<image>:<git-sha>` plus an immutable digest in the workflow summary. Tags like `v1.2.3` publish semantic tags too.
 4. Add Dependabot/Renovate to update base images and action versions via pull requests.
-5. In Captain, pin compose files to immutable tags or digests and apply image updates through your CI/CD pipeline or compose. Captain's Updates page is advisory (newer builds/versions, latest tag and compare scans), and its webhook can trigger a project deploy/rebuild so health gating, rollback history and notifications apply. App-patch builds should be moved into CI as a Dockerfile step that publishes a new digest instead of a long-lived local `-patched` image.
+5. In Captain, pin compose files to immutable tags or digests and apply image updates through your CI/CD pipeline or compose. Captain's Updates tab only advises (newer builds and versions, the `latest` tag and compare scans), and its webhook can trigger a project rebuild with pull so the health check, rollback, Activity and notifications apply. App-patch builds should be moved into CI as a Dockerfile step that publishes a new digest instead of a long-lived local `-patched` image.
 
-## Optional: notify Captain / inbound CI webhook
+## Notify Captain from CI
 
 Set `NOTIFY_WEBHOOK_URL` on Captain to receive JSON POST events for `job_failed`, `rollback` and `deploy_healthy`, and for Captain itself `captain_update` (a new release is out), `captain_updated` and `captain_update_failed`.
 
@@ -19,12 +19,14 @@ To let CI trigger Captain directly, set `CAPTAIN_WEBHOOK_TOKEN` and call (timing
 ```bash
 curl -X POST -H 'Content-Type: application/json' -H "X-Captain-Token: $TOKEN" \
   -d '{"action":"check"}' http://captain:8787/api/webhooks/ci
-# or trigger an update for one project (or all projects without project):
+# or pull and rebuild one project (project is required):
 curl -X POST -H 'Content-Type: application/json' -H "X-Captain-Token: $TOKEN" \
   -d '{"action":"update","project":"my-app"}' http://captain:8787/api/webhooks/ci
 ```
 
-If the token is not configured the endpoint returns 404; in read-only mode it returns 403.
+`check` asks the registries for newer builds of every image in use. `update` pulls the project's images and rebuilds it (`docker compose pull` then `up -d`), with the health check. If the token is not configured the endpoint returns 404; a wrong token or read-only mode returns 403.
+
+Set the token, and `NOTIFY_WEBHOOK_URL`, on the Settings page's **Notifications** tab (see [Settings](settings.md#webhooks)).
 
 ## Private registries
 
@@ -33,5 +35,5 @@ Captain pulls with its own Docker CLI environment (`HOME=/tmp`), so configure re
 ## Image patching vs CI rebuilds
 
 - Prefer publishing a rebuilt image from CI whenever upstream/base packages or app libraries change.
-- Use Captain's copa/app-patch flow only as a temporary mitigation for third-party images; patches are tracked in System → Activity with revert/rollback support.
+- Use Captain's copa/app-patch flow only as a temporary mitigation for third-party images; patches are tracked in System → Activity with revert and rollback. See [Patching images](patching.md).
 - Keep one patched tag per image (`<tag>-patched`); re-patch after upstream updates or revert before updating app-patched projects.

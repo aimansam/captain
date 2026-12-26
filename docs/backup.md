@@ -1,6 +1,6 @@
 # Backup and restore
 
-Captain keeps its state in `/data` on the host (by default the `docker-captain_captain-data` volume).
+Captain keeps its state in `/data`, the volume mounted there: `captain_captain-data` for an `install.sh` install. `docker inspect captain --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}'` prints its name.
 
 | Store | Contents |
 |---|---|
@@ -29,4 +29,4 @@ Action history keeps only active (`queued`/`running`) actions deduplicated by ac
 
 ## Host-level backup
 
-For a full backup including Docker metadata and the Trivy database, back up the host data directory/volume (for example `/var/lib/docker/volumes/docker-captain_captain-data/_data`) while Captain is stopped, then restore it at the same path and start Captain. Stop Captain before copying `captain.db` so its WAL (`captain.db-wal`/`-shm`) is checkpointed. This is also the migration path between hosts.
+For a full backup including Docker metadata and the Trivy database, back up the host data directory/volume (for example `/var/lib/docker/volumes/captain_captain-data/_data`) while Captain is stopped, then restore it at the same path and start Captain. Stop Captain before copying `captain.db` so its WAL (`captain.db-wal`/`-shm`) is checkpointed. This is also the migration path between hosts.
