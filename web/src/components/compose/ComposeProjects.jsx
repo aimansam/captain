@@ -354,7 +354,7 @@ function MountHelp({ p, onClose, onAdopt }) {
           ) : (
             <p>Captain can’t see <code>{p.dir}</code>, and Docker can’t say whether its files are still on the host. If they are, mount the folder at the same path. If they are gone, adopt the project instead.</p>
           )}
-          <p><b>Installed with install.sh?</b> Run it again, or open <a href={href('settings')} onClick={onClose}>Settings</a> → Captain’s container with “every project found”: both find this project and mount its folder.</p>
+          <p><b>Installed with install.sh?</b> Run it again, or open <a href={href('settings', 'container')} onClick={onClose}>Settings → Container</a> with “every project found”: both find this project and mount its folder.</p>
           <p><b>Otherwise</b> add this line under <code>volumes:</code> of Captain’s service in its compose file, then run <code>docker compose up -d</code> there:</p>
           <pre className="mount-line"><span className="muted">{'services:\n  captain:\n    volumes:\n'}</span>{line}</pre>
           <p className="muted small">Add <code>:ro</code> at the end to only view and rebuild it; editing it in Captain needs the folder writable.</p>

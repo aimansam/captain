@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { href } from '../../router.js';
+import { SETTINGS_TABS } from '../../settings.js';
 import { LogOut, Search } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import TextSize from './TextSize.jsx';
@@ -43,6 +44,23 @@ export function SecurityTabs({ page, counts }) {
           {label}
           {k === 'overview' && counts.grade && <span className={`tab-grade g-${counts.grade}`}>{counts.grade}</span>}
           {n[k] > 0 && <span className={`tab-count ${k === 'config' ? 'warn' : 'on'}`}>{n[k]}</span>}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** The Settings tabs under the page title; a dot marks a tab with unsaved changes. */
+export function SettingsTabs({ tab, dirty }) {
+  const nav = useRef(null);
+  useEffect(() => { nav.current?.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab]);
+  return (
+    <nav className="page-tabs" aria-label="Settings" ref={nav}>
+      {SETTINGS_TABS.map((t) => (
+        <a key={t.key} href={t.key === 'general' ? href('settings') : href('settings', t.key)} className={tab === t.key ? 'active' : ''}
+          aria-current={tab === t.key ? 'page' : undefined}>
+          {t.label}
+          {dirty?.has(t.key) && <span className="tab-dot" role="img" aria-label="unsaved changes" title="Unsaved changes" />}
         </a>
       ))}
     </nav>

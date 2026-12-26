@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Settings is in tabs**: General, Patching, Access, Notifications and Container, each one column, instead of one long two-column page. Each tab has its own link (`#/settings/container` and so on), and Compose's **How to mount** opens the Container tab. Unsaved changes are kept across tabs, with a dot on each tab that has some and one **Save** for all. The API tokens moved to Access, next to the password.
+
 ## 0.14.5
 
 - **A failed rebuild's summary names the real error**: when a service's `depends_on` never got healthy, the summary quoted a build warning instead (pip's "conflicting behaviour" read as a conflict). It now says which container didn't become healthy, that the ones depending on it weren't started, and to check its logs.

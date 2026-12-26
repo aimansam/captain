@@ -19,7 +19,7 @@ import { pushSample } from './dashboard.js';
 import { portMatches } from './ports.js';
 import { isActive } from './containerState.js';
 import Rail from './components/layout/Rail.jsx';
-import TopBar, { SecurityTabs } from './components/layout/TopBar.jsx';
+import TopBar, { SecurityTabs, SettingsTabs } from './components/layout/TopBar.jsx';
 import Login from './components/layout/Login.jsx';
 import SearchPalette, { useSearchShortcut } from './components/layout/SearchPalette.jsx';
 import { Broom, Search } from './components/layout/Icons.jsx';
@@ -79,6 +79,8 @@ function Shell({ onLogout, readOnly, demo, admin }) {
   const [rebuildProject, setRebuildProject] = useState(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('running');
+  // The Settings tabs with unsaved changes, for their dots in the header.
+  const [settingsDirty, setSettingsDirty] = useState(() => new Set());
   const [settings, reloadSettings] = useSettingsWatch(admin, onLogout);
   const [setup, setSetup] = useState(false);
   const [setupClosed, setSetupClosed] = useState(false);
@@ -167,7 +169,8 @@ function Shell({ onLogout, readOnly, demo, admin }) {
       <main className="main" id="main-content" tabIndex={-1}>
       <TopBar
         title={pageTitle(page)}
-        tabs={view === 'security' && <SecurityTabs page={page.page} counts={counts} />}
+        tabs={(view === 'security' && <SecurityTabs page={page.page} counts={counts} />)
+          || (view === 'settings' && <SettingsTabs tab={page.tab} dirty={settingsDirty} />)}
         readOnly={readOnly}
         demo={demo}
         onLogout={logout}
@@ -198,8 +201,8 @@ function Shell({ onLogout, readOnly, demo, admin }) {
       {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} view={page.view} />}
 
       {view === 'settings' && (
-        <SettingsPage key={settings?.container?.confirm ? 'confirm' : 'none'} readOnly={readOnly} demo={demo} onUnauthorized={onLogout}
-          onSetup={() => setSetup(true)} onChanged={reloadSettings} />
+        <SettingsPage key={settings?.container?.confirm ? 'confirm' : 'none'} tab={page.tab} readOnly={readOnly} demo={demo} onUnauthorized={onLogout}
+          onSetup={() => setSetup(true)} onChanged={reloadSettings} onDirty={setSettingsDirty} />
       )}
 
       {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} focus={page.focus} group={page.group} />}

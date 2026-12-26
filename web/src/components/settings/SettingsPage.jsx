@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, UnauthorizedError } from '../../api.js';
-import LiveSettings from './LiveSettings.jsx';
+import { dirtyTabs, draftChanges, groupItems, groupsOnTab } from '../../settings.js';
+import { LiveGroups, SaveBar } from './LiveSettings.jsx';
 import PasswordPanel from './PasswordPanel.jsx';
 import ContainerPanel from './ContainerPanel.jsx';
 
@@ -27,10 +28,31 @@ function HostOnly({ host }) {
   );
 }
 
-/** Settings: what Captain applies while running, the password, its container, and the setup wizard. */
-export default function SettingsPage({ readOnly, demo, onUnauthorized, onSetup, onChanged }) {
+function FirstSetup({ onboarding, readOnly, onSetup }) {
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>First setup</h2>
+        <span className="muted small">{onboarding.done ? `done${onboarding.at ? ` ${new Date(onboarding.at).toLocaleDateString()}` : ''}` : 'not done yet'}</span>
+        <button className="ghost small-btn" disabled={readOnly} onClick={onSetup}>Run setup again</button>
+      </div>
+      <p className="muted small">The guided setup: password, projects, scans and updates, and how Captain is reached.</p>
+    </section>
+  );
+}
+
+/**
+ * Settings, as tabs: General, Patching, Access, Notifications and Container. Settings Captain
+ * applies while running share one draft across the tabs and one save bar; the tabs with unsaved
+ * changes are reported through onDirty, for their dots in the header.
+ */
+export default function SettingsPage({ tab = 'general', readOnly, demo, onUnauthorized, onSetup, onChanged, onDirty }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [draft, setDraft] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState('');
   const load = useCallback(async () => {
     try {
       setData(await api.settings());
@@ -42,29 +64,60 @@ export default function SettingsPage({ readOnly, demo, onUnauthorized, onSetup, 
   }, [onUnauthorized]);
   useEffect(() => { load(); }, [load]);
 
+  const groups = useMemo(() => (data ? groupItems(data.items, data.groups) : []), [data]);
+  const changes = useMemo(() => (data ? draftChanges(data.items, draft) : {}), [data, draft]);
+  const dirty = useMemo(() => dirtyTabs(data?.items, changes), [data, changes]);
+  const dirtyKey = [...dirty].sort().join(',');
+  useEffect(() => { onDirty?.(new Set(dirtyKey ? dirtyKey.split(',') : [])); }, [dirtyKey, onDirty]);
+  useEffect(() => () => onDirty?.(new Set()), [onDirty]);
+
   if (error && !data) return <p className="banner">{error}{error.includes('admin') ? ' Settings need an admin.' : ''}</p>;
   if (!data) return <p className="muted">Loading…</p>;
+
+  const count = Object.keys(changes).length;
+  const here = groupsOnTab(groups, tab);
+  const onTab = here.reduce((n, g) => n + g.items.filter((i) => i.key in changes).length, 0);
+  const disabled = readOnly || busy;
+  const save = async (c = changes) => {
+    setBusy(true);
+    setSaveError('');
+    try {
+      const r = await api.saveSettings(c);
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !(k in c))));
+      setSaved(r.changed.length ? `Saved: ${r.changed.length} ${r.changed.length === 1 ? 'setting' : 'settings'}, in use now.` : 'Nothing changed.');
+      setData(r);
+      onChanged?.();
+    } catch (e) {
+      setSaveError(e.message);
+    }
+    setBusy(false);
+  };
+  const live = here.length > 0 && (
+    <LiveGroups groups={here} data={data} draft={draft} changes={changes} disabled={disabled}
+      onChange={(key, v) => { setSaved(''); setDraft((d) => ({ ...d, [key]: v })); }}
+      onReset={(key) => save({ [key]: null })} />
+  );
+
+  const bar = (
+    <SaveBar count={count} elsewhere={count - onTab} error={saveError} saved={saved} busy={busy} disabled={disabled}
+      onDiscard={() => { setDraft({}); setSaveError(''); }} onSave={() => save()} />
+  );
+
   return (
-    <>
+    <div className="settings-page">
       {readOnly && <p className="note">Captain is in read-only mode: settings can be looked at, not changed.</p>}
-      <div className="sys-grid">
-        <div className="sys-col">
-          <LiveSettings data={data} readOnly={readOnly} onSaved={(r) => { setData(r); onChanged?.(); }} />
-        </div>
-        <div className="sys-col">
-          <PasswordPanel data={data} readOnly={readOnly} onChanged={load} />
+      {tab === 'access' && <PasswordPanel data={data} readOnly={readOnly} onChanged={load} />}
+      {live}
+      {here.length > 0 && bar}
+      {tab === 'general' && <FirstSetup onboarding={data.onboarding} readOnly={readOnly} onSetup={onSetup} />}
+      {tab === 'container' && (
+        <>
           <ContainerPanel readOnly={readOnly} demo={demo} onUnauthorized={onUnauthorized} onApplied={onChanged} />
-          <section className="panel">
-            <div className="panel-head">
-              <h2>First setup</h2>
-              <span className="muted small">{data.onboarding.done ? `done${data.onboarding.at ? ` ${new Date(data.onboarding.at).toLocaleDateString()}` : ''}` : 'not done yet'}</span>
-              <button className="ghost small-btn" disabled={readOnly} onClick={onSetup}>Run setup again</button>
-            </div>
-            <p className="muted small">The guided setup: password, projects, scans and updates, and how Captain is reached.</p>
-          </section>
           <HostOnly host={data.host} />
-        </div>
-      </div>
-    </>
+        </>
+      )}
+      {/* A tab without settings of its own still shows unsaved changes made on the others. */}
+      {!here.length && count > 0 && bar}
+    </div>
   );
 }

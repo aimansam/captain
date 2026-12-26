@@ -131,7 +131,7 @@ volumes:
 | ![Compose editor](docs/compose-editor.png) | ![Ports](docs/ports.png) |
 | **Cleanup preview** | **Rebuild with live output** |
 | ![Cleanup](docs/cleanup.png) | ![Rebuild](docs/rebuild.png) |
-| **System: disk, Docker, updates, backup, activity** | **Settings** |
+| **System: disk, Docker, updates, backup, activity** | **Settings: General, Patching, Access, Notifications, Container** |
 | ![System](docs/system.png) | ![Settings](docs/settings.png) |
 
 ## Where it fits
@@ -314,9 +314,19 @@ Captain started with `docker run` instead of compose can't recreate itself with 
 
 ## Settings
 
-The **Settings** page (the gear icon, admins only) has four parts.
+The **Settings** page (the gear icon, admins only) has five tabs:
 
-**Captain**: settings Captain uses straight away, without a restart: how often images are scanned, Trivy database mirrors, the health check after updates and rebuilds, when patched copies need attention, the free disk patching needs, BuildKit, release checks, the HTTPS cookie and reverse proxy, the notification webhook, the API and CI tokens (**Generate** makes one in the browser), and how long Activity is kept. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
+| Tab | What's on it |
+|---|---|
+| **General** | Scans, Trivy database mirrors, release checks, how long Activity is kept, and **Run setup again** |
+| **Patching** | The health check after updates, rebuilds and patch switches, when patched copies need attention, the free disk patching needs, BuildKit |
+| **Access** | The sign-in password, the HTTPS cookie, the reverse proxy, the API tokens |
+| **Notifications** | The notification webhook and the CI webhook token |
+| **Container** | Captain's own port, address, mounted project folders and stacks folder, and the settings only changed on the host |
+
+Unsaved changes are kept when you switch tabs: a dot marks each tab that has some, and **Save** saves them all.
+
+**Settings Captain uses straight away**, on the first four tabs, need no restart. **Generate** makes an API or CI token in the browser. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
 
 **Sign-in password**: change it with the current one. It's stored hashed (scrypt) in Captain's data and replaces `ADMIN_PASSWORD`; every other browser is signed out. If you forget it, reset it; after a restart Captain signs in with `ADMIN_PASSWORD` again if one is set, or prints a new setup code:
 

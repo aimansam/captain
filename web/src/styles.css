@@ -509,6 +509,12 @@ button.link.small { font-size: .857rem; font-weight: 500; color: var(--accent); 
 .page-tabs { display: flex; gap: 2px; margin: -4px 0 0; overflow-x: auto; }
 .page-tabs a { white-space: nowrap; }
 .page-tabs .tab-count, .page-tabs .tab-grade { margin-left: 6px; }
+.page-tabs .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 6px; }
+.settings-page { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+.settings-page > .panel, .settings-page > .note { margin: 0; }
+.settings-note { margin: 0 0 8px; }
+.settings-live .settings-note { padding-top: 6px; }
+.settings-page > .save-bar { padding: 10px 16px; margin-top: 0; border: 1px solid var(--line); }
 .tab-grade { font-size: .786rem; font-weight: 700; padding: 0 6px; border-radius: 999px; }
 .tab-count.warn { background: var(--warn-bg); color: var(--warn); }
 .strip { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; }

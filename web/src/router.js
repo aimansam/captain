@@ -27,6 +27,7 @@ export const PATCH_VIEWS = ['attention', 'patchable', 'progress', 'patched', 'bl
 export const PORT_FILTERS = ['network', 'local', 'conflicts'];
 export const ACTIVITY_GROUP_KEYS = ['deploy', 'patch', 'compose', 'cleanup', 'settings', 'failed'];
 export const CONTAINER_TABS = ['overview', 'logs'];
+export const SETTINGS_PAGES = ['general', 'patching', 'access', 'notifications', 'container'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
 export function pageOf(route) {
@@ -44,8 +45,8 @@ export function pageOf(route) {
     if (sub === 'activity') return { section: 'system', focus: 'activity', group: ACTIVITY_GROUP_KEYS.includes(id) ? id : 'all' };
     return { section: 'system' };
   }
-  // #/settings: what Captain applies while running, the password and its container
-  if (section === 'settings') return { section: 'settings' };
+  // #/settings[/patching|access|notifications|container]: one tab of Settings, General by default
+  if (section === 'settings') return { section: 'settings', tab: SETTINGS_PAGES.includes(sub) ? sub : 'general' };
   // #/compose (every project) and #/compose/new (create one)
   if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]

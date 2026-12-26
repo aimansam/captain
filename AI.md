@@ -190,8 +190,12 @@ Web (`web/src/`): React app grouped by feature.
   the shell keeps the CPU and memory samples for its trend lines. The header stat strip lives here,
   not on Containers.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
-- `components/settings/`: the Settings page (`#/settings`, admins only: live settings, password,
-  Captain's container, host-only settings), the first-setup wizard (`Onboarding`, opened by the
+- `components/settings/`: the Settings page (`#/settings[/<tab>]`, admins only), as tabs:
+  General, Patching, Access (password, tokens), Notifications and Container (Captain's container,
+  host-only settings). `SETTINGS_TABS` in `settings.js` says which server setting group each tab
+  shows (a group no tab names shows on General, so a new one is never hidden); keep it and
+  `SETTINGS_PAGES` in `router.js` in step. Live settings share one draft across the tabs, owned by
+  `SettingsPage`, with one save bar and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
   shell when `GET /api/settings` says `onboarding.show`, or by **Run setup again**) and the banner
   asking to keep a new address (`ConfirmBanner`, shown by the shell). `components/layout/Dialog.jsx`
   is the shared modal.
