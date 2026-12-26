@@ -100,7 +100,7 @@
 
 ## Commercial edition plan
 
-Captain stays free and open source for one host. A paid edition, working name **Captain Teams**, adds what a company with several servers and several people needs. This section is the plan; nothing in it is built yet.
+Captain stays free and open source for one host. A paid edition, working name **Captain Teams**, adds what a company with several servers and several people needs. This section is the plan; nothing in it is built yet. Interested? [Join the waitlist](https://github.com/aimansam/captain/issues/52).
 
 ### Who it's for
 
@@ -129,7 +129,8 @@ Rules for the split:
 
 - [ ] Talk to 5–10 teams that run Compose in production on several servers: what they use today, what they would pay to stop doing by hand.
 - [ ] Find 3 design partners who will run early fleet builds and give feedback.
-- [ ] Add a "Captain Teams" waitlist link to the README and docs, and count sign-ups.
+- [x] Add a "Captain Teams" waitlist link to the README: the pinned [waitlist issue](https://github.com/aimansam/captain/issues/52) (👍 reactions and comments are the sign-ups).
+- [ ] Count sign-ups each month and read the answers.
 - [ ] Check the name: "Captain" is common in developer tools. Decide before spending on a brand.
 - [ ] Decide the licensing (see [Licensing](#licensing)) and add a contributor license agreement before accepting outside code into paid parts.
 
