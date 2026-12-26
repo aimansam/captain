@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.3
 
 - **Updating an `install.sh` install from Captain works again**: the update helper runs from Captain's own image, whose `CAPTAIN_VERSION` variable beat the tag in `.env`, so Update recreated Captain from the version it already ran (and then said it was the newest). The helper now runs Compose with a clean environment. An install still on 0.14.2 or older updates once by running install.sh again; from then on Update in Captain works.
 
