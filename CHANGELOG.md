@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fewer "gone" by mistake on the Compose tab**: a project in a folder that Captain's own image also has, such as `/opt` or `/home`, was called gone without asking Docker; Captain now trusts what it sees only in folders mounted from the host. Captain's own project in an `install.sh` install (`/opt/captain`, not mounted in it on purpose) now says it's changed on the Settings page, instead of gone.
+
 ## 0.14.1
 
 - **The Compose tab says where a project's files are**: a project whose compose files Captain can't read now says in its row whether they are **on the host, not mounted in Captain** or **gone: moved or deleted**, instead of only in a tooltip. Captain asks Docker to tell the two apart (a container from its own image that mounts the file read-only, never started and removed at once). A project whose files are still on the host gets **How to mount**, with the line to add to Captain's compose file, instead of **Adopt**, and adopting it is refused: before, Adopt was offered for a folder that just wasn't mounted

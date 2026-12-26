@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHostFiles, PROBE_LABEL } from '../src/deploy/host-files.js';
+import { createHostFiles, onHostMount, samePathBinds, PROBE_LABEL } from '../src/deploy/host-files.js';
 
 // A Docker whose host has some paths: creating a probe that mounts a missing one fails like Docker does.
 function fakeDocker(paths, { broken = false } = {}) {
@@ -48,4 +48,21 @@ test('no answer when Docker or the image is unavailable, and leftovers are clean
   const docker = fakeDocker(new Set());
   assert.equal(await createHostFiles({ docker, image: async () => 'i' }).cleanup(), 2);
   assert.deepEqual(docker.removed, ['left1', 'left2']);
+});
+
+test('only folders mounted from the host at the same path are the host\'s', () => {
+  const binds = samePathBinds([
+    { Type: 'bind', Source: '/var/run/docker.sock', Destination: '/var/run/docker.sock' },
+    { Type: 'bind', Source: '/DATA/Storage/docker', Destination: '/DATA/Storage/docker' },
+    { Type: 'bind', Source: '/srv/x', Destination: '/elsewhere' },
+    { Type: 'volume', Source: '/var/lib/docker/volumes/captain-data/_data', Destination: '/data' },
+  ]);
+  assert.deepEqual(binds, ['/var/run/docker.sock', '/DATA/Storage/docker']);
+  assert.equal(onHostMount(binds, '/DATA/Storage/docker'), true);
+  assert.equal(onHostMount(binds, '/DATA/Storage/docker/app'), true);
+  assert.equal(onHostMount(binds, '/DATA/Storage/dockerx'), false);
+  assert.equal(onHostMount(binds, '/DATA/Storage'), false);
+  assert.equal(onHostMount(binds, '/opt'), false);
+  assert.equal(onHostMount(binds, '/elsewhere/app'), false);
+  assert.equal(onHostMount(['/'], '/opt'), true);
 });

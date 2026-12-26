@@ -155,6 +155,7 @@ const FILE_STATE = {
   gone: { text: 'Compose files gone: moved or deleted', cls: 'bad-text' },
   unknown: { text: 'Captain can’t see this folder', cls: 'warn-text' },
   unrecorded: { text: 'Compose files not recorded', cls: 'warn-text' },
+  self: { text: 'Captain’s own: changed on the Settings page', cls: '' },
 };
 
 function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete, onAdopt, onMount }) {

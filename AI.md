@@ -359,8 +359,11 @@ Web (`web/src/`): React app grouped by feature.
   the adopted copy in `COMPOSE_ROOT` (`setAdoptedSpec`, set by `docker.js`) when the recorded
   folder is gone; keep that, or rebuild, patch and the editor can't find the project.
 - A project's `fileState` (`compose-projects.js`) says where its files are: `ok`, `unrecorded`,
-  `gone`, `unmounted` (still on the host, folder not mounted in Captain) or `unknown`. Captain
-  can't tell `gone` from `unmounted` from inside when it doesn't see the parent folder, so
+  `gone`, `unmounted` (still on the host, folder not mounted in Captain), `unknown` or `self`
+  (Captain's own files, which install.sh doesn't mount: Settings changes them; never probed or
+  adopted). What Captain sees counts as the host's only inside a folder mounted at the same path
+  (`fromHost`, from its own `docker inspect` Mounts): its image has an `/opt`, `/home` and `/app`
+  of its own, so seeing `/opt` says nothing about whether `/opt/captain` is gone. Otherwise
   `deploy/host-files.js` asks Docker: it creates (never starts) a container from Captain's own
   image that bind-mounts the file read-only (Docker refuses a missing path), removes it at once,
   and caches the answer for 5 minutes. Probes are labelled `captain.probe`, hidden from the
