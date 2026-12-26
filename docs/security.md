@@ -8,6 +8,7 @@ It helps you find and fix problems; it doesn't guarantee a setup is secure, and 
 - [Config checks](#config-checks)
 - [Vulnerabilities](#vulnerabilities)
 - [Fixing an image](#fixing-an-image)
+- [Captain's own security](#captains-own-security)
 
 ![Security score](security-score.png)
 
@@ -80,3 +81,13 @@ Things to know:
 - **Patch** fixes system and app packages in a local `<tag>-patched` copy, for when the image's maintainer hasn't published a newer build yet, and can switch containers to it. See [Patching images](patching.md).
 - After an update or switching to a patched copy, the new image is scanned automatically when it comes into use, and **Changes** shows what was fixed and what is new since the previous scan.
 - **Activity** on the System page records updates, rebuilds, patches, applies, reverts, rollbacks, compose edits and cleanup with status, timing, errors and log links; chips filter it by kind or to the failed ones, and **Export JSON** / **Export CSV** download the full history. History is kept in `/data/captain.db`; retention is set with `ACTION_HISTORY_MAX` (default 200) and `ACTION_HISTORY_DAYS` (default 90).
+
+## Captain's own security
+
+Captain mounts the Docker socket, so anyone who can sign in can control every container on the host. The [README](../README.md#keep-it-safe) lists how to keep it safe; this is what Captain does and doesn't do with that access.
+
+Failed sign-ins are rate limited (5 per 15 minutes per address), a setup code is replaced after 5 wrong tries, and changing the password (on the Settings page, or `ADMIN_PASSWORD`) signs out every session.
+
+Actions are only accepted from Captain's own page: other sites, and other apps on the same host, can't trigger them through your browser, and Captain can't be embedded in another page. Captain has no endpoint for running arbitrary commands or creating containers (the only containers it makes on its own are the update helper and, to see whether a project's compose files are still on the host, a never-started container from its own image with that file mounted read-only, removed at once), and it writes compose files only when `COMPOSE_EDIT=true` and an admin saves a reviewed change (and its own compose file and `.env` only when an admin applies reviewed container settings), and creates or deletes project folders only inside `COMPOSE_ROOT`. What it runs is `docker compose up` for a project's own compose files when you press Rebuild, Trivy to read your images when you press Scan, copa to write a patched copy of an image when you press Patch or Patch selected, and `docker compose up -d --force-recreate` for the services using an image when you switch to a patched copy or revert. Switching retags the patched copy onto the tags those containers already use; the previous image per tag is recorded in `/data/captain.db` and kept under a `<tag>-original` backup tag so it can be restored. It contacts image registries for your images only when you press **Check for updates** or **Scan to compare**. For itself, it asks GitHub's API about twice a day for the newest Captain release and Docker for the newest build of its own tag (`UPDATE_CHECK=false` stops both until you press **Check now**), and an update starts the `captain-self-update` helper container described in [Updating Captain](install.md#updating-captain). See [SECURITY.md](../SECURITY.md) to report a vulnerability.
+
+Captain's own image is scanned the same way: CI scans every build with the bundled Trivy and fails on fixable high or critical findings in its Alpine or Node packages. The bundled Trivy and copa are compiled from their release source with the newest Go patch release and `golang.org/x` libraries, and the latest release is rebuilt every day with fresh base packages under the same tags, which **Update** on the System page offers too.

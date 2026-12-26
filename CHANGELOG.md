@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A shorter README** with a download count badge: the long security notes moved to the Security doc and the comparison with other tools to the feature tour.
 - **The repo's `docker-compose.yml` passes every setting on from `.env`** too, like the file install.sh writes since 0.14.7: tokens, single sign-on, the health check, rollout and the rest, each only when it's set.
 
 ## 0.14.7

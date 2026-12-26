@@ -49,8 +49,8 @@ expose the same backend namespace and behavior.
 - Match surrounding style. There is no formatter; run ESLint.
 - Add a line under `## Unreleased` in `CHANGELOG.md` for user-visible changes (create the heading
   at the top if the last release removed it). Update the docs when behavior, API,
-  configuration, or workflows change. The README is a short overview (what it does, quick start,
-  securing Captain, the docs index); details go in the page for their area: `docs/install.md`
+  configuration, or workflows change. The README is kept compact (one-line features, three
+  screenshots, quick start, keeping it safe, a one-line docs index); details go in the page for their area: `docs/install.md`
   (install script, mounts, updating Captain), `docs/features.md` (dashboard, containers, ports,
   cleanup, system), `docs/security.md`, `docs/patching.md`, `docs/compose.md`, `docs/settings.md`
   (the Settings page and every variable), `docs/ci-cd.md`. Also the ones that drift quietly: the
@@ -451,6 +451,13 @@ deletes untagged image versions older than 14 days from GHCR. It keeps every tag
 every manifest a kept version references: in a multi-arch image only the index is tagged, so never
 delete untagged versions without that check. Pull requests that change the cleanup run it with
 `--dry-run`.
+
+The Download badge workflow (`badges.yml`, daily at 04:41 UTC and by hand) reads the image's total
+downloads from its GHCR package page (the exact number is in the `title` after "Total downloads":
+GHCR has no API or shields.io badge for pulls) and commits a shields.io endpoint file,
+`downloads.json`, to the orphan `badges` branch, which the README's badge reads. It only commits
+when the number changed; never merge the `badges` branch into `main`. The count includes CI's and
+the daily rebuild's own pulls.
 
 The image (`Dockerfile`):
 
