@@ -143,26 +143,30 @@ test('adopt into compose: preview and adopt a project whose folder is gone, for 
   process.env.CAPTAIN_OPERATOR_TOKEN = 'operator-token';
   const app = await start();
   try {
-    const op = await fetch(`${app.base}/api/compose/projects/wiki/adopt`, { headers: { Authorization: 'Bearer operator-token' } });
+    const op = await fetch(`${app.base}/api/compose/projects/monitoring/adopt`, { headers: { Authorization: 'Bearer operator-token' } });
     assert.equal(op.status, 403, 'an adopted file can hold secrets: admins only');
     await app.login();
-    const before = (await app.call('/api/compose')).json.projects.find((p) => p.name === 'wiki');
-    assert.deepEqual([before.reachable, before.canAdopt], [false, true]);
-    const preview = await app.call('/api/compose/projects/wiki/adopt');
+    const listed = Object.fromEntries((await app.call('/api/compose')).json.projects.map((p) => [p.name, p]));
+    assert.deepEqual([listed.monitoring.fileState, listed.monitoring.canAdopt], ['gone', true]);
+    assert.deepEqual([listed.wiki.fileState, listed.wiki.canAdopt], ['unmounted', false], 'its files are still on the host: mount them');
+    assert.match(listed.wiki.reason, /on the host in \/home\/demo\/wiki, but that folder isn't mounted/);
+    assert.equal((await app.call('/api/compose/projects/wiki/adopt')).status, 409, 'no adopting a project whose files are just not mounted');
+
+    const preview = await app.call('/api/compose/projects/monitoring/adopt');
     assert.equal(preview.status, 200);
     assert.equal(preview.json.canAdopt, true);
-    assert.match(preview.json.compose, /app:\n {4}image: requarks\/wiki:2\n {4}container_name: wiki-app\n[\s\S]*- data:\/data/);
-    const check = await app.call('/api/compose/projects/wiki/adopt', { method: 'POST', body: { content: preview.json.compose, dryRun: true } });
+    assert.match(preview.json.compose, /grafana:\n {4}image: grafana\/grafana:11\n/);
+    const check = await app.call('/api/compose/projects/monitoring/adopt', { method: 'POST', body: { content: preview.json.compose, dryRun: true } });
     assert.deepEqual([check.status, check.json.valid], [200, true]);
-    assert.equal((await app.call('/api/compose')).json.projects.find((p) => p.name === 'wiki').reachable, false, 'a check writes nothing');
-    const bad = await app.call('/api/compose/projects/wiki/adopt', { method: 'POST', body: { content: 'services:\n\tbroken: "\n' } });
+    assert.equal((await app.call('/api/compose')).json.projects.find((p) => p.name === 'monitoring').reachable, false, 'a check writes nothing');
+    const bad = await app.call('/api/compose/projects/monitoring/adopt', { method: 'POST', body: { content: 'services:\n\tbroken: "\n' } });
     assert.equal(bad.status, 422, 'a broken file is refused like a new project');
-    const done = await app.call('/api/compose/projects/wiki/adopt', { method: 'POST', body: { content: preview.json.compose, env: preview.json.env } });
+    const done = await app.call('/api/compose/projects/monitoring/adopt', { method: 'POST', body: { content: preview.json.compose, env: preview.json.env } });
     assert.equal(done.status, 200);
     assert.ok(done.json.jobId, 'deployed after writing');
-    const after = (await app.call('/api/compose')).json.projects.find((p) => p.name === 'wiki');
-    assert.deepEqual([after.reachable, after.canAdopt, after.editable], [true, false, true]);
-    assert.equal((await app.call('/api/compose/projects/wiki/adopt')).status, 409, 'its files are there now');
+    const after = (await app.call('/api/compose')).json.projects.find((p) => p.name === 'monitoring');
+    assert.deepEqual([after.reachable, after.canAdopt, after.editable, after.fileState], [true, false, true, 'ok']);
+    assert.equal((await app.call('/api/compose/projects/monitoring/adopt')).status, 409, 'its files are there now');
     assert.equal((await app.call('/api/compose/projects/shop/adopt')).status, 409);
   } finally {
     delete process.env.CAPTAIN_OPERATOR_TOKEN;

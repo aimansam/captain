@@ -139,7 +139,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
   Compose tab's project list, create, delete and adopt (`compose-projects.js`; the compose file an
-  adopted project gets is written by the pure `adopt.js` from `docker inspect` output), and updating Captain
+  adopted project gets is written by the pure `adopt.js` from `docker inspect` output; whether files
+  Captain can't see are still on the host comes from `host-files.js`), and updating Captain
   itself (`self-update.js`: the GitHub and registry checks, the helper containers, the automatic
   update timer), and Captain's own container settings (`captain-config.js`: read, preview, apply
   through the helper, confirm or go back).
@@ -357,6 +358,14 @@ Web (`web/src/`): React app grouped by feature.
   Compose recreates the containers they still name their old folder, so `composeSpec` falls back to
   the adopted copy in `COMPOSE_ROOT` (`setAdoptedSpec`, set by `docker.js`) when the recorded
   folder is gone; keep that, or rebuild, patch and the editor can't find the project.
+- A project's `fileState` (`compose-projects.js`) says where its files are: `ok`, `unrecorded`,
+  `gone`, `unmounted` (still on the host, folder not mounted in Captain) or `unknown`. Captain
+  can't tell `gone` from `unmounted` from inside when it doesn't see the parent folder, so
+  `deploy/host-files.js` asks Docker: it creates (never starts) a container from Captain's own
+  image that bind-mounts the file read-only (Docker refuses a missing path), removes it at once,
+  and caches the answer for 5 minutes. Probes are labelled `captain.probe`, hidden from the
+  container list and removed at startup if left behind. Never offer Adopt for `unmounted`: the fix
+  is a mount, and adopting would put a second compose file next to the real one.
 - Creating and deleting projects only ever happen inside `COMPOSE_ROOT`. Create validates in a
   hidden staging folder and moves it into place only when `docker compose config` accepts it.
   Delete is previewed, needs the name typed back, runs `docker compose down` first (volumes only

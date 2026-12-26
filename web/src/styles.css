@@ -697,6 +697,10 @@ a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
 .cp-files { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cp-files code { align-self: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; display: inline-block; vertical-align: bottom; }
 .cp-file-list { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mount-help p { margin: 0 0 12px; }
+.mount-help a { color: var(--accent); }
+.cprow .actions .small-btn { white-space: nowrap; }
+.mount-line { margin: 0 0 8px; padding: 10px 12px; border-radius: 8px; background: var(--idle-bg); overflow-x: auto; }
 .cprow .actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
 .side-drawer.wide { width: min(820px, 100%); }
 .side-drawer .compose-new { padding-top: 0; }

@@ -14,7 +14,7 @@ const tempDir = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), pr
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 
 // A real stacks folder in a temp dir; validation and `docker compose down` are stand-ins.
-function setup({ groups = () => [], enabled = true, readOnly = false, valid = () => ({ ok: true }), downOk = true, inspect = null } = {}) {
+function setup({ groups = () => [], enabled = true, readOnly = false, valid = () => ({ ok: true }), downOk = true, inspect = null, hostFiles = null } = {}) {
   const root = tempDir('captain-stacks-');
   const io = createFsProjectIo(fs);
   const locks = createProjectLocks();
@@ -45,6 +45,7 @@ function setup({ groups = () => [], enabled = true, readOnly = false, valid = ()
     root: () => root,
     enabled: () => enabled, readOnly: () => readOnly,
     inspectProject: inspect,
+    hostFiles,
   });
   return { root, projects, edits, calls, actionLog, locks };
 }
@@ -83,7 +84,7 @@ test('lists projects from labels and from the stacks folder, with what can be do
   assert.equal(by.shop.editable, true);
   assert.deepEqual(by.shop.files, ['docker-compose.yml']);
   assert.equal(by.far.reachable, false);
-  assert.match(by.far.reason, /Not reachable/);
+  assert.match(by.far.reason, /can't see \/elsewhere\/far/);
   assert.equal(by.far.canDelete, false, 'only projects in the stacks folder can be deleted');
   assert.equal(by.captain.canDelete, false);
   assert.match(by.captain.reason, /don't record/);
@@ -227,7 +228,7 @@ test('adopt into compose: a project whose folder is gone gets a reviewed compose
   mkProject(s.root, 'here');
   const listed = Object.fromEntries((await s.projects.list()).projects.map((p) => [p.name, p]));
   assert.match(listed.lost.reason, /lost is gone: moved or deleted on the host/);
-  assert.match(listed.far.reason, /mount \/elsewhere\/far at the same path/, 'a folder Captain can\'t see may just not be mounted');
+  assert.match(listed.far.reason, /can't see \/elsewhere\/far: mount it at the same path/, 'a folder Captain can\'t see may just not be mounted');
   assert.deepEqual([listed.lost.canAdopt, listed.far.canAdopt, listed.here.canAdopt], [true, true, false]);
 
   const preview = await s.projects.adoptPreview('lost');
@@ -262,4 +263,24 @@ test('adopting is refused with editing off or read-only, but the preview still s
     await assert.rejects(s.projects.adopt('lost', { content: preview.compose }), (e) => e.status === 403);
     assert.equal(fs.existsSync(path.join(s.root, 'lost')), false);
   }
+});
+
+test('files still on the host are to be mounted, not adopted; gone ones can be adopted', async () => {
+  const groups = () => [
+    { project: 'mounted-not', spec: { dir: '/captain-test-nowhere/app', files: ['/captain-test-nowhere/app/compose.yaml'] }, containers: [{ name: 'app', state: 'running' }] },
+    { project: 'deleted', spec: { dir: '/old/bot', files: ['/old/bot/compose.yaml'] }, containers: [{ name: 'bot', state: 'running' }] },
+  ];
+  const s = setup({ inspect: lostInspect, groups, hostFiles: { check: async (spec) => (spec.dir.startsWith('/captain-test-nowhere') ? 'present' : 'gone') } });
+  const listed = Object.fromEntries((await s.projects.list()).projects.map((p) => [p.name, p]));
+  assert.deepEqual([listed['mounted-not'].fileState, listed['mounted-not'].canAdopt], ['unmounted', false]);
+  assert.match(listed['mounted-not'].reason, /on the host in \/captain-test-nowhere\/app, but that folder isn't mounted in Captain/);
+  assert.deepEqual([listed.deleted.fileState, listed.deleted.canAdopt], ['gone', true]);
+  await assert.rejects(s.projects.adoptPreview('mounted-not'), (e) => e.status === 409 && /mount that folder in Captain instead/.test(e.message));
+  assert.equal((await s.projects.adoptPreview('deleted')).canAdopt, true);
+
+  // Docker can't say: both ways out are offered.
+  const unknown = setup({ inspect: lostInspect, groups });
+  const p = (await unknown.projects.list()).projects.find((x) => x.name === 'mounted-not');
+  assert.deepEqual([p.fileState, p.canAdopt], ['unknown', true]);
+  assert.match(p.reason, /can't see \/captain-test-nowhere\/app: mount it at the same path, or adopt/);
 });

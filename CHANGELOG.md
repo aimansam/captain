@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Compose tab says where a project's files are**: a project whose compose files Captain can't read now says in its row whether they are **on the host, not mounted in Captain** or **gone: moved or deleted**, instead of only in a tooltip. Captain asks Docker to tell the two apart (a container from its own image that mounts the file read-only, never started and removed at once). A project whose files are still on the host gets **How to mount**, with the line to add to Captain's compose file, instead of **Adopt**, and adopting it is refused: before, Adopt was offered for a folder that just wasn't mounted
+
 ## 0.14.0
 
 - **Adopt into Compose**: a compose project whose compose files were moved or deleted on the host (so Captain couldn't rebuild, patch or recreate it) gets an **Adopt** button on the Compose tab. Captain writes a `compose.yaml` from what its containers run (image, command, environment, ports, volumes, networks, restart policy, limits, healthcheck, labels), keeping only what differs from the image and keeping volume and network names so the data stays. Environment values go in a private `.env`. You review and edit both, `docker compose config` checks them, and **Adopt and deploy** puts them in the stacks folder and runs `docker compose up -d`, which takes over the containers under the same project name. Afterwards it's a project like any other

@@ -1,3 +1,4 @@
+import { PROBE_LABEL } from '../deploy/host-files.js';
 import { evaluate, riskOf } from '../security/security.js';
 import { bindingsToRaw, exposedToRaw, summarizeInternal, summarizePorts } from './ports.js';
 import { composeSpec, isRebuildable } from '../deploy/rebuild.js';
@@ -43,7 +44,8 @@ export function createContainers(ctx) {
   }
 
   async function listContainers() {
-    const items = await docker.listContainers({ all: true });
+    // Host path checks (deploy/host-files.js) live for a moment and are never started: not containers to show.
+    const items = (await docker.listContainers({ all: true })).filter((c) => !c.Labels?.[PROBE_LABEL]);
     await refreshInspect(items.map((c) => c.Id));
     const reachable = new Map();
     const rebuildable = (labels) => {
