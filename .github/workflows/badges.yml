@@ -1,0 +1,52 @@
+name: Download badge
+
+# GHCR has no API or shields.io badge for an image's pulls, so once a day read the total from the
+# package page and keep it as a shields.io endpoint file on the `badges` branch, which the README's
+# badge reads.
+
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: badges
+
+jobs:
+  pulls:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the image's total downloads
+        id: count
+        run: |
+          set -eu
+          page=$(curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/pkgs/container/${GITHUB_REPOSITORY#*/}")
+          n=$(printf '%s\n' "$page" | grep -A1 'Total downloads' | sed -n 's/.*title="\([0-9][0-9]*\)".*/\1/p' | head -n 1)
+          [ -n "$n" ] || { echo "::error::no download count on the package page"; exit 1; }
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+          echo "Total downloads: $n"
+      - name: Write it to the badges branch
+        env:
+          COUNT: ${{ steps.count.outputs.count }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          msg=$(awk -v n="$COUNT" 'BEGIN {
+            if (n >= 1000000) printf "%.1fM", n / 1000000
+            else if (n >= 1000) printf "%.1fk", n / 1000
+            else printf "%d", n }' | sed 's/\.0\([kM]\)$/\1/')
+          git init -q badges && cd badges
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 "$remote" badges 2>/dev/null; then git checkout -q FETCH_HEAD; fi
+          git checkout -q -B badges
+          printf '{"schemaVersion":1,"label":"downloads","message":"%s","color":"2496ED","namedLogo":"docker","logoColor":"white"}\n' "$msg" > downloads.json
+          git add downloads.json
+          if git diff --cached --quiet; then echo "Unchanged: $msg"; exit 0; fi
+          git commit -q -m "Downloads: $msg"
+          git push -q "$remote" badges
+          echo "Updated: $msg"

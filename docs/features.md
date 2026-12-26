@@ -8,6 +8,7 @@ A page-by-page tour of Captain. Security, patching, compose projects and setting
 - [Cleanup](#cleanup)
 - [System](#system)
 - [Around the app](#around-the-app)
+- [Where it fits](#where-it-fits)
 
 ## Dashboard
 
@@ -64,3 +65,16 @@ See stopped containers, unused images, dangling images, build cache, unused netw
 - **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
 - **Text size**: the **Aa** button in the top bar makes text smaller or bigger (Compact, Default, Large, Larger), remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](../web/src/assets/fonts/Inter-LICENSE.txt)).
 - **Light on the host**: one small container, no external database (state is in a bundled SQLite file), no agent.
+
+## Where it fits
+
+Plenty of good Docker tools exist. Captain aims at a specific gap: seeing and fixing container security issues without leaving a small, day-to-day dashboard.
+
+| Tool | Best for |
+|---|---|
+| **Captain** | Finding risky container settings and vulnerable images, then fixing them and managing containers and compose projects from one small dashboard. |
+| Trivy | The scanner Captain uses for image CVEs. Use it directly for CI pipelines and deeper scanning (secrets, IaC). |
+| Docker Bench for Security | A full CIS Docker Benchmark audit of the host. Captain's checks are a smaller, practical subset. |
+| Portainer | Full container platform: stacks, registries, users, teams, Kubernetes. |
+| Dockge | A dedicated compose-stack manager (web terminal, several hosts through agents). Captain's Compose tab covers creating, editing, deploying and deleting stacks on one host. |
+| Dozzle | Real-time log viewing. |
