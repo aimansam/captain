@@ -35,7 +35,8 @@ Options:
                     instead of finding them. --stacks auto finds them again,
                     --stacks none mounts none (no Rebuild or compose editor).
                     (default: auto, the folders of the compose projects of this
-                    host's containers, looked up again on every run)
+                    host's containers and the folders they build from, looked up
+                    again on every run)
   --compose-root DIR
                     Folder for projects created in Captain's Compose tab, created
                     and mounted at the same path. --compose-root none turns it off.
@@ -68,6 +69,21 @@ env_set() { # KEY VALUE: replace or append the line in $env_file
 
 detect_stacks() { # print the folders of this host's compose projects, one per line
   docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null
+  # And the folders they build from, which can be outside them (context: ..).
+  docker ps -a --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}|{{.Label "com.docker.compose.project.config_files"}}' 2>/dev/null |
+    sort -u | while IFS='|' read -r p d f; do
+      if [ -n "$p" ] && [ -n "$d" ] && [ -n "$f" ] && [ -d "$d" ]; then build_contexts "$p" "$d" "$f"; fi
+    done
+}
+
+build_contexts() { # PROJECT DIR FILES (comma-separated): print the build contexts of its compose files
+  # As Captain's Settings page finds them (CONTEXTS_SCRIPT in server/src/core/captain-config.js).
+  (
+    set -f; p=$1; d=$2; fs=$3; set --
+    IFS=,; for f in $fs; do set -- "$@" -f "$f"; done; unset IFS
+    # shellcheck disable=SC2086 # $compose is one or two words
+    env -i PATH="$PATH" HOME=/tmp $compose -p "$p" --project-directory "$d" "$@" config --format json 2>/dev/null
+  ) | sed -n 's/^ *"context": "\(\/[^"\\]*\)",\{0,1\}$/\1/p'
 }
 
 mount_list() { # read folders, one per line; print the ones to mount, comma-separated

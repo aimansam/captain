@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { createStateDoc } from '../core/db.js';
 import { backupPath } from '../core/self-update.js';
 import {
-  DIRS_SCRIPT, INSTALL_MARKER, currentConfig, installedByScript, planConfig, validConfig, writeCommand,
+  CONTEXTS_SCRIPT, DIRS_SCRIPT, INSTALL_MARKER, currentConfig, installedByScript, planConfig, validConfig, writeCommand,
 } from '../core/captain-config.js';
 
 // Changing Captain's own container settings from the Settings page (the pure parts are in
@@ -19,6 +19,9 @@ const CACHE_MS = 10_000;
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const dirOf = (f) => f.slice(0, f.lastIndexOf('/')) || '/';
 const WORKING_DIR = 'com.docker.compose.project.working_dir';
+const PROJECT = 'com.docker.compose.project';
+const CONFIG_FILES = 'com.docker.compose.project.config_files';
+const CONTEXTS_MS = 5 * 60_000;
 
 const describe = (changes) => changes.map((c) => `${c.key} ${c.from || '(empty)'} → ${c.to || '(empty)'}`).join(', ');
 
@@ -48,11 +51,36 @@ export function createCaptainConfig({ docker, dataDir, kit, actionLog, httpError
     return { me, ok, composeFile, composeText, envFile, envText };
   }
 
-  // The folders of this host's compose projects, as install.sh finds them: every container's.
+  // The folders of this host's compose projects, as install.sh finds them: every container's, and
+  // the folders they build from (a build context can be outside the project, like `context: ..`).
   async function detected(me) {
     const list = await docker.listContainers({ all: true, filters: { label: [WORKING_DIR] } });
     const dirs = list.map((c) => c.Labels?.[WORKING_DIR]).filter(Boolean);
-    return [...new Set(dirs)].filter((d) => d !== me.compose.dir).sort();
+    const projects = new Map();
+    for (const c of list) {
+      const l = c.Labels || {};
+      if (l[PROJECT] && l[WORKING_DIR] && l[CONFIG_FILES] && l[WORKING_DIR] !== me.compose.dir) {
+        projects.set(`${l[PROJECT]}\0${l[WORKING_DIR]}\0${l[CONFIG_FILES]}`, [l[PROJECT], l[WORKING_DIR], l[CONFIG_FILES]]);
+      }
+    }
+    const found = await contexts(me, [...projects.keys()].sort().map((k) => projects.get(k)));
+    return [...new Set([...dirs, ...found])].filter((d) => d !== me.compose.dir).sort();
+  }
+
+  // Their build contexts, from `docker compose config` in a helper that sees the host read-only.
+  // Kept for a while: the Settings page asks often, and a project's build rarely moves.
+  let known = null;
+  async function contexts(me, projects) {
+    if (!projects.length) return [];
+    const key = JSON.stringify(projects);
+    if (known?.key === key && now() - known.at < CONTEXTS_MS) return known.list;
+    let list = [];
+    try {
+      const r = await kit.runOnce(me, ['sh', '-c', CONTEXTS_SCRIPT, 'captain-contexts', '/host', ...projects.flat()], { binds: ['/:/host:ro'], kind: 'read' });
+      if (r.code === 0) list = [...new Set(r.out.split('\n').filter((d) => d.startsWith('/')))];
+    } catch { /* the folders found without them */ }
+    known = { key, at: now(), list };
+    return list;
   }
 
   // Which of these folders exist on the host. A helper sees the host's files read-only for this.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Rebuild works for projects that build from outside their folder**: `install.sh` and the Settings page's "every project found" mounted only each project's own folder, so a compose file in `deploy/` that builds from `..` failed to rebuild with `lstat …: no such file or directory`. They now also mount the folders a project builds from, found with `docker compose config`. The error names the folder Captain can't see and says to mount it.
+- **Compose projects start collapsed on the Containers page**: each project is one row with its running count and actions; click it to see its containers. Standalone containers stay open, and searching opens every group.
+
 ## 0.14.3
 
 - **Updating an `install.sh` install from Captain works again**: the update helper runs from Captain's own image, whose `CAPTAIN_VERSION` variable beat the tag in `.env`, so Update recreated Captain from the version it already ran (and then said it was the newest). The helper now runs Compose with a clean environment. An install still on 0.14.2 or older updates once by running install.sh again; from then on Update in Captain works.

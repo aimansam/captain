@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createCaptainConfig, CONFIRM_SEC } from '../src/deploy/captain-config.js';
-import { INSTALL_HEADER, WRITE_SCRIPT, installCompose } from '../src/core/captain-config.js';
+import { CONTEXTS_SCRIPT, INSTALL_HEADER, WRITE_SCRIPT, installCompose } from '../src/core/captain-config.js';
 import { createActionLog } from '../src/core/actions.js';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -10,7 +10,7 @@ const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const ENV = "ADMIN_PASSWORD='secret pw'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT=''\nCOMPOSE_EDIT='true'\n";
 
 // Captain's install folder as files in memory, and a kit that runs the helper scripts against them.
-function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = 'x', files = ['/opt/captain/docker-compose.yml'] } = {}) {
+function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = 'x', files = ['/opt/captain/docker-compose.yml'], containers = null, contexts = '' } = {}) {
   const fsys = new Map([['/opt/captain/docker-compose.yml', compose], ['/opt/captain/.env', ENV], ['/opt/captain/.captain-install', marker]]);
   const launched = [];
   const runs = [];
@@ -34,6 +34,7 @@ function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = '
         }
         return { code: 0, out: '', err: '' };
       }
+      if (cmd[2] === CONTEXTS_SCRIPT) return { code: 0, out: contexts, err: '' };
       // DIRS_SCRIPT: these folders exist.
       return { code: 0, out: cmd.slice(4).filter((d) => d !== '/srv/gone').join('\n'), err: '' };
     },
@@ -42,7 +43,7 @@ function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = '
     onSettingsResult: (fn) => { listener = fn; },
     assertWritable: () => {},
   };
-  const docker = { listContainers: async () => [{ Labels: { 'com.docker.compose.project.working_dir': '/srv/blog' } }, { Labels: { 'com.docker.compose.project.working_dir': '/opt/captain' } }] };
+  const docker = { listContainers: async () => containers || [{ Labels: { 'com.docker.compose.project.working_dir': '/srv/blog' } }, { Labels: { 'com.docker.compose.project.working_dir': '/opt/captain' } }] };
   const actionLog = createActionLog({ dataDir: null });
   const cc = createCaptainConfig({ docker, dataDir: null, kit, actionLog, httpError, env: {}, now: () => t });
   return { cc, fsys, launched, runs, actionLog, finish: (status) => listener({ status, detail: '', log: '' }, `a${launched.length}`), advance: (ms) => { t += ms; } };
@@ -66,6 +67,30 @@ test('info shows the settings, the detected projects and the mounted folders, ne
   assert.deepEqual(info.detected, ['/srv/blog']);
   assert.deepEqual(info.mounted, [{ path: '/srv/blog', rw: true }]);
   assert.doesNotMatch(JSON.stringify(info), /secret pw/);
+});
+
+test('the folders a project builds from are found too, as install.sh finds them', async () => {
+  const labels = (project, dir, files) => ({ Labels: {
+    'com.docker.compose.project': project, 'com.docker.compose.project.working_dir': dir, 'com.docker.compose.project.config_files': files,
+  } });
+  const { cc, runs, advance } = setup({
+    containers: [
+      labels('drill', '/srv/drill/deploy', '/srv/drill/deploy/compose.yml'), labels('drill', '/srv/drill/deploy', '/srv/drill/deploy/compose.yml'),
+      labels('captain', '/opt/captain', '/opt/captain/docker-compose.yml'),
+    ],
+    contexts: '/srv/drill\nnot-a-path\n',
+  });
+  const info = await cc.info();
+  assert.deepEqual(info.detected, ['/srv/drill', '/srv/drill/deploy']);
+  const run = runs.find((r) => r.cmd[2] === CONTEXTS_SCRIPT);
+  assert.deepEqual(run.cmd.slice(3), ['captain-contexts', '/host', 'drill', '/srv/drill/deploy', '/srv/drill/deploy/compose.yml'], "once a project, never Captain's own");
+  assert.deepEqual(run.opts.binds, ['/:/host:ro']);
+  const preview = await cc.preview({ port: 9000 });
+  assert.deepEqual(preview.mounts.filter((m) => m.startsWith('/srv/')), ['/srv/drill'], 'the project folder is inside the one it builds from');
+  // Asked again only after a while.
+  advance(60_000);
+  await cc.info();
+  assert.equal(runs.filter((r) => r.cmd[2] === CONTEXTS_SCRIPT).length, 1);
 });
 
 test('applying writes both files with copies, starts the helper, and a new address waits for a confirm', async () => {

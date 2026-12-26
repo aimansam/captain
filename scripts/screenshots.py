@@ -23,6 +23,11 @@ def nav(page, label):
     page.click(f".rail-nav a[data-tip='{label}']")
 
 
+def open_group(page, name):
+    """Compose projects start collapsed on the Containers page: open one."""
+    page.locator(f'.cgroup:has(h2:text-is("{name}")) .cgroup-toggle').click()
+
+
 def sec(page, tab):
     nav(page, "Security")
     page.click(f".page-tabs a:has-text('{tab}')")
@@ -151,6 +156,7 @@ def static_shots(browser):
         page.wait_for_selector(ROW)
         page.wait_for_timeout(2500)
         if scheme == "dark":
+            open_group(page, "shop")
             page.mouse.move(1200, 900)
             page.wait_for_timeout(300)
             page.screenshot(path=OUT / "containers.png")
@@ -169,6 +175,8 @@ def static_shots(browser):
             page.screenshot(path=OUT / "rebuild.png")
             page.wait_for_selector("text=Finished", timeout=15000)
             page.keyboard.press("Escape")
+            if not page.locator('.crow:has(.name-btn:text-is("shop-api"))').count():
+                open_group(page, "shop")
             row = page.locator('.crow:has(.name-btn:text-is("shop-api"))')
             row.hover()
             row.get_by_title("Logs").click()
@@ -225,6 +233,7 @@ def demo_gif(browser):
     # 3. the container list: risk badges, then act
     nav(page, "Containers")
     page.wait_for_selector(ROW)
+    open_group(page, "shop")
     page.mouse.move(1170, 750)  # off the rail, so no tooltip shows
     page.wait_for_timeout(1200)
     snap(2200)
