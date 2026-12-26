@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.4
 
 - **Rebuild works for projects that build from outside their folder**: `install.sh` and the Settings page's "every project found" mounted only each project's own folder, so a compose file in `deploy/` that builds from `..` failed to rebuild with `lstat …: no such file or directory`. They now also mount the folders a project builds from, found with `docker compose config`. The error names the folder Captain can't see and says to mount it.
 - **Compose projects start collapsed on the Containers page**: each project is one row with its running count and actions; click it to see its containers. Standalone containers stay open, and searching opens every group.
