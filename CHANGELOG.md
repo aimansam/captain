@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.6
 
 - **Settings is in tabs**: General, Patching, Access, Notifications and Container, each one column, instead of one long two-column page. Each tab has its own link (`#/settings/container` and so on), and Compose's **How to mount** opens the Container tab. Unsaved changes are kept across tabs, with a dot on each tab that has some and one **Save** for all. The API tokens moved to Access, next to the password.
 
