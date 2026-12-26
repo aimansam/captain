@@ -63,10 +63,10 @@ expose the same backend namespace and behavior.
 - A new setting goes everywhere a user sets it: `.env.example`, the `environment:` list in
   `docker-compose.yml`, the generated compose file in `scripts/install.sh` and its copy in
   `installCompose()` (`core/captain-config.js`), and the configuration reference in
-  `docs/settings.md`. In the generated file a new setting is a bare `KEY:` line, so it is passed on
-  only when set in `.env` and Captain's own default applies otherwise;
+  `docs/settings.md`. In both compose files a new setting is a bare `KEY:` line, so it is passed
+  on only when set in `.env` and Captain's own default applies otherwise;
   `test/captain-config.test.js` fails when a key from `SETTINGS`, `HOST_SETTINGS` or
-  `.env.example` is missing there. Do not leave settings that no longer do anything. If
+  `.env.example` is missing from either. Do not leave settings that no longer do anything. If
   Captain can apply it while running, also add it to `SETTINGS` in `core/settings.js` (so it shows
   on the Settings page) and read it from `process.env` when it's used, not once at startup; if it
   is set up once (a timer, a cache), redo that in `settingsChanged` in `docker.js`.

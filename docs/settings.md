@@ -46,7 +46,7 @@ The **Container** tab changes the port, the address Captain listens on (every ad
 
 ## Configuration reference
 
-Variables go in Captain's `.env` (next to its compose file) or straight in the compose file's `environment:` list. A value saved on the Settings page takes the place of the `.env` value. The **Tab** column says where a setting is on the Settings page; *host* means it is only changed on the host.
+Variables go in Captain's `.env` (next to its compose file) or straight in the compose file's `environment:` list. The repo's `docker-compose.yml` lists every variable below, each passed on only when `.env` sets it; with a compose file of your own, add the ones you use to its `environment:` list. A value saved on the Settings page takes the place of the `.env` value. The **Tab** column says where a setting is on the Settings page; *host* means it is only changed on the host.
 
 With `install.sh`, add a variable to the `.env` in Captain's folder (`/opt/captain`) and run `docker compose up -d` there, or run `install.sh` again. Its compose file passes every variable below on from `.env` (one that isn't in `.env` isn't passed at all, so Captain uses its default), and the Settings page keeps it when it changes Captain's container. `install.sh`, Captain's updates and the Settings page read only the `.env`, never a variable exported in your shell (a plain `docker compose up -d` would use one, so don't export Captain's variables there). An install made by the 0.14.6 script or older has a compose file without these variables: run `install.sh` again once.
 

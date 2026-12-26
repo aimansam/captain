@@ -174,14 +174,16 @@ test('the address to open after a change', () => {
   assert.equal(addressFor({ hostname: 'nas', bind: 'fd00::2', port: 80 }), 'http://[fd00::2]:80');
 });
 
-test('the compose file install.sh writes passes every setting on from .env', () => {
-  const keys = new Set(installCompose().split('\n')
-    .map((l) => /^ {6}([A-Z][A-Z0-9_]*):/.exec(l)?.[1]).filter(Boolean));
+test('the compose files install.sh writes and the repo ships pass every setting on from .env', () => {
+  const envKeys = (text) => new Set(text.split('\n').map((l) => /^ {6}([A-Z][A-Z0-9_]*):/.exec(l)?.[1]).filter(Boolean));
   const example = fs.readFileSync(path.resolve(here, '../../.env.example'), 'utf8')
     .split('\n').map((l) => /^([A-Z][A-Z0-9_]*)=/.exec(l)?.[1]).filter(Boolean);
-  // PORT is the port on the host in install.sh's .env; Captain listens on 8787 inside.
+  // PORT is the port on the host in both; Captain listens on 8787 inside.
   const wanted = [...SETTINGS, ...HOST_SETTINGS].map((s) => s.key).concat(example).filter((k) => k !== 'PORT');
-  assert.deepEqual(wanted.filter((k) => !keys.has(k)), []);
+  const generated = envKeys(installCompose());
+  const shipped = envKeys(fs.readFileSync(path.resolve(here, '../../docker-compose.yml'), 'utf8'));
+  assert.deepEqual(wanted.filter((k) => !generated.has(k)), [], 'install.sh');
+  assert.deepEqual(wanted.filter((k) => !shipped.has(k)), [], 'docker-compose.yml');
 });
 
 test('install.sh runs compose without the shell\'s own values for Captain\'s variables', () => {
