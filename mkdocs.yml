@@ -1,7 +1,8 @@
-# The docs site (https://aimansam.github.io/captain/), built from docs/ by .github/workflows/docs.yml.
-# The same Markdown is read on GitHub, so keep links relative within docs/ and absolute outside it.
+# The docs site (https://captain.aimansam.my/docs/), built from docs/ by scripts/build-site.sh, which
+# puts it under /docs/ beside the landing page (landing/). The same Markdown is read on GitHub, so
+# keep links relative within docs/ and absolute outside it.
 site_name: Captain
-site_url: https://aimansam.github.io/captain/
+site_url: https://captain.aimansam.my/docs/
 site_description: >-
   Captain is a lightweight, self-hosted Docker security dashboard: vulnerability scanning with
   Trivy, configuration audit, image patching with copa, and compose project management.

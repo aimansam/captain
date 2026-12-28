@@ -11,6 +11,8 @@ A lightweight, self-hosted Docker security dashboard and Portainer alternative: 
 [![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Faimansam%2Fcaptain%2Fbadges%2Fdownloads.json)](https://github.com/aimansam/captain/pkgs/container/captain)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**[Website](https://captain.aimansam.my/)** · **[Docs](https://captain.aimansam.my/docs/)** · **[Install](https://captain.aimansam.my/docs/install/)**
+
 ![Captain demo](docs/demo.gif)
 
 </div>
@@ -58,7 +60,7 @@ What Captain runs and contacts: [Captain's own security](docs/security.md#captai
 
 ## Docs
 
-Read them on the **[docs site](https://aimansam.github.io/captain/)**, with search, or here on GitHub:
+Read them on **[captain.aimansam.my](https://captain.aimansam.my/docs/)**, with search, or here on GitHub:
 
 [Install and update](docs/install.md) · [Features](docs/features.md) · [Security](docs/security.md) · [Patching](docs/patching.md) · [Compose](docs/compose.md) · [Settings](docs/settings.md) · [Backup](docs/backup.md) · [CI/CD](docs/ci-cd.md) · [Troubleshooting](docs/troubleshooting.md) · [Compared with other tools](docs/comparison.md) · [Architecture](docs/architecture.md) · [Roadmap](roadmap.md)
 

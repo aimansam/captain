@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Captain: a self-hosted Docker security dashboard</title>
+  <meta name="description" content="Captain is a lightweight, self-hosted Docker security dashboard: a security score, config checks, vulnerability scans with Trivy, image patching with copa and compose projects, in one small container.">
+  <link rel="canonical" href="https://captain.aimansam.my/">
+  <link rel="icon" href="docs/assets/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#0d1117">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Captain">
+  <meta property="og:title" content="Captain: secure your Docker containers from one small dashboard">
+  <meta property="og:description" content="Find risky container settings and vulnerable images, see what to fix first, and fix it in the same place. Self-hosted, open source, one container.">
+  <meta property="og:url" content="https://captain.aimansam.my/">
+  <meta property="og:image" content="https://captain.aimansam.my/docs/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Captain",
+    "description": "A lightweight, self-hosted Docker security dashboard: security score, config checks, vulnerability scanning with Trivy, image patching with copa and compose project management.",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Linux (Docker)",
+    "url": "https://captain.aimansam.my/",
+    "downloadUrl": "https://github.com/aimansam/captain/pkgs/container/captain",
+    "softwareHelp": "https://captain.aimansam.my/docs/",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="./"><img src="docs/assets/favicon.svg" alt="" width="28" height="28"> Captain</a>
+      <nav aria-label="Site">
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="docs/">Docs</a>
+        <a class="gh" href="https://github.com/aimansam/captain">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <p class="eyebrow">Open source · self-hosted · one container</p>
+        <h1>Secure your Docker containers from one small dashboard</h1>
+        <p class="lead">
+          Captain finds risky container settings and vulnerable images on your Docker host, tells you what to fix first,
+          and fixes it in the same place: a compose change, a newer image or a patched one.
+        </p>
+        <div class="cmd" data-copy>
+          <code>curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh</code>
+          <button type="button" aria-label="Copy the install command">Copy</button>
+        </div>
+        <p class="actions">
+          <a class="btn" href="docs/install/">Install guide</a>
+          <a class="btn ghost" href="https://github.com/aimansam/captain">View on GitHub</a>
+        </p>
+        <picture class="shot hero-shot">
+          <source srcset="docs/dashboard-light.png" media="(prefers-color-scheme: light)">
+          <img src="docs/dashboard-dark.png" alt="Captain's dashboard: running containers, the security score, what needs attention and recent activity" width="2560" height="1720">
+        </picture>
+      </div>
+    </section>
+
+    <section id="features" class="features">
+      <div class="wrap">
+        <h2>Everything a Docker host needs, nothing it doesn't</h2>
+        <div class="grid">
+          <article>
+            <h3>A security score</h3>
+            <p>One number out of 100 for the whole host, with a trend and a <b>Fix first</b> list of what costs the most points.</p>
+          </article>
+          <article>
+            <h3>Config checks</h3>
+            <p>Privileged containers, the Docker socket, databases open to the network, root users… each with the compose change that fixes it.</p>
+          </article>
+          <article>
+            <h3>Vulnerability scans</h3>
+            <p>Every image you run is scanned with Trivy, weighted by how reachable its containers are, so the real risks come first.</p>
+          </article>
+          <article>
+            <h3>Updates and patches</h3>
+            <p>See what a newer image would fix before you pull it, or build a patched copy with copa. Every switch can be rolled back.</p>
+          </article>
+          <article>
+            <h3>Compose projects</h3>
+            <p>Create, edit with a reviewed diff and undo, deploy and rebuild your stacks, with a health check that rolls back a bad one.</p>
+          </article>
+          <article>
+            <h3>Day-to-day control</h3>
+            <p>Containers, logs, ports and cleanup with a preview. Captain also updates itself from its System page.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="tour">
+      <div class="wrap">
+        <div class="pair">
+          <div>
+            <h2>Know what to fix first</h2>
+            <p>The score counts what matters: fixable critical findings in images reachable from the network outrank a low one in a container nobody can reach. Each item links straight to its fix.</p>
+            <a href="docs/security/">How the score works →</a>
+          </div>
+          <img class="shot" src="docs/security-score.png" alt="The security score with its trend and the Fix first list" width="2560" height="1720" loading="lazy">
+        </div>
+        <div class="pair flip">
+          <div>
+            <h2>Patch an image in place</h2>
+            <p>When there is no newer image yet, Captain builds a patched copy of the one you run with copa, switches your containers to it and keeps the original to go back to.</p>
+            <a href="docs/patching/">Patching images →</a>
+          </div>
+          <img class="shot" src="docs/patch.png" alt="The Patch page: images that can be patched and patches that need attention" width="2560" height="1720" loading="lazy">
+        </div>
+        <div class="pair">
+          <div>
+            <h2>Your compose projects, in the same place</h2>
+            <p>Every project on the host, with an editor that shows the diff, checks it with <code>docker compose config</code> and keeps every earlier version.</p>
+            <a href="docs/compose/">Compose projects →</a>
+          </div>
+          <img class="shot" src="docs/compose.png" alt="The Compose page listing projects with their status and files" width="2560" height="1720" loading="lazy">
+        </div>
+      </div>
+    </section>
+
+    <section class="light">
+      <div class="wrap">
+        <h2>Small on purpose</h2>
+        <ul class="facts">
+          <li><b>One container</b><span>no database server, no agent</span></li>
+          <li><b>amd64 and arm64</b><span>from a home server to a Raspberry Pi</span></li>
+          <li><b>HTTPS by default</b><span>its own certificate, made for your LAN</span></li>
+          <li><b>MIT licensed</b><span>free, open source, no account</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <div class="wrap">
+        <h2>Running in a minute</h2>
+        <ol class="steps">
+          <li>
+            <p>On the Linux machine to watch, with Docker and Compose v2:</p>
+            <div class="cmd" data-copy>
+              <code>curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh</code>
+              <button type="button" aria-label="Copy the install command">Copy</button>
+            </div>
+          </li>
+          <li><p>Open the <code>https://</code> address it prints, enter the setup code and pick a password.</p></li>
+        </ol>
+        <p>Want to look around first? Run it with fake data:</p>
+        <div class="cmd" data-copy>
+          <code>docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest</code>
+          <button type="button" aria-label="Copy the demo command">Copy</button>
+        </div>
+        <p class="muted">Then open http://localhost:8787 and sign in with the password <code>demo</code>.</p>
+        <p class="note">
+          Captain mounts the Docker socket, so anyone who can sign in controls every container on the host.
+          Keep it on your LAN or behind a VPN. <a href="docs/security/#captains-own-security">What Captain does with that access</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span><img src="docs/assets/favicon.svg" alt="" width="20" height="20"> Captain · MIT licensed</span>
+      <nav aria-label="More">
+        <a href="docs/">Docs</a>
+        <a href="https://github.com/aimansam/captain/releases">Releases</a>
+        <a href="https://github.com/aimansam/captain/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/aimansam/captain/security/policy">Security</a>
+        <a href="https://github.com/aimansam/captain">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    for (const box of document.querySelectorAll('[data-copy]')) {
+      const button = box.querySelector('button');
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(box.querySelector('code').textContent.trim());
+          button.textContent = 'Copied';
+        } catch {
+          button.textContent = 'Select and copy';
+        }
+        setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+      });
+    }
+  </script>
+</body>
+</html>
