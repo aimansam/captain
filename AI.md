@@ -65,8 +65,20 @@ expose the same backend namespace and behavior.
   `/docs/install/`), so a landing page path must never take a docs page's name. Pull requests build
   it with `--strict`, so a broken link or anchor fails. The same Markdown is read on GitHub: link within `docs/` with
   relative paths, and outside it with absolute `https://github.com/aimansam/captain/...` URLs.
-  Local preview: `pip install -r .github/docs/requirements.txt && zensical serve`; `site/` is
-  ignored. Also the ones that drift quietly: the
+  Local preview: `pip install -r .github/docs/requirements.txt && zensical serve` for the docs alone,
+  or `sh scripts/build-site.sh && python3 -m http.server -d _site` for the whole site as published
+  (`ZENSICAL=` points it at a zensical outside `PATH`); `site/` and `_site/` are ignored.
+- The landing page repeats the README's claims (the six features, one container, amd64 and arm64,
+  HTTPS by default, MIT, the install and demo commands): change it with them, and check it in a
+  browser in light, dark and phone widths. Its links into the docs are relative (`docs/install/`)
+  and must name pages that exist; the build doesn't check the landing page's links.
+- The domain: a `captain` CNAME to `aimansam.github.io` in Cloudflare, **DNS only** (the proxy would
+  stop GitHub renewing its Let's Encrypt certificate), with Enforce HTTPS on. The domain lives in the
+  Pages settings, not a `CNAME` file (Actions deploys ignore one). GitHub forwards the old
+  `aimansam.github.io/captain/...` addresses to it. If the certificate stays unissued, removing the
+  domain and adding it back starts the request again (`gh api -X PUT repos/aimansam/captain/pages`
+  with `cname`).
+- Also the ones that drift quietly: the
   code map in `docs/architecture.md` (a new module or component folder),
   `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
   (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.
@@ -123,7 +135,7 @@ cd web && npm test && npm run lint && npm run build
   bug fix and new API behavior. Tests must pass without a Docker daemon.
 - Web tests use `node:test` for pure browser helpers; UI changes should still be tested through
   lint and a production build, and checked in a browser for layout/responsive behavior.
-- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh scripts/build-go-tool.sh`
+- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh scripts/build-go-tool.sh scripts/build-site.sh`
   in CI; keep them POSIX `sh`.
 - CI builds the image and runs `scripts/scan-image.sh captain:ci`, which scans it with the Trivy
   it bundles and fails on fixable high or critical findings in its Alpine and Node packages
@@ -138,6 +150,8 @@ cd web && npm test && npm run lint && npm run build
   image before committing, and move the mouse off the rail before a shot so no tooltip shows. The
   demo reports Captain's version as the newest release in `CHANGELOG.md`, so the System screenshot
   stays current without edits.
+- After changing `docs/`, `landing/`, `mkdocs.yml` or `scripts/build-site.sh`, run
+  `sh scripts/build-site.sh` (the docs build is `--strict`) and look at the result.
 - If testing the local Docker deployment, rebuild and restart:
   `docker compose build captain && docker compose up -d captain`, then check `/healthz`. Do not
   assume the running container has the current source tree.
