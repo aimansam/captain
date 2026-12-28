@@ -135,7 +135,7 @@ cd web && npm test && npm run lint && npm run build
   bug fix and new API behavior. Tests must pass without a Docker daemon.
 - Web tests use `node:test` for pure browser helpers; UI changes should still be tested through
   lint and a production build, and checked in a browser for layout/responsive behavior.
-- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh scripts/build-go-tool.sh`
+- Shell scripts are checked with `shellcheck -s sh scripts/install.sh scripts/uninstall.sh scripts/scan-image.sh scripts/ghcr-cleanup.sh scripts/build-go-tool.sh scripts/build-site.sh`
   in CI; keep them POSIX `sh`.
 - CI builds the image and runs `scripts/scan-image.sh captain:ci`, which scans it with the Trivy
   it bundles and fails on fixable high or critical findings in its Alpine and Node packages
@@ -151,8 +151,7 @@ cd web && npm test && npm run lint && npm run build
   demo reports Captain's version as the newest release in `CHANGELOG.md`, so the System screenshot
   stays current without edits.
 - After changing `docs/`, `landing/`, `mkdocs.yml` or `scripts/build-site.sh`, run
-  `sh scripts/build-site.sh` (the docs build is `--strict`) and look at the result; shellcheck
-  `scripts/build-site.sh` too, which CI's shellcheck list doesn't include.
+  `sh scripts/build-site.sh` (the docs build is `--strict`) and look at the result.
 - If testing the local Docker deployment, rebuild and restart:
   `docker compose build captain && docker compose up -d captain`, then check `/healthz`. Do not
   assume the running container has the current source tree.
