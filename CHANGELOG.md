@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 - **HTTPS by default**: a new install.sh install serves HTTPS on its port with Captain's own certificate, made for the host's LAN address and name and renewed by itself, and sends plain http from other machines on to https. Settings → Access has the certificate to download and the steps to trust it on each system; its authority can only vouch for private addresses and local names. `--no-https`, `--https-host NAME` and a switch on Settings → Container; `HTTPS_CERT_FILE`/`HTTPS_KEY_FILE` take your own certificate. Existing installs stay on http until `install.sh --https` or the switch.
 - **A docs site** at https://aimansam.github.io/captain/, with search, built from the same pages as `docs/`.
