@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1
 
 - **The sidebar starts wide**, with its labels; narrowing it is still remembered.
 - **Security tabs in a new order**: Overview, Vulnerabilities, Updates, Config checks, Changes.
