@@ -367,6 +367,10 @@ Web (`web/src/`): React app grouped by feature.
     fake `docker` in `test/self-update.test.js`, so change both together.
   - The helper is not auto-removed: whichever Captain runs next (`reconcile()`, on start and every
     15 s) reads its log, updates the action, notifies and removes it.
+  - A helper that disappears without a result (removed by hand or a cleanup, Docker restarted) is
+    recorded as failed by `reconcile()` once no `update` helper has existed for a minute (`GONE_MS`):
+    both `state.running` and any `self-update`-keyed action still running. Without that, the
+    action's dedupe key refused every later update and settings change until Captain restarted.
   - A pinned version (`0.8.3`, `0.8` behind a new minor) is changed only after an admin reviewed the
     one changed line (never the whole file: it may be a `.env` with passwords), refused on a stale
     hash, with a copy kept next to the file. Files are read and written by short `read`/`edit`

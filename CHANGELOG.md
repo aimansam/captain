@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **An update whose helper disappeared no longer blocks the next one**: when the `captain-self-update` container went away before reporting (removed by hand or by a cleanup, Docker restarted), Captain waited for it for ever and refused every update and settings change as "already being recreated" until it restarted. It now records that update as failed after a minute, so **Update** works again.
+
 ## 0.15.1
 
 - **The sidebar starts wide**, with its labels; narrowing it is still remembered.

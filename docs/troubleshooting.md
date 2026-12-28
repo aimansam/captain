@@ -12,6 +12,10 @@ Start with the details Captain already has. The affected image's **Debug details
 
 ## Install and update
 
+### "Captain is already being recreated" but nothing is updating
+
+Captain 0.15.1 and older waited for ever on an update whose helper container (`captain-self-update`) was removed before it reported back, and refused every later update with this message until Captain restarted: `docker restart captain`, then press **Update** again. From 0.15.2 Captain notices within a minute, records the update as failed and lets you start it again.
+
 ### Captain's Update finished but the version didn't change
 
 On an `install.sh` install, Captain 0.14.2 and older recreated itself from the version it already ran, and then said it was the newest: the update helper took the tag from Captain's image instead of `.env`. Run install.sh again once (`curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sudo sh`): it keeps your options and starts the newest version, and from then on Update in Captain works. See [Updating Captain](install.md#updating-captain).

@@ -74,13 +74,13 @@ function fakeDocker({ ref = 'ghcr.io/aimansam/captain:latest', remote = 'sha256:
 
 const release = (tag) => async () => ({ ok: true, json: async () => ({ tag_name: tag, html_url: `https://github.com/aimansam/captain/releases/tag/${tag}` }) });
 
-function setup({ env = {}, docker = fakeDocker(), fetchImpl = release('v0.8.4'), notes = [] } = {}) {
-  const actionLog = createActionLog({ dataDir: null });
+function setup({ env = {}, docker = fakeDocker(), fetchImpl = release('v0.8.4'), notes = [], now = Date.now } = {}) {
+  const actionLog = createActionLog({ dataDir: null, now });
   const su = createSelfUpdate({
     docker, dataDir: null, selfId: 'self', actionLog, httpError,
     notify: (e) => notes.push(e),
     env: { CAPTAIN_VERSION: '0.8.3', ...env },
-    fetchImpl,
+    fetchImpl, now,
   });
   return { su, docker, actionLog, notes };
 }
@@ -135,6 +135,44 @@ test('a rolled-back update is recorded as failed', async () => {
   assert.equal(actionLog.list()[0].status, 'failed');
   assert.match(actionLog.list()[0].error, /healthy/);
   assert.equal(notes.at(-1).type, 'captain_update_failed');
+});
+
+test('an update whose helper went away is recorded as failed, so the next one can start', async () => {
+  let t = Date.parse('2026-12-28T15:17:00Z');
+  const { su, docker, actionLog, notes } = setup({ now: () => t });
+  await su.check();
+  await su.start();
+  await assert.rejects(su.start(), /already running/);
+  docker.containers.clear(); // removed outside Captain, before it reported anything
+
+  t += 30_000;
+  await su.reconcile();
+  assert.equal(actionLog.list()[0].status, 'running', 'a slow Docker gets a minute');
+
+  t += 60_000;
+  await su.reconcile();
+  const s = await su.status();
+  assert.equal(s.running, null);
+  assert.equal(s.lastResult.status, 'failed');
+  assert.match(s.lastResult.detail, /went away.*Captain runs 0\.8\.3/);
+  assert.equal(actionLog.list()[0].status, 'failed');
+  assert.match(actionLog.list()[0].error, /went away/);
+  assert.equal(notes.at(-1).type, 'captain_update_failed');
+
+  const again = await su.start();
+  assert.equal(again.to, '0.8.4', 'Update works again');
+  assert.equal(docker.created.length, 2);
+});
+
+test('a running helper is never taken for a lost one', async () => {
+  let t = Date.parse('2026-12-28T15:17:00Z');
+  const { su, actionLog } = setup({ now: () => t });
+  await su.check();
+  await su.start();
+  t += 10 * 60_000;
+  await su.reconcile();
+  assert.equal(actionLog.list()[0].status, 'running');
+  assert.ok((await su.status()).running);
 });
 
 test('a newer build of the same version is offered without a release', async () => {

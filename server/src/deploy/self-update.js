@@ -18,6 +18,11 @@ const STATE = 'self-update';
 const CHECK_EVERY_MS = 12 * 3_600_000;
 // "Check now" still waits this long between questions to GitHub (60 an hour without a token).
 const FORCE_MIN_MS = 60_000;
+// How long an update or settings change may be recorded as running with no helper container
+// before it counts as lost. The helper exists from before the record is made, so this only has to
+// cover a slow Docker.
+const GONE_MS = 60_000;
+const GONE = 'the update helper went away without saying how it went (removed outside Captain, or Docker restarted)';
 const ACTION = `${HELPER_LABEL}.action`;
 // 'settings' on a helper that recreates Captain with new container settings.
 const MODE = `${HELPER_LABEL}.mode`;
@@ -323,6 +328,25 @@ export function createSelfUpdate({
           notify({ type: ok ? 'captain_updated' : 'captain_update_failed', status: r.status, detail, from: run.from || null, to: run.to || null, version: current() || null });
         }
         await c.remove({ force: true }).catch(() => {});
+      }
+      // A helper that went away without a result: nothing will ever report on it, and until it's
+      // recorded every later update and settings change is refused as already running.
+      if (!starting && !list.some((h) => h.Labels?.[HELPER_LABEL] === 'update')) {
+        const lost = (at) => now() - (at || 0) > GONE_MS;
+        const run = state.running;
+        if (run && lost(run.at)) {
+          const detail = `${GONE}; Captain runs ${current() || 'the same image'}`;
+          save({
+            running: null,
+            lastResult: { status: 'failed', detail, log: '', at: now(), from: run.from || null, to: run.to || null, version: current() || null, auto: Boolean(run.auto) },
+          });
+          notify({ type: 'captain_update_failed', status: 'failed', detail, from: run.from || null, to: run.to || null, version: current() || null });
+        }
+        for (const a of actionLog.list({ limit: 20 })) {
+          if (a.key === 'self-update' && (a.status === 'running' || a.status === 'queued') && lost(a.at)) {
+            actionLog.update(a.id, { status: 'failed', endedAt: now(), error: GONE });
+          }
+        }
       }
     })().finally(() => { reconciling = null; });
     return reconciling;
