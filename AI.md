@@ -515,7 +515,7 @@ delete untagged versions without that check. Pull requests that change the clean
 The Download badge workflow (`badges.yml`, daily at 04:41 UTC and by hand) reads the image's total
 downloads from its GHCR package page (the exact number is in the `title` after "Total downloads":
 GHCR has no API or shields.io badge for pulls) and commits a shields.io endpoint file,
-`downloads.json`, to the orphan `badges` branch, which the README's badge reads. It only commits
+`downloads.json`, to the orphan `badges` branch, which the README's badge and the website's front page (fetched by the visitor's browser) read. It only commits
 when the number changed; never merge the `badges` branch into `main`. The count includes CI's and
 the daily rebuild's own pulls.
 

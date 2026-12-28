@@ -68,7 +68,11 @@ p { margin: 0 0 1em; }
 .hero { text-align: center; padding: 72px 0 40px; }
 .eyebrow { color: var(--accent-2); font-weight: 600; font-size: .9rem; letter-spacing: .04em; text-transform: uppercase; }
 .lead { color: var(--muted); font-size: 1.2rem; max-width: 62ch; margin: 0 auto 1.6em; }
-.actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 1.4em 0 3em; }
+.actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 1.4em 0 1em; }
+/* Keeps its height while the count loads, so nothing below moves. */
+.downloads { min-height: 1.6em; margin: 0 0 2.2em; font-size: .95rem; }
+.downloads a { color: var(--muted); }
+.downloads b { color: var(--text); }
 .btn {
   display: inline-block; padding: 10px 20px; border-radius: 10px;
   background: var(--accent); color: #fff; font-weight: 600; border: 1px solid transparent;
