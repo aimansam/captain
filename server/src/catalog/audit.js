@@ -35,11 +35,11 @@ export function createAudit(ctx) {
   }
 
   function securityAuditCsv() {
-    const rows = [['time', 'kind', 'target', 'project', 'status', 'jobId', 'endedAt', 'detail', 'error']];
+    const rows = [['time', 'kind', 'target', 'project', 'status', 'jobId', 'endedAt', 'detail', 'error', 'by']];
     for (const a of ctx.actionLog.list({ limit: ctx.actionLog.max })) {
       rows.push([
         new Date(a.at || 0).toISOString(), a.kind, a.target, a.project, a.status, a.jobId,
-        a.endedAt ? new Date(a.endedAt).toISOString() : '', a.detail, a.error,
+        a.endedAt ? new Date(a.endedAt).toISOString() : '', a.detail, a.error, a.by,
       ]);
     }
     return `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;

@@ -7,6 +7,7 @@ import { Counts, Exposure, imageName } from './ImageBits.jsx';
 import RebuildModal from '../containers/RebuildModal.jsx';
 import { SeverityTally } from './SeverityTally.jsx';
 import { href } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 
 // Re-exported for Changes.jsx and Updates.jsx.
 export { Counts, Exposure, imageName };
@@ -19,6 +20,7 @@ const SORTS = {
 
 export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
   const { images, status, error, setError, load, mergeProgress, scanning, checking, patching } = useSecurity();
+  const { scan: mayScan } = useAccess();
   const [notice, setNotice] = useState('');
   const [rebuild, setRebuild] = useState(null); // { project, pull, jobId, title }
   const [sort, setSort] = useState('priority');
@@ -101,12 +103,14 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
             </select>
           </label>
           <a className="btn-link ghost" href={href('patch')}>Patch images</a>
-          <button disabled={!available || scanning} onClick={async () => {
-            const r = await scan({ all: true });
-            if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use is already scanned.');
-          }}>
-            {scanning ? 'Scanning…' : 'Scan all'}
-          </button>
+          {mayScan && (
+            <button disabled={!available || scanning} onClick={async () => {
+              const r = await scan({ all: true });
+              if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use is already scanned.');
+            }}>
+              {scanning ? 'Scanning…' : 'Scan all'}
+            </button>
+          )}
         </div>
         {sort === 'priority' && (
           <p className="muted small sort-note">Fixable critical and high findings first, weighted by how reachable each image's containers are.</p>

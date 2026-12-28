@@ -7,7 +7,7 @@ title: Self-hosted Docker security dashboard
 Captain is a self-hosted Docker security dashboard: it audits container settings, scans images for vulnerabilities with Trivy, patches images with copa, and manages containers and compose projects on one host. Start with [Install](install.md), or try the demo:
 
 ```bash
-docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # password: demo
+docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # sign in as admin, password demo
 ```
 
 | Page | What's in it |

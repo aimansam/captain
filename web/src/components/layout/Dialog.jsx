@@ -18,7 +18,7 @@ export default function Dialog({ label, busy, onClose, children, foot, wide = fa
           <button className="ghost" onClick={onClose} disabled={busy}>Close</button>
         </div>
         <div className="modal-body">{children}</div>
-        <div className="modal-foot"><span /><div className="confirm-actions">{foot}</div></div>
+        {foot && <div className="modal-foot"><span /><div className="confirm-actions">{foot}</div></div>}
       </div>
     </div>
   );

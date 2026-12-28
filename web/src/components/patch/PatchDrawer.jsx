@@ -1,5 +1,6 @@
 import { fmtBytes } from '../../api.js';
 import { href } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import Drawer from '../layout/Drawer.jsx';
 import { AppliedNote, useApplyPatch } from '../security/AppliedNote.jsx';
 import { Counts, Exposure, imageName } from '../security/ImageBits.jsx';
@@ -10,6 +11,7 @@ import { Packages, UpdateBadge, useImageDetail } from '../security/ImageFix.jsx'
  * result, how to use the patched copy, and Revert. The same parts as the image page's Fix packages tab.
  */
 export default function PatchDrawer({ image, readOnly, onClose, onLog, onScan, onChanged }) {
+  const { scan } = useAccess();
   const { detail, error, patch, reload } = useImageDetail(
     image.imageId, `${image.status}|${image.scannedAt}|${image.patch?.result?.status}|${image.patchState?.patchedId}`,
   );
@@ -39,7 +41,7 @@ export default function PatchDrawer({ image, readOnly, onClose, onLog, onScan, o
           {image.status === 'done'
             ? (
               <Packages image={image} detail={detail} readOnly={readOnly} onPatch={doPatch} onLog={onLog}
-                onScan={() => onScan(image.imageId)} onView={() => { window.location.hash = href('security', 'vulns', image.imageId); }} />
+                onScan={scan ? () => onScan(image.imageId) : null} onView={() => { window.location.hash = href('security', 'vulns', image.imageId); }} />
             )
             : <p className="muted">Scan this image first: the scan says which packages a patch would upgrade.</p>}
         </>

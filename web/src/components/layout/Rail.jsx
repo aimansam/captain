@@ -51,7 +51,7 @@ export default function Rail({ page, counts, system, update, admin = true }) {
       <nav className="rail-nav" aria-label="Main">
         <Item to={href('dashboard')} active={page.section === 'dashboard'} icon={<Gauge />} label="Dashboard" />
         <Item to={href('containers')} active={page.section === 'containers'} icon={<Box />} label="Containers" />
-        <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />
+        {admin && <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />}
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
         <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
         <Item to={href('patch')} active={page.section === 'patch'} icon={<Bandage />} label="Patch" badge={patchBadge} />

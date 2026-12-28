@@ -29,7 +29,7 @@ expose the same backend namespace and behavior.
   patched copies of active switches (`keptForPatches`): a copy whose containers weren't recreated
   looks unused but is still needed. When a switched tag is gone altogether, `targets.js` puts the
   original back on it before forgetting the switch.
-- Servers must never log or expose secrets (`ADMIN_PASSWORD`, `SESSION_SECRET`, cookies, Docker
+- Servers must never log or expose secrets (passwords and their hashes, `SESSION_SECRET`, cookies, Docker
   credentials). Never commit `.env`. Child processes get a minimal environment built for them
   (`childEnv()` in `deploy/rebuild.js` for compose, `scanEnv()` for Trivy, an explicit `env` for
   copa), never Captain's own `process.env`. The same goes for the helper containers, which run
@@ -82,10 +82,9 @@ expose the same backend namespace and behavior.
   code map in `docs/architecture.md` (a new module or component folder),
   `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
   (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.
-- `roadmap.md` also holds the commercial edition plan (Captain Teams: fleet, users, audit,
-  reports, policies); its waitlist is the pinned issue #52 (label `captain-teams`), linked from the
-  README and the roadmap. None of it is built. Until it is, all code is MIT, and no feature that
-  exists may later move behind a paywall or a license key.
+- All code is MIT and no paid edition is planned: the earlier Captain Teams plan was dropped, and the
+  maintainer may look at one again after 100,000 downloads. Don't add paid features, license keys or
+  a waitlist, and no feature that exists may later move behind a paywall.
 - Update this guide in the same change whenever development changes what it describes: a new
   module, page, script, workflow, convention or verification step, or a rule that no longer holds.
   Work isn't finished until `AI.md` matches the code.
@@ -110,7 +109,8 @@ Node 22+ is required. Docker is optional for demo mode.
 ```bash
 # Demo backend, no Docker needed (http://localhost:8787)
 cd server && npm install
-DEMO=true ADMIN_PASSWORD=demo npm start
+# Sign in as admin, sam (operator) or kim (viewer), password demo (DEMO_USERS in demo.js)
+DEMO=true npm start
 
 # Web dev server with hot reload (http://localhost:5173, proxies /api to :8787)
 cd web && npm install && npm run dev
@@ -119,7 +119,7 @@ cd web && npm install && npm run dev
 Real backend without Docker Compose:
 
 ```bash
-cd server && ADMIN_PASSWORD=change-me npm start
+cd server && DATA_DIR=/tmp/captain-dev npm start   # the setup code is in its output
 ```
 
 ## Verification before handing work back
@@ -142,7 +142,7 @@ cd web && npm test && npm run lint && npm run build
   (findings in the bundled trivy and copa binaries are listed, not failed). Run it locally after
   Dockerfile or dependency changes.
 - For browser checks, run the demo against the built web app
-  (`DEMO=true ADMIN_PASSWORD=demo WEB_DIR=../web/dist npm start` in `server/`). Restart it after
+  (`DEMO=true WEB_DIR=../web/dist npm start` in `server/`). Restart it after
   server changes and rebuild the web app after UI changes; a running demo keeps the old code.
 - If a change affects what the screenshots in the README or docs show, regenerate them with
   `scripts/screenshots.py` (see its header). Run it against a freshly started demo (it saves a
@@ -166,16 +166,31 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   get 1 MB), `READ_ONLY` blocking, and signing in with an API token or single sign-on.
 - `http/roles.js`: what each role may do (`refusal`), the API tokens and the limit on guessing them.
   Viewers are read-only; compose files (reading included), settings, restoring a backup, starting a
-  self-update, its pinned-version edit (reading included) and its settings are admin only, for tokens
-  and SSO alike. The session login is admin. Put a new admin-only route in `ADMIN_ALWAYS` or
+  self-update, its pinned-version edit (reading included) and its settings are admin only, for
+  accounts, tokens and SSO alike. Put a new admin-only route in `ADMIN_ALWAYS` or
   `ADMIN_WRITES` there. API routers must stay `caseSensitive` and `strict`: Express otherwise answers
   `/Settings/` too, which path rules miss. `test/roles-hardening.test.js` tries other spellings of
   every route.
 - `http/sso.js`: the single sign-on user of a request. The header counts only on a connection from an
   address `TRUST_PROXY` names; a hop count or `true` fits every address, so it's refused (logged once).
-- `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
+- `http/auth.js`: signing in, always with a username and password, and sessions. A cookie is
+  `expiry.id.signature`, signed with a key made from that account's password hash, so a new password
+  ends only that person's sessions. The account is looked up on every request, so a role change,
+  turning it off or removing it works at once.
+- `http/routes.js`: HTTP routes and request validation. Errors with a
   `line` (compose validation) pass it through to the client. `http/settings-routes.js`: the
-  Settings page's API (`/api/settings…`), admin-only through `http/roles.js`.
+  Settings page's API (`/api/settings…`), admin-only through `http/roles.js`; users are `/api/settings/users`. Changing one's own password is
+  `POST /api/account/password` in `app.js`, the one change a viewer may make.
+- `core/users.js`: the accounts (state doc `users`): username, role, scrypt hash. They are the only way
+  in for a person: no built-in, default or environment password. `list()` never returns the salt or
+  hash, and the last active admin can't be removed, turned off or demoted. While there is no admin, `POST /api/setup`
+  makes the first one (`/api/me` says how in `setup`): with the setup code (`'code'`), or on an install
+  from before accounts with a username they choose and the password it had (`'password'`; `oldPassword`
+  in `core/settings.js`: the old `auth-password` doc, else `ADMIN_PASSWORD`). Keep `ADMIN_PASSWORD` in
+  both compose files for that.
+- `core/actor.js`: who asked, in an `AsyncLocalStorage`: `actionLog.add` stores `currentActor()` as
+  `by`. `null` is Captain itself: wrap what Captain starts by itself inside someone's request
+  (automatic rollbacks, timers) in `asActor(null, …)`, and queued work in the actor who queued it.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
   locks, notifications, policy, job errors (`jobError.js`: the line a failed job's summary quotes is
   the last that matches its error patterns, so keep them whole words: build output such as pip's
@@ -183,11 +198,10 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   only allow-listed settings, and secrets only as set or not set), `self-update.js` (pure parts of
   updating Captain itself: version and tag comparison, the update plan, the helper's shell
   scripts, the pinned-version edit, reading the helper's result, the automatic update's timing),
-  `settings.js` (settings saved on the Settings page, the password set there, the first-setup
-  flag), `captain-config.js` (pure parts of changing Captain's own container settings: install.sh's
+  `settings.js` (settings saved on the Settings page, password hashing, the first-setup flag), `captain-config.js` (pure parts of changing Captain's own container settings: install.sh's
   `.env` and compose file, the write and folder scripts), `first-run.js` (the session key kept in
   `/data` when `SESSION_SECRET` isn't set, and the one-time setup code of an install with no
-  password), `tls.js` (HTTPS: Captain's own certificate authority in `/data/tls`, name-constrained
+  admin), `tls.js` (HTTPS: Captain's own certificate authority in `/data/tls`, name-constrained
   to private ranges and local suffixes plus the names it was made for, the server certificate it
   signs and renews, and checking a certificate of the user's own; it runs the `openssl` CLI, which
   the image has for this).
@@ -205,9 +219,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   itself (`self-update.js`: the GitHub and registry checks, the helper containers, the automatic
   update timer), and Captain's own container settings (`captain-config.js`: read, preview, apply
   through the helper, confirm or go back).
-- `reset-password.js`: run with `docker exec captain node src/reset-password.js` to forget the
-  password set on the Settings page (then restart Captain: `ADMIN_PASSWORD` works again, or a new
-  setup code is logged).
+- `reset-password.js`: run with `docker exec captain node src/reset-password.js [username]` to give
+  someone a new, printed password from the host (then restart Captain, which keeps accounts in memory).
 - `security/`: Trivy scanner and parsing, config checks, security score, image detail/list
   assembly, findings/remedies, update checks, patch targets.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
@@ -231,6 +244,10 @@ Web (`web/src/`): React app grouped by feature.
 - `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
 - `settings.js`: pure helpers for the Settings page and the setup wizard (which edited fields to
   save, tokens, the container settings form, the address after a change).
+- `access.js` with `hooks/useAccess.js`: what the signed-in role may do, following `http/roles.js`:
+  `admin` (compose files, settings), `act` (change something), `scan` (scan, check, review: allowed in
+  `READ_ONLY`, not for viewers) and `blocked` (why an admin's button is off). `readOnly` props are
+  `!access.act`. A new button or link has to ask it, or some role gets a control the server refuses.
 - `selfUpdate.js`: pure helpers for the System page's Updates panel (what it says and offers, the
   phase of an update in progress through Captain's restart, result lines).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
@@ -247,14 +264,15 @@ Web (`web/src/`): React app grouped by feature.
   not on Containers.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/settings/`: the Settings page (`#/settings[/<tab>]`, admins only), as tabs:
-  General, Patching, Access (password, tokens), Notifications and Container (Captain's container,
+  General, Patching, Access (HTTPS, proxy, tokens), Users (`UsersPanel`, saved at once, not part of the
+  draft), Notifications and Container (Captain's container,
   host-only settings). `SETTINGS_TABS` in `settings.js` says which server setting group each tab
   shows (a group no tab names shows on General, so a new one is never hidden); keep it and
   `SETTINGS_PAGES` in `router.js` in step. Live settings share one draft across the tabs, owned by
   `SettingsPage`, with one save bar and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
   shell when `GET /api/settings` says `onboarding.show`, or by **Run setup again**) and the banner
   asking to keep a new address (`ConfirmBanner`, shown by the shell). `components/layout/Dialog.jsx`
-  is the shared modal.
+  is the shared modal; mark the field to start in with `data-autofocus`, not `autoFocus`.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
@@ -333,8 +351,8 @@ Web (`web/src/`): React app grouped by feature.
 - `auto-update.json` is no longer part of backup state; updates are advisory only.
 - The `self-update` state doc (release check, automatic-update settings, the running update and
   its last result) is not part of backups.
-- Neither are `settings` (values saved on the Settings page, tokens among them), `auth-password`
-  (the scrypt hash of a password set there) and `captain-config` (a container settings change in
+- Neither are `users` (names, roles and password hashes), `settings` (values saved on the Settings page, tokens among them), `auth-password`
+  (the scrypt hash from before accounts, kept so that going back to 0.15 still works) and `captain-config` (a container settings change in
   progress or waiting for its confirm), nor `onboarding`, `session-secret` (the kept session key)
   and `setup-code`. Keep secrets out of backups.
 
@@ -355,21 +373,19 @@ Web (`web/src/`): React app grouped by feature.
   `install.sh` installs get `HTTPS='true'`; an `.env` without `HTTPS` is http, and must not show up
   as a change to review. `GET /api/https/ca.crt` is public (it is a certificate, not a secret), so a
   phone can fetch it before signing in. The CA key never leaves `/data/tls` (0600, folder 0700).
-- A password set on the page is stored hashed; sessions are signed with it, so changing it signs
-  out everyone else, and changing it needs the current one (rate limited like sign-in).
-- No `.env` is needed. Without `ADMIN_PASSWORD` and with no password set on the page, Captain is
-  unclaimed: nothing is signed in, `/api/me` says `setup: true`, and the start log prints a
-  one-time setup code (kept in the `setup-code` doc until used). `POST /api/setup {code, password}`
-  stores the password, clears the code and signs in; it is refused once a password exists. Each
+- Changing one's own password needs the current one (rate limited like sign-in).
+- No `.env` is needed. While there is no admin account, Captain is unclaimed: nothing is signed in, `/api/me` says `setup: true`, and the start log prints a
+  one-time setup code (kept in the `setup-code` doc until used). `POST /api/setup {code, name, password}`
+  makes the first admin, clears the code and signs in; it is refused once there is an admin. Each
   code takes `MAX_WRONG` (5) wrong tries in all, from any address and counted across restarts;
   the last one replaces it and logs the new code (no lockout per address, so a typo can't lock
   out the owner). Logging this code is on purpose (only who can read the log can claim
   Captain); never log the password or the session key. Without `SESSION_SECRET`, `first-run.js`
   makes a key and keeps it in `/data`, so sessions survive restarts. `install.sh` writes only
-  container settings to `.env` (and `ADMIN_PASSWORD` only with `--password`); keep its
+  container settings to `.env`; keep its
   `environment:` pass-through list so older `.env` files keep working, and don't switch it to
   `env_file:` (it would pass `PORT` into the container).
-- The first setup is shown once, after a password sign-in to an install with no actions yet;
+- The first setup is shown once, after an account signs in to an install with no actions yet;
   never to API tokens or SSO, never in `READ_ONLY` mode. Skip marks it done.
 
 ### Updates and deployment

@@ -153,14 +153,14 @@
               <button type="button" aria-label="Copy the install command">Copy</button>
             </div>
           </li>
-          <li><p>Open the <code>https://</code> address it prints, enter the setup code and pick a password.</p></li>
+          <li><p>Open the <code>https://</code> address it prints, enter the setup code and make your account.</p></li>
         </ol>
         <p>Want to look around first? Run it with fake data:</p>
         <div class="cmd" data-copy>
           <code>docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest</code>
           <button type="button" aria-label="Copy the demo command">Copy</button>
         </div>
-        <p class="muted">Then open http://localhost:8787 and sign in with the password <code>demo</code>.</p>
+        <p class="muted">Then open http://localhost:8787 and sign in as <code>admin</code>, password <code>demo</code>.</p>
         <p class="note">
           Captain mounts the Docker socket, so anyone who can sign in controls every container on the host.
           Keep it on your LAN or behind a VPN. <a href="docs/security/#captains-own-security">What Captain does with that access</a>.

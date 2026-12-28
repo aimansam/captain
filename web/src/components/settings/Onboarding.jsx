@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
-import { PasswordForm } from './PasswordPanel.jsx';
 import { ContainerFields, FollowRestart, ReviewContainer } from './ContainerPanel.jsx';
 import { containerBody, containerDirty, containerForm } from '../../settings.js';
 
 const STEPS = [
-  ['password', 'Password'],
   ['projects', 'Projects'],
   ['scanning', 'Scans and updates'],
   ['access', 'Access'],
@@ -16,9 +14,9 @@ const SCAN_CHOICES = [['0', 'Only when I press Scan'], ['6', 'Every 6 hours'], [
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /**
- * The first setup, shown once after the first sign-in of a new install: the password, which
- * projects Captain sees, scans and updates, and how it's reached. Everything can be changed later
- * on the Settings page; Skip marks it done.
+ * The first setup, shown once after the first sign-in of a new install: which projects Captain sees,
+ * scans and updates, and how it's reached. Everything can be changed later on the Settings page;
+ * Skip marks it done.
  */
 export default function Onboarding({ data, onClose }) {
   const ref = useRef(null);
@@ -26,7 +24,6 @@ export default function Onboarding({ data, onClose }) {
   // The review dialog on top keeps the focus while it's open.
   useFocusTrap(ref, !review);
   const [step, setStep] = useState(0);
-  const [pwDone, setPwDone] = useState(Boolean(data.password?.changedHere));
   const [info, setInfo] = useState(null);
   const [form, setForm] = useState(null);
   const item = (k) => data.items.find((i) => i.key === k);
@@ -95,14 +92,6 @@ export default function Onboarding({ data, onClose }) {
           ))}
         </ol>
         <div className="modal-body">
-          {key === 'password' && (
-            <>
-              {!pwDone && <p>Captain signs in with <code>ADMIN_PASSWORD</code> from its <code>.env</code>. Pick your own here; that one stops working.</p>}
-              {data.demo ? <p className="muted small">The demo keeps its password.</p>
-                : pwDone ? <p className="ok-text">Your password is set. Change it any time on the Settings page.</p>
-                  : <PasswordForm submitLabel="Set password" onDone={() => setPwDone(true)} />}
-            </>
-          )}
           {key === 'projects' && (
             <>
               <p>Which compose projects should Captain manage? Their folders are mounted into Captain so it can rebuild, update and edit them.</p>
@@ -154,7 +143,6 @@ export default function Onboarding({ data, onClose }) {
           )}
           {key === 'review' && (
             <ul className="onboard-summary">
-              <li>Password: {data.demo ? 'the demo’s' : pwDone ? 'your own' : <span className="warn-text">still the one from .env</span>}</li>
               <li>Scans: {SCAN_CHOICES.find(([v]) => v === scan)?.[1] || `every ${scan} hours`}</li>
               <li>Captain updates: {check ? 'checked' : 'not checked'}{auto.auto ? `, installed daily at ${String(auto.hour).padStart(2, '0')}:00` : ', installed when you press Update'}</li>
               <li>Proxy: {proxy.trim() || 'none'}{data.https && secure ? ', HTTPS-only cookie' : ''}</li>

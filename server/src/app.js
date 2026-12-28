@@ -5,7 +5,9 @@ import { anyToken, bearer, createGuessLimit, refusal, roleOf, sameToken } from '
 import { createRoutes } from './http/routes.js';
 import { createSettingsRoutes } from './http/settings-routes.js';
 import { createSso } from './http/sso.js';
+import { asActor } from './core/actor.js';
 import { createSettings } from './core/settings.js';
+import { createUsers } from './core/users.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -44,11 +46,11 @@ function requestLogger(req, res, next) {
 }
 
 export function createApp({
-  password, secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
-  dataDir = null, settings = createSettings({ dataDir: null }), firstRun = null,
+  secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
+  dataDir = null, settings = createSettings({ dataDir: null }), users = createUsers(), firstRun = null, oldPassword = null,
   tls = { info: () => ({ on: false }), caPem: () => null },
 }) {
-  const auth = createAuth({ password, secret, secureCookie, dataDir, store: settings.password, firstRun });
+  const auth = createAuth({ secret, secureCookie, dataDir, firstRun, oldPassword, users });
   const app = express();
 
   app.disable('x-powered-by');
@@ -56,7 +58,8 @@ export function createApp({
   // A setting saved on the Settings page is already in process.env: apply what was read from it.
   settings.onChange((keys) => {
     if (keys.includes('TRUST_PROXY')) app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
-    backend.settingsChanged?.(keys);
+    // Timers set up again here are Captain's own, not of whoever saved the setting.
+    asActor(null, () => backend.settingsChanged?.(keys));
   });
   app.use(securityHeaders);
   app.use(requestLogger);
@@ -113,12 +116,16 @@ export function createApp({
     if (bearer(req) && tooMany(req, res)) return;
     const role = tokenRole(req);
     const user = sso.user(req);
+    const session = auth.session(req);
     res.json({
-      authed: Boolean(role || user) || auth.isAuthed(req),
-      role: role || (user ? sso.role : (auth.isAuthed(req) ? 'admin' : null)),
-      user: user || null, demo, readOnly,
-      // No password yet: the page asks for the setup code instead.
-      setup: !auth.claimed(),
+      authed: Boolean(role || user || session),
+      role: role || (user ? sso.role : session?.role || null),
+      // `account`: signed in with an account here, so they can change its password.
+      user: user || session?.name || null, account: !role && !user && Boolean(session),
+      demo, readOnly,
+      // No admin yet: the page makes the first one, with the setup code ('code') or the password from
+      // before accounts ('password').
+      setup: auth.setupWith(),
     });
   });
 
@@ -135,7 +142,7 @@ export function createApp({
     if (readOnly) return res.status(403).json({ error: 'read-only mode' });
     try {
       if (!backend.securityWebhook) return res.status(501).json({ error: 'webhook unsupported' });
-      const out = await backend.securityWebhook({ action: req.body?.action, project: req.body?.project });
+      const out = await asActor('CI webhook', () => backend.securityWebhook({ action: req.body?.action, project: req.body?.project }));
       return res.json(out);
     } catch (e) {
       return res.status(e.status || 500).json({ error: e.message || 'webhook failed' });
@@ -150,29 +157,44 @@ export function createApp({
       ? res.status(403).json({ error: 'read-only mode' })
       : next();
 
-  // API tokens and single sign-on users have a role (http/roles.js); the password session is admin.
+  // Accounts, API tokens and single sign-on users have a role (http/roles.js). What they start is
+  // logged under their name (core/actor.js).
   const tokenAuth = (req, res, next) => {
     let role;
     let who;
+    let actor;
     if (/^Bearer\s+/i.test(req.get('authorization') || '')) {
       if (tooMany(req, res)) return undefined;
       role = tokenRole(req);
       if (!role) return res.status(401).json({ error: 'unauthorized' });
       who = { readOnly: 'viewer token is read-only', admin: 'admin token required' };
+      actor = `${role} API token`;
     } else {
       const user = sso.user(req);
-      if (!user) return auth.requireAuth(req, res, next);
-      role = sso.role;
-      req.captainUser = user;
-      who = { readOnly: 'SSO viewer is read-only', admin: 'SSO admin role required' };
+      const session = user ? null : auth.session(req);
+      if (!user && !session) return res.status(401).json({ error: 'unauthorized' });
+      role = user ? sso.role : session.role;
+      req.captainUser = user || session.name;
+      req.captainUserId = session?.id || null;
+      who = user
+        ? { readOnly: 'SSO viewer is read-only', admin: 'SSO admin role required' }
+        : { readOnly: 'Your account can look, but not change anything', admin: 'Only an admin can do this' };
+      actor = user ? `${user} (SSO)` : session.name;
     }
     const why = refusal(role, req.method, req.path);
     if (why) return res.status(403).json({ error: why === 'admin' ? who.admin : who.readOnly });
     req.captainRole = role;
-    return next();
+    return asActor(actor, next);
   };
 
-  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, auth, backend, readOnly, demo, tls }), createRoutes(backend));
+  // Your own password: also for a viewer, who may change nothing else.
+  app.post('/api/account/password', (req, res) => {
+    if (readOnly) return res.status(403).json({ error: 'read-only mode' });
+    if (demo) return res.status(403).json({ error: 'The demo’s passwords stay demo.' });
+    return auth.changePassword(req, res);
+  });
+
+  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, users, backend, readOnly, demo, tls }), createRoutes(backend));
   // An unknown API path is an error, not the web page.
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 

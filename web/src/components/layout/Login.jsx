@@ -3,10 +3,11 @@ import { api } from '../../api.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import { Anchor, ArrowRight, Eye, EyeOff } from './Icons.jsx';
 
-// The first visit of an install without a password: the setup code from Captain's log, then the
-// password to use from now on.
+// The first visit of a new install: the setup code from Captain's log, then the username and
+// password of its first admin.
 function SetupForm({ onDone }) {
   const [code, setCode] = useState('');
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [loading, setLoading] = useState(false);
@@ -22,7 +23,7 @@ function SetupForm({ onDone }) {
     setError('');
     setLoading(true);
     try {
-      await api.setup(code, password);
+      await api.setup({ code, name, password });
       onDone();
     } catch (err) {
       const onCode = err.status === 403;
@@ -38,7 +39,7 @@ function SetupForm({ onDone }) {
       <div className="auth-form-head">
         <h2>Set up Captain</h2>
         <p className="muted">
-          Enter the setup code from Captain’s log, then pick your password. On the host:{' '}
+          Enter the setup code from Captain’s log, then make your account. On the host:{' '}
           <code>docker logs captain</code>
         </p>
       </div>
@@ -50,7 +51,12 @@ function SetupForm({ onDone }) {
             aria-describedby={error && errorOn === 'code' ? 'captain-login-error' : undefined}
             spellCheck={false} value={code} onChange={(e) => { setCode(e.target.value); setError(''); }} />
         </div>
-        <label htmlFor="captain-new-password">Your password <span className="muted small">at least 8 characters</span></label>
+        <label htmlFor="captain-new-name">Username <span className="muted small">letters and digits, for example sam</span></label>
+        <div className="auth-field">
+          <input id="captain-new-name" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} required
+            value={name} onChange={(e) => { setName(e.target.value); setError(''); }} />
+        </div>
+        <label htmlFor="captain-new-password">Password <span className="muted small">at least 8 characters</span></label>
         <div className="auth-field">
           <input id="captain-new-password" type="password" autoComplete="new-password" minLength={8} required
             value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} />
@@ -63,8 +69,8 @@ function SetupForm({ onDone }) {
             onChange={(e) => { setAgain(e.target.value); setError(''); }} />
         </div>
         {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
-        <button type="submit" className="auth-submit" disabled={loading || password.length < 8 || !code.trim()}>
-          {loading ? 'Setting up...' : 'Set password and sign in'}
+        <button type="submit" className="auth-submit" disabled={loading || password.length < 8 || !code.trim() || !name.trim()}>
+          {loading ? 'Setting up...' : 'Create account and sign in'}
           {!loading && <ArrowRight />}
         </button>
       </form>
@@ -72,7 +78,75 @@ function SetupForm({ onDone }) {
   );
 }
 
-export default function Login({ onDone, demo, setup = false }) {
+// The first visit after updating from before accounts: whoever knows the password picks a username for
+// it, and is the first admin.
+function ChooseName({ onDone }) {
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [errorOn, setErrorOn] = useState('password');
+  const nameRef = useRef(null);
+  const passwordRef = useRef(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (loading) return;
+    setError('');
+    setLoading(true);
+    try {
+      await api.setup({ name, password });
+      await onDone();
+    } catch (err) {
+      const on = err.status === 400 ? 'name' : 'password';
+      setError(err.message);
+      setErrorOn(on);
+      setLoading(false);
+      setTimeout(() => (on === 'name' ? nameRef : passwordRef).current?.focus(), 0);
+    }
+  };
+  const field = (on) => ({
+    'aria-invalid': error && errorOn === on ? 'true' : undefined,
+    'aria-describedby': error && errorOn === on ? 'captain-login-error' : undefined,
+  });
+  return (
+    <>
+      <div className="auth-form-head">
+        <h2>Choose your username</h2>
+        <p className="muted">
+          Captain has usernames now. Pick yours and enter the password you already use. From then on you sign in with both.
+        </p>
+      </div>
+      <form onSubmit={submit}>
+        <label htmlFor="captain-new-name">Username <span className="muted small">letters and digits, for example sam</span></label>
+        <div className={`auth-field${error && errorOn === 'name' ? ' has-error' : ''}`}>
+          <input id="captain-new-name" ref={nameRef} autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} required
+            value={name} {...field('name')} onChange={(e) => { setName(e.target.value); setError(''); }} />
+        </div>
+        <label htmlFor="captain-old-password">Current password</label>
+        <div className={`auth-field${error && errorOn === 'password' ? ' has-error' : ''}`}>
+          <input id="captain-old-password" ref={passwordRef} type="password" autoComplete="current-password" required
+            value={password} {...field('password')} onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+        </div>
+        {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
+        <button type="submit" className="auth-submit" disabled={loading || !name.trim() || !password}>
+          {loading ? 'Saving...' : 'Save and sign in'}
+          {!loading && <ArrowRight />}
+        </button>
+      </form>
+    </>
+  );
+}
+
+// Signed in, but the next request wasn't: the browser didn't keep the session cookie.
+const NOT_KEPT = 'Your browser didn’t keep the sign-in. Allow cookies for this address, and open it over HTTPS if SECURE_COOKIE is on.';
+
+/**
+ * The sign-in page. `setup`: there is no admin yet, so it makes the first one, with the setup code
+ * ('code') or the password from before accounts ('password'). `onDone` resolves to whether the browser
+ * is signed in now.
+ */
+export default function Login({ onDone, demo, setup = null }) {
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -84,8 +158,8 @@ export default function Login({ onDone, demo, setup = false }) {
     setError('');
     setLoading(true);
     try {
-      await api.login(password);
-      onDone();
+      await api.login(name, password);
+      if (!(await onDone())) throw new Error(NOT_KEPT);
     } catch (err) {
       setError(err.message);
       setLoading(false);
@@ -108,26 +182,32 @@ export default function Login({ onDone, demo, setup = false }) {
       <main className="auth-main">
         <div className="auth-corner"><ThemeToggle /></div>
         <div className="auth-card">
-          {setup ? <SetupForm onDone={onDone} /> : <>
+          {setup === 'password' && <ChooseName onDone={onDone} />}
+          {setup === 'code' && <SetupForm onDone={onDone} />}
+          {!setup && <>
           <div className="auth-form-head">
             <h2>Sign in to Captain</h2>
-            <p className="muted">Enter your admin password to continue.</p>
+            <p className="muted">Enter your username and password to continue.</p>
           </div>
 
           {demo && (
             <p className="demo-hint auth-demo">
-              Demo mode with fake data. Password: <b>demo</b>
+              Demo mode with fake data. Sign in as <b>admin</b>, <b>sam</b> (operator) or <b>kim</b> (viewer), password <b>demo</b>.
             </p>
           )}
 
           <form onSubmit={submit}>
+            <label htmlFor="captain-name">Username</label>
+            <div className="auth-field auth-name">
+              <input id="captain-name" autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64} required
+                placeholder="Enter your username" value={name} onChange={(e) => { setName(e.target.value); if (error) setError(''); }} />
+            </div>
             <label htmlFor="captain-password">Password</label>
             <div className={`auth-field${error ? ' has-error' : ''}`}>
               <input
                 id="captain-password"
                 type={show ? 'text' : 'password'}
                 placeholder="Enter your password"
-                autoFocus
                 autoComplete="current-password"
                 required
                 value={password}

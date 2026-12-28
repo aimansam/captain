@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { currentActor } from './actor.js';
 import { getDb } from './db.js';
 
 const ACTIVE = new Set(['queued', 'running']);
@@ -163,6 +164,7 @@ export function createActionLog({
         error: null,
         at: now(),
         endedAt: null,
+        by: currentActor(), // who asked for it; null is Captain itself
         ...rest,
         ...(key ? { key } : {}),
       };

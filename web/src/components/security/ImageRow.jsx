@@ -2,6 +2,7 @@ import { ago, fmtBytes } from '../../api.js';
 import { busy } from '../../hooks/useSecurity.js';
 import { bestFix, patchBusy, patchStage } from '../../patching.js';
 import { href } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { Counts, Exposure, imageName } from './ImageBits.jsx';
 
 const TONE = { patch: 'on', update: 'on', stale: 'warn', patched: 'ok', none: 'ok' };
@@ -16,6 +17,7 @@ function BestFix({ i }) {
 
 /** One row in the Images in use table. */
 export function ImageRow({ image: i, available, onOpen, onScan }) {
+  const { scan } = useAccess();
   const open = (e) => { if (!e.target.closest('a, button')) onOpen(i.imageId); };
   return (
     <div className="irow" onClick={open}>
@@ -44,9 +46,11 @@ export function ImageRow({ image: i, available, onOpen, onScan }) {
       <div className="cell" data-label="Best fix"><BestFix i={i} /></div>
       <div className="cell muted small" data-label="Scanned">{i.status === 'done' ? ago(i.scannedAt) : '—'}</div>
       <div className="cell actions">
-        <button className="ghost small-btn" disabled={!available || busy(i)} onClick={() => onScan(i.imageId)}>
-          {i.status === 'done' ? 'Rescan' : 'Scan'}
-        </button>
+        {scan && (
+          <button className="ghost small-btn" disabled={!available || busy(i)} onClick={() => onScan(i.imageId)}>
+            {i.status === 'done' ? 'Rescan' : 'Scan'}
+          </button>
+        )}
       </div>
     </div>
   );

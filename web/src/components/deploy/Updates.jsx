@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api } from '../../api.js';
 import { go } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import Drawer from '../layout/Drawer.jsx';
 import { UpdateSection, useImageDetail } from '../security/ImageFix.jsx';
 import { StarterTemplates } from './UpdateHistory.jsx';
@@ -95,6 +96,7 @@ export default function Updates({ onOpenImage, openId = null }) {
   const [error, setError] = useState('');
   const [templates, setTemplates] = useState([]);
 
+  const { scan } = useAccess();
   const load = useCallback(async () => {
     const [iR, sR, tplR] = await Promise.allSettled([
       api.securityImages(), api.securityStatus(), api.templates(),
@@ -157,9 +159,11 @@ export default function Updates({ onOpenImage, openId = null }) {
         <div className="panel-head">
           <h2>Image updates</h2>
           <span className="muted small">{checking ? 'asking the registries…' : checked.length ? `checked ${ago(lastChecked)}` : 'not checked yet'}</span>
-          <button className="ghost" disabled={checking} onClick={() => check({ all: true })}>
-            {checking ? 'Checking…' : 'Check for updates'}
-          </button>
+          {scan && (
+            <button className="ghost" disabled={checking} onClick={() => check({ all: true })}>
+              {checking ? 'Checking…' : 'Check for updates'}
+            </button>
+          )}
         </div>
         <p className="small upd-lead">
           {checked.length === 0 && checking

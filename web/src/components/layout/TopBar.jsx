@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { href } from '../../router.js';
 import { SETTINGS_TABS } from '../../settings.js';
+import ChangePassword from './ChangePassword.jsx';
 import { LogOut, Search } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import TextSize from './TextSize.jsx';
@@ -69,8 +70,22 @@ export function SettingsTabs({ tab, dirty }) {
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
+/** Who is signed in and as what. An account's own opens the dialog to change its password. */
+function Who({ user, role, canChange }) {
+  const [open, setOpen] = useState(false);
+  const body = <><span className="who-name">{user}</span>{user !== role && <span className="who-role">{role}</span>}</>;
+  const title = `Signed in as ${user}, ${role}`;
+  if (!canChange) return <span className="who" title={title}>{body}</span>;
+  return (
+    <>
+      <button className="who" onClick={() => setOpen(true)} title={`${title}. Change your password`}>{body}</button>
+      {open && <ChangePassword user={user} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** The sticky page header: title, the page's stat line, account controls, then optional tabs. */
-export default function TopBar({ title, strip, tabs, readOnly, demo, onLogout, onSearch }) {
+export default function TopBar({ title, strip, tabs, readOnly, demo, user, role, account, onLogout, onSearch }) {
   return (
     <header className="topbar">
       <div className="topbar-row">
@@ -84,6 +99,7 @@ export default function TopBar({ title, strip, tabs, readOnly, demo, onLogout, o
           )}
           {readOnly && <span className="pill">read-only</span>}
           {demo && <span className="pill warn">demo</span>}
+          {user && <Who user={user} role={role} canChange={account && !readOnly && !demo} />}
           <TextSize />
           <ThemeToggle />
           <button className="icon" onClick={onLogout} aria-label="Log out" title="Log out"><LogOut /></button>

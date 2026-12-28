@@ -6,8 +6,9 @@ export const ACTIVITY_GROUPS = [
   ['deploy', 'Updates and rebuilds', (a) => ['update', 'rebuild', 'rollback', 'promote', 'deploy'].includes(a.kind) || String(a.kind || '').startsWith('self-update')],
   ['patch', 'Patches', (a) => ['patch', 'apply', 'revert'].includes(a.kind)],
   ['compose', 'Compose', (a) => String(a.kind || '').startsWith('compose')],
+  ['containers', 'Containers', (a) => a.kind === 'container'],
   ['cleanup', 'Cleanup', (a) => a.kind === 'cleanup'],
-  ['settings', 'Settings', (a) => a.kind === 'settings' || a.kind === 'captain-settings'],
+  ['settings', 'Settings', (a) => ['settings', 'captain-settings', 'user'].includes(a.kind)],
   ['failed', 'Failed', (a) => !['done', 'running', 'queued'].includes(a.status)],
 ];
 

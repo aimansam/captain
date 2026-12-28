@@ -14,12 +14,12 @@ export function createJobs(ctx) {
   const healthTimeoutMs = () => Math.max(1000, Number(process.env.DEPLOY_HEALTH_TIMEOUT_SEC ?? 90) * 1000);
 
   // Start a job and record its lifecycle in the recent-actions history.
-  function trackedJob(project, cmds, { bin = 'docker', kind = 'rebuild', target = project, detail = null, locks = [], actionKey = null } = {}) {
+  function trackedJob(project, cmds, { bin = 'docker', kind = 'rebuild', target = project, detail = null, locks = [], actionKey = null, by = undefined } = {}) {
     let release = null;
     try {
       if (locks.length) release = ctx.projectLocks.acquire(locks, kind);
       const action = ctx.actionLog.add({
-        kind, target, detail,
+        kind, target, detail, ...(by === undefined ? {} : { by }),
         project: ['update', 'rebuild', 'promote', 'deploy'].includes(kind) ? project : null,
         status: 'running',
         key: actionKey || `${kind}:${target}${detail ? `:${detail}` : ''}`,
@@ -169,7 +169,7 @@ export function createJobs(ctx) {
     if (!restored && !composeRestored) {
       console.error(`[deploy] ${project}: no previous image tags to restore; recreate manually`);
       ctx.actionLog.add({
-        kind: 'rollback', target: project, project, status: 'failed', at: Date.now(), endedAt: Date.now(),
+        kind: 'rollback', target: project, project, by: null, status: 'failed', at: Date.now(), endedAt: Date.now(),
         detail: `health gate failed: ${result.reason}`, error: 'no previous image tags to restore; recreate manually',
       });
       return;
@@ -179,7 +179,7 @@ export function createJobs(ctx) {
     if (!isRebuildable(spec)) {
       console.error(`[deploy] ${project}: previous tags restored, but compose files are not reachable; recreate manually`);
       ctx.actionLog.add({
-        kind: 'rollback', target: project, project, status: 'done', at: Date.now(), endedAt: Date.now(),
+        kind: 'rollback', target: project, project, by: null, status: 'done', at: Date.now(), endedAt: Date.now(),
         detail: `health gate failed: ${result.reason}; tags restored, recreate manually`,
         error: null,
       });
@@ -187,13 +187,13 @@ export function createJobs(ctx) {
     }
     try {
       const job = trackedJob(`rollback ${project}`, [recreateCommand(project, { dir: spec.dir, files: spec.files })], {
-        kind: 'rollback', target: project, locks: [project], detail: `health gate failed: ${result.reason}`,
+        kind: 'rollback', target: project, by: null, locks: [project], detail: `health gate failed: ${result.reason}`,
       });
       ctx.notify({ type: 'rollback', project, reason: result.reason, jobId: job.jobId });
       if (actionId) ctx.actionLog.update(actionId, { detail: `rolled back to previous images (job ${job.jobId})` });
     } catch (e) {
       ctx.actionLog.add({
-        kind: 'rollback', target: project, project, status: 'failed', at: Date.now(), endedAt: Date.now(),
+        kind: 'rollback', target: project, project, by: null, status: 'failed', at: Date.now(), endedAt: Date.now(),
         detail: `health gate failed: ${result.reason}`,
         error: explainFailure(e.message, { action: 'Rollback', fallback: e.message }),
       });

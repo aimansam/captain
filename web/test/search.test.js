@@ -41,3 +41,9 @@ test('pages match by name and keywords; backups are not listed', () => {
   assert.equal(labels(search(index, 'backup'))[0], 'page:System');
   assert.ok(!labels(search(index, 'original')).length);
 });
+
+test('someone who isn’t an admin doesn’t find compose files or settings', () => {
+  const pages = (admin) => search(buildIndex({ admin }), '').map((i) => i.label);
+  const gone = pages(true).filter((l) => !pages(false).includes(l));
+  assert.deepEqual(gone, ['Compose projects', 'New compose project', 'Settings', 'Users']);
+});

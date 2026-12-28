@@ -1,8 +1,11 @@
 import { createApp } from '../src/app.js';
 import * as demo from '../src/demo.js';
+import { createUsers } from '../src/core/users.js';
 
+/** Captain with one admin, `admin` / correct-horse, unless `users` says otherwise. */
 export async function start(opts = {}) {
-  const app = createApp({ password: 'correct-horse', secret: 's3cret', backend: demo, demo: true, ...opts });
+  const users = createUsers({ seed: [{ name: 'admin', role: 'admin', password: 'correct-horse' }] });
+  const app = createApp({ secret: 's3cret', backend: demo, demo: true, users, ...opts });
   const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   let cookie = '';
@@ -22,8 +25,8 @@ export async function start(opts = {}) {
     return { status: res.status, json, text, headers: res.headers };
   };
 
-  const login = async (password = 'correct-horse') => {
-    const r = await call('/api/login', { method: 'POST', body: { password }, auth: false });
+  const login = async (password = 'correct-horse', name = 'admin') => {
+    const r = await call('/api/login', { method: 'POST', body: { name, password }, auth: false });
     const set = r.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
     return r;

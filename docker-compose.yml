@@ -7,6 +7,7 @@ services:
     ports:
       - "${PORT:-8787}:8787"
     environment:
+      # Only for updating from 0.15 or older: you choose a username for this password on the first visit.
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       SECURE_COOKIE: ${SECURE_COOKIE:-false}

@@ -41,6 +41,7 @@ def sec(page, tab):
 def login(page, stay=False):
     """Sign in: Captain opens on the Dashboard. Unless `stay`, go on to the container list."""
     page.goto(BASE)
+    page.fill("#captain-name", "admin")
     page.fill("input[type=password]", "demo")
     page.click("button[type=submit]")
     page.wait_for_selector(".dash-grid")
@@ -105,6 +106,11 @@ def security_shots(page):
     page.mouse.move(1200, 900)
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "settings.png")
+    page.click(".page-tabs a:has-text('Users')")
+    page.wait_for_selector(".users")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(300)
+    page.screenshot(path=OUT / "users.png")
     nav(page, "Containers")
     page.wait_for_selector(ROW)
 

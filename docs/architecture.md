@@ -19,7 +19,7 @@ server/src/
   docker.js                  composition root + public backend namespace
   demo.js                    parallel in-memory backend (demo + tests)
   http/                      routes.js, auth.js (session sign-in, the first-run setup),
-                             roles.js (API tokens and what each role may do),
+                             roles.js (what each role may do, the API tokens),
                              listen.js (HTTP and HTTPS on one port), settings-routes.js
                              (Settings page API)
   core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
@@ -27,7 +27,8 @@ server/src/
                              self-update (pure: update plan, helper scripts, pinned edit),
                              settings (saved settings, password, first setup), captain-config
                              (pure: install.sh's .env and compose file), first-run (kept
-                             session key, one-time setup code)
+                             session key, one-time setup code), users (accounts and
+                             their roles), actor (who asked, for the action log)
   containers/                containers, cleanup, cleanup-rules, ports, states
   deploy/                    deployment, deploy, deploys, rebuild, jobs,
                              environments, templates, compose-editor
@@ -75,9 +76,9 @@ web/src/
   main.jsx / App.jsx         entry + shell
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
                              search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
-                             containerState.js
+                             containerState.js, access.js (what the signed-in role may do)
   hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap,
-                             useRowNav, useUpdateStatus
+                             useRowNav, useUpdateStatus, useAccess
   components/
     layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, SearchPalette, Icons, Login,
                              ThemeToggle
@@ -97,7 +98,7 @@ web/src/
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
     compose/                 ComposeProjects (Compose tab: list, new project, delete),
                              ComposeEditor (view, edit, review diff, history/restore)
-    settings/                SettingsPage (tabs), LiveSettings, PasswordPanel, ContainerPanel,
+    settings/                SettingsPage (tabs), LiveSettings, UsersPanel, ContainerPanel,
                              ConfirmBanner (keep a new address), Onboarding (first setup)
 ```
 

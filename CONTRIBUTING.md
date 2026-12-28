@@ -8,7 +8,7 @@ You need Node 22. Docker is optional: the demo backend serves fake data.
 
 ```bash
 cd server && npm install
-DEMO=true ADMIN_PASSWORD=demo npm start     # http://localhost:8787, no Docker needed
+DEMO=true npm start     # http://localhost:8787, admin / demo, no Docker needed
 cd web && npm install && npm run dev        # separate terminal, hot reload on :5173
 ```
 

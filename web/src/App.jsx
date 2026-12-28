@@ -14,6 +14,8 @@ import DashboardPage from './components/dashboard/DashboardPage.jsx';
 import SettingsPage from './components/settings/SettingsPage.jsx';
 import Onboarding from './components/settings/Onboarding.jsx';
 import ConfirmBanner from './components/settings/ConfirmBanner.jsx';
+import { accessOf } from './access.js';
+import { AccessContext } from './hooks/useAccess.js';
 import { usePolling } from './hooks/usePolling.js';
 import { pushSample } from './dashboard.js';
 import { portMatches } from './ports.js';
@@ -57,7 +59,20 @@ function useSettingsWatch(admin, onLogout) {
   return [data, load];
 }
 
-function Shell({ onLogout, readOnly, demo, admin }) {
+// Compose files and settings, for someone whose role can't open them.
+function AdminOnly({ what }) {
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>Only an admin can open {what}</h2></div>
+      <p className="muted small">Ask an admin to change something here, or to give you another role.</p>
+    </section>
+  );
+}
+
+function Shell({ onLogout, access, demo, user, account }) {
+  // For most pages it's the same whether Captain is read-only or this person may only look.
+  const { admin } = access;
+  const readOnly = !access.act;
   const [containers, setContainers] = useState([]);
   const [stats, setStats] = useState({});
   const [system, setSystem] = useState(null);
@@ -170,9 +185,12 @@ function Shell({ onLogout, readOnly, demo, admin }) {
       <TopBar
         title={pageTitle(page)}
         tabs={(view === 'security' && <SecurityTabs page={page.page} counts={counts} />)
-          || (view === 'settings' && <SettingsTabs tab={page.tab} dirty={settingsDirty} />)}
-        readOnly={readOnly}
+          || (view === 'settings' && admin && <SettingsTabs tab={page.tab} dirty={settingsDirty} />)}
+        readOnly={access.readOnly}
         demo={demo}
+        user={user}
+        role={access.role}
+        account={account}
         onLogout={logout}
         onSearch={openSearch}
       />
@@ -186,10 +204,13 @@ function Shell({ onLogout, readOnly, demo, admin }) {
           check={page.check} container={page.container} initialFilter={focus} />
       )}
 
-      {view === 'compose' && page.project && (
+      {view === 'compose' && !admin && <AdminOnly what="compose files" />}
+      {view === 'settings' && !admin && <AdminOnly what="settings" />}
+
+      {view === 'compose' && admin && page.project && (
         <ComposeEditor key={page.project} project={page.project} fix={page.fix} image={page.image} onUnauthorized={onLogout} />
       )}
-      {view === 'compose' && !page.project && (
+      {view === 'compose' && admin && !page.project && (
         <ComposeProjects create={page.create} readOnly={readOnly} onUnauthorized={onLogout} />
       )}
 
@@ -200,7 +221,7 @@ function Shell({ onLogout, readOnly, demo, admin }) {
 
       {view === 'patch' && <PatchPage readOnly={readOnly} imageId={page.imageId} view={page.view} />}
 
-      {view === 'settings' && (
+      {view === 'settings' && admin && (
         <SettingsPage key={settings?.container?.confirm ? 'confirm' : 'none'} tab={page.tab} readOnly={readOnly} demo={demo} onUnauthorized={onLogout}
           onSetup={() => setSetup(true)} onChanged={reloadSettings} onDirty={setSettingsDirty} />
       )}
@@ -288,19 +309,25 @@ function Shell({ onLogout, readOnly, demo, admin }) {
 }
 
 export default function App() {
-  const [authed, setAuthed] = useState(null);
-  const [meta, setMeta] = useState({ demo: false, readOnly: false, admin: false, setup: false });
+  const [me, setMe] = useState(null);
 
-  useEffect(() => {
-    api.me()
-      .then((r) => { setAuthed(r.authed); setMeta({ demo: !!r.demo, readOnly: !!r.readOnly, admin: r.role === 'admin', setup: !!r.setup }); })
-      .catch(() => setAuthed(false));
+  // Who is signed in, their role, and what the sign-in page asks for. Resolves to whether anyone is.
+  const load = useCallback(async () => {
+    const r = await api.me().catch(() => ({ authed: false }));
+    setMe(r);
+    return r.authed;
   }, []);
+  useEffect(() => { load(); }, [load]);
 
-  const onLogout = useCallback(() => setAuthed(false), []);
+  // Ask again, for what the sign-in page shows.
+  const onLogout = useCallback(() => { setMe((m) => ({ ...m, authed: false })); load(); }, [load]);
+  const access = useMemo(() => accessOf(me || {}), [me]);
 
-  if (authed === null) return null;
-  return authed
-    ? <Shell onLogout={onLogout} readOnly={meta.readOnly} demo={meta.demo} admin={meta.admin} />
-    : <Login onDone={() => { setAuthed(true); setMeta((m) => ({ ...m, admin: true, setup: false })); }} demo={meta.demo} setup={meta.setup} />;
+  if (!me) return null;
+  if (!me.authed) return <Login onDone={load} demo={Boolean(me.demo)} setup={me.setup || null} />;
+  return (
+    <AccessContext value={access}>
+      <Shell onLogout={onLogout} access={access} demo={Boolean(me.demo)} user={me.user} account={Boolean(me.account)} />
+    </AccessContext>
+  );
 }

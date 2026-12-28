@@ -10,6 +10,7 @@ const FOCUSABLE = [
 ].join(', ');
 
 // Traps Tab focus inside the container and restores focus to the opener when it unmounts.
+// The field marked data-autofocus gets the focus, else the first control.
 // `focusContainer` focuses the container itself first (it needs tabIndex={-1}), so a screen reader
 // announces the dialog's name before its first control.
 export function useFocusTrap(ref, active = true, { focusContainer = false } = {}) {
@@ -24,7 +25,7 @@ export function useFocusTrap(ref, active = true, { focusContainer = false } = {}
     const last = () => focusables().at(-1);
 
     if (focusContainer) node.focus?.();
-    else (first() || node).focus?.();
+    else (node.querySelector('[data-autofocus]') || first() || node).focus?.();
 
     const onKeyDown = (e) => {
       if (e.key !== 'Tab') return;

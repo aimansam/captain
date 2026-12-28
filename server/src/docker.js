@@ -287,6 +287,11 @@ export function recordSettings(changed = [], labels = {}) {
   });
 }
 
+/** Records a change to who can sign in (the Users tab). */
+export function recordUser(name, detail) {
+  ctx.actionLog.add({ kind: 'user', target: name, status: 'done', endedAt: Date.now(), detail });
+}
+
 /** Settings changed on the Settings page (already in process.env): redo what was set up from them. */
 export function settingsChanged(keys = []) {
   if (keys.includes('SCAN_INTERVAL_HOURS')) scheduleScans();

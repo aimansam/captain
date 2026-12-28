@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import CopyButton from '../layout/CopyButton.jsx';
 import { Diff } from './Remedy.jsx';
 
@@ -124,6 +125,7 @@ export function RevertButton({ imageId, onLog }) {
 
 /** Patch the image's system packages with copa and app libraries in a build, and what that did. */
 export function PatchBox({ detail, readOnly, onPatch, onLog }) {
+  const { readOnly: captainReadOnly } = useAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [autoApply, setAutoApply] = useState(true);
@@ -239,7 +241,7 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
             <>
               <p className="small muted">{description}</p>
               {readOnly
-                ? <p className="muted small">Read-only mode: patching is off.</p>
+                ? <p className="muted small">{captainReadOnly ? 'Read-only mode: patching is off.' : 'An operator or an admin can patch this.'}</p>
                 : (
                   <>
                     <button className="small-btn" disabled={busy} onClick={start}>{patchLabel}</button>

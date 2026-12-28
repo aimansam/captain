@@ -51,7 +51,7 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
                   {a.status === 'running' && <span className="spinner" />}{a.status}
                 </span>
                 <span className="muted small">
-                  {ago(a.at)}{a.endedAt && a.endedAt > a.at ? ` · ${Math.max(1, Math.round((a.endedAt - a.at) / 1000))}s` : ''}
+                  {ago(a.at)}{a.endedAt && a.endedAt > a.at ? ` · ${Math.max(1, Math.round((a.endedAt - a.at) / 1000))}s` : ''}{a.by ? ` · by ${a.by}` : ''}
                 </span>
                 {a.error && <span className="err-text small" title={a.error}>{a.error}</span>}
                 {deploy?.changes?.length > 0 && ['update', 'rebuild'].includes(a.kind) && (

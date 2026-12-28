@@ -3,6 +3,7 @@ import ContainerRow from './ContainerRow.jsx';
 import { Chevron, Layers } from '../layout/Icons.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import { composeHref } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { isActive } from '../../containerState.js';
 
 /**
@@ -10,6 +11,7 @@ import { isActive } from '../../containerState.js';
  * Projects start collapsed, standalone containers open; a search opens them all, until toggled.
  */
 export default function ProjectGroup({ name, isProject, readOnly, containers, stats, pending, onProject, onRebuild, searching = false, ...handlers }) {
+  const { admin } = useAccess();
   const [toggled, setToggled] = useState(null);
   const open = toggled ?? (searching || !isProject);
   const setOpen = setToggled;
@@ -31,7 +33,7 @@ export default function ProjectGroup({ name, isProject, readOnly, containers, st
         </span>
         {isProject && (
           <div className="actions">
-            <a className="btn-link ghost small-btn" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>
+            {admin && <a className="btn-link ghost small-btn" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>}
             {!readOnly && canRebuild && (
               <button className="ghost small-btn" disabled={busy} onClick={() => onRebuild(name)} title="Run docker compose up -d --build for this project">
                 <Layers /> Rebuild

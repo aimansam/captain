@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ago, api, fmtBytes, UnauthorizedError } from '../../api.js';
 import { attentionItems, projectStates, sparkPoints, topBy } from '../../dashboard.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { href } from '../../router.js';
 import { StatStrip } from '../layout/TopBar.jsx';
@@ -96,14 +97,15 @@ function Score({ counts }) {
 }
 
 function Projects({ containers }) {
+  const { admin } = useAccess();
   const projects = projectStates(containers);
   if (!projects.length) return null;
   return (
     <section className="panel">
-      <div className="panel-head"><h2>Compose projects</h2><a className="ghost small-btn" href={href('compose')}>All projects</a></div>
+      <div className="panel-head"><h2>Compose projects</h2>{admin && <a className="ghost small-btn" href={href('compose')}>All projects</a>}</div>
       <div className="proj-chips">
         {projects.map((p) => (
-          <a key={p.name} className={`proj-chip ${p.state}`} href={href('compose')} title={`${p.name}: ${STATE_WORD[p.state]}`}>
+          <a key={p.name} className={`proj-chip ${p.state}`} href={href(admin ? 'compose' : 'containers')} title={`${p.name}: ${STATE_WORD[p.state]}`}>
             <span className={`proj-dot ${p.state}`} aria-hidden="true" />
             {p.name}<span className="muted small num">{p.running}/{p.total}</span>
           </a>

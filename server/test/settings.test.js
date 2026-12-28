@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { start } from './helpers.js';
+import { createUsers } from '../src/core/users.js';
 import { createSettings, passwordProblem, validTrustProxy, validateSetting, SETTINGS } from '../src/core/settings.js';
 
 const def = (key) => SETTINGS.find((s) => s.key === key);
@@ -52,21 +53,6 @@ test('saved settings replace the .env value, go into the environment, and can be
   assert.equal(env.SCAN_INTERVAL_HOURS, '6');
   assert.equal(env.CAPTAIN_ADMIN_TOKEN, '');
   assert.equal(item('CAPTAIN_ADMIN_TOKEN').set, false);
-});
-
-test('a password set in Captain is stored hashed and replaces the .env one', () => {
-  const s = createSettings({ dataDir: null, env: {} });
-  assert.equal(s.password.isSet(), false);
-  assert.throws(() => s.password.set('short'), /at least 8/);
-  s.password.set('a new password');
-  assert.ok(s.password.verify('a new password'));
-  assert.ok(!s.password.verify('a new passwordX'));
-  const first = s.password.stamp();
-  s.password.set('another password');
-  assert.notEqual(s.password.stamp(), first);
-  assert.equal(s.password.info().changedHere, true);
-  s.password.clear();
-  assert.equal(s.password.isSet(), false);
 });
 
 async function startWith(opts = {}) {
@@ -120,37 +106,6 @@ test('settings are for admins only, and blocked in read-only mode', async () => 
     delete process.env.CAPTAIN_OPERATOR_TOKEN;
     await t.close();
     await ro.close();
-  }
-});
-
-test('changing the password needs the current one and signs other sessions out', async () => {
-  const t = await startWith({ demo: false });
-  const other = await start({ settings: t.settings, demo: false });
-  try {
-    await other.login();
-    const wrong = await t.call('/api/settings/password', { method: 'POST', body: { current: 'nope', next: 'brand new pass' } });
-    assert.equal(wrong.status, 403);
-    const short = await t.call('/api/settings/password', { method: 'POST', body: { current: 'correct-horse', next: 'short' } });
-    assert.equal(short.status, 400);
-    const ok = await t.call('/api/settings/password', { method: 'POST', body: { current: 'correct-horse', next: 'brand new pass' } });
-    assert.equal(ok.status, 200);
-    // The other session was signed with the old password.
-    assert.equal((await other.call('/api/containers')).status, 401);
-    assert.equal((await other.login('correct-horse')).status, 401);
-    assert.equal((await other.login('brand new pass')).status, 200);
-  } finally {
-    await other.close();
-    await t.close();
-  }
-});
-
-test('the demo keeps its password', async () => {
-  const t = await startWith();
-  try {
-    const r = await t.call('/api/settings/password', { method: 'POST', body: { current: 'correct-horse', next: 'brand new pass' } });
-    assert.equal(r.status, 403);
-  } finally {
-    await t.close();
   }
 });
 
@@ -208,7 +163,7 @@ test('a new install shows the setup once, until it is done or skipped', async ()
   }
 });
 
-test('without a password, the setup code picks one once, and sessions survive with a kept key', async () => {
+test('without an account, the setup code makes the first admin once, and sessions survive with a kept key', async () => {
   const { createFirstRun, newSetupCode, normalCode } = await import('../src/core/first-run.js');
   assert.match(newSetupCode(), /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   assert.equal(normalCode(' abcd-efgh jkmn '), 'ABCDEFGHJKMN');
@@ -218,28 +173,30 @@ test('without a password, the setup code picks one once, and sessions survive wi
   const code = firstRun.setupCode();
 
   const settings = createSettings({ dataDir: null, env: {} });
-  const t = await start({ password: '', settings, firstRun, demo: false });
+  const t = await start({ users: createUsers(), settings, firstRun, demo: false });
   try {
     const me = await t.call('/api/me');
-    assert.deepEqual([me.json.authed, me.json.setup], [false, true]);
+    assert.deepEqual([me.json.authed, me.json.setup], [false, 'code']);
     assert.equal((await t.login('')).status, 409, 'nobody signs in before the setup');
-    const wrong = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', password: 'my own password' } });
+    const wrong = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', name: 'Sam', password: 'my own password' } });
     assert.deepEqual([wrong.status, wrong.json.left, wrong.json.renewed], [403, 4, false]);
-    const short = await t.call('/api/setup', { method: 'POST', body: { code, password: 'short' } });
+    const short = await t.call('/api/setup', { method: 'POST', body: { code, name: 'sam', password: 'short' } });
     assert.equal(short.status, 400);
+    const nameless = await t.call('/api/setup', { method: 'POST', body: { code, password: 'my own password' } });
+    assert.equal(nameless.status, 400);
     const ok = await fetch(`${t.base}/api/setup`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code.toLowerCase().replace(/-/g, ' '), password: 'my own password' }),
+      body: JSON.stringify({ code: code.toLowerCase().replace(/-/g, ' '), name: 'Sam', password: 'my own password' }),
     });
     assert.equal(ok.status, 200);
     const cookie = ok.headers.get('set-cookie').split(';')[0];
     const after = await fetch(`${t.base}/api/me`, { headers: { Cookie: cookie } }).then((r) => r.json());
-    assert.deepEqual([after.authed, after.setup], [true, false]);
+    assert.deepEqual([after.authed, after.setup, after.user, after.role], [true, null, 'sam', 'admin']);
     // Used once: the code is gone, and setting up again is refused.
-    const again = await t.call('/api/setup', { method: 'POST', body: { code, password: 'another password' } });
+    const again = await t.call('/api/setup', { method: 'POST', body: { code, name: 'kim', password: 'another password' } });
     assert.equal(again.status, 409);
     assert.notEqual(firstRun.setupCode(), code);
-    assert.equal((await t.login('my own password')).status, 200);
+    assert.equal((await t.login('my own password', 'sam')).status, 200);
   } finally {
     await t.close();
   }
@@ -271,14 +228,14 @@ test('five wrong setup codes make a new one, logged, and the count survives a re
     const settings = createSettings({ dataDir: null, env: {} });
     const viaHttp = createFirstRun({ dataDir: null, env: {}, log });
     const first = viaHttp.setupCode();
-    const t = await start({ password: '', settings, firstRun: viaHttp, demo: false });
+    const t = await start({ users: createUsers(), settings, firstRun: viaHttp, demo: false });
     try {
       let r;
-      for (let i = 0; i < MAX_WRONG; i++) r = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', password: 'my own password' } });
+      for (let i = 0; i < MAX_WRONG; i++) r = await t.call('/api/setup', { method: 'POST', body: { code: 'AAAA-BBBB-CCCC', name: 'Sam', password: 'my own password' } });
       assert.deepEqual([r.status, r.json.renewed], [403, true]);
       assert.match(r.json.error, /new one/);
       assert.notEqual(viaHttp.setupCode(), first);
-      const ok = await t.call('/api/setup', { method: 'POST', body: { code: viaHttp.setupCode(), password: 'my own password' } });
+      const ok = await t.call('/api/setup', { method: 'POST', body: { code: viaHttp.setupCode(), name: 'Sam', password: 'my own password' } });
       assert.equal(ok.status, 200);
     } finally {
       await t.close();

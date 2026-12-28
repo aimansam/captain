@@ -249,7 +249,11 @@ export async function containerAction(id, action) {
   if (action !== 'start' && c.self) throw err(403, 'refusing to stop the captain itself');
   c.state = action === 'stop' ? 'exited' : 'running';
   c.stoppedAt = action === 'stop' ? Date.now() : null;
+  logged(c.name, { start: 'started', stop: 'stopped', restart: 'restarted' }[action]);
 }
+
+const logged = (target, detail, more = {}) =>
+  composeLog.add({ kind: 'container', target, detail, status: 'done', endedAt: Date.now(), ...more });
 
 export async function projectAction(project, action) {
   if (!['up', 'down'].includes(action)) throw err(400, 'bad action');
@@ -260,11 +264,16 @@ export async function projectAction(project, action) {
     c.state = action === 'down' ? 'exited' : 'running';
     c.stoppedAt = action === 'down' ? Date.now() : null;
   });
+  if (targets.length) {
+    logged(project, `${targets.length} ${targets.length === 1 ? 'container' : 'containers'} ${action === 'down' ? 'stopped' : 'started'}`, { project });
+  }
   return { changed: targets.length, failed: 0, skippedSelf: false };
 }
 
 export async function setAutoStart(id, enabled) {
-  find(id).restart = enabled ? 'unless-stopped' : 'no';
+  const c = find(id);
+  c.restart = enabled ? 'unless-stopped' : 'no';
+  logged(c.name, enabled ? 'starts on boot' : 'doesn’t start on boot');
 }
 
 export async function logs(id, tail = 200) {
@@ -909,9 +918,9 @@ export async function securityActions() {
   return {
     items: [
       ...composeLog.list({ limit: 20 }).map((a) => ({ ...a, jobAvailable: false })),
-      { id: 'demo-1', kind: 'patch', target: 'redis:7-alpine-patched', project: null, status: 'done', jobId: null, detail: null, error: null, at: now - 3_600_000, endedAt: now - 3_540_000, jobAvailable: false },
-      { id: 'demo-2', kind: 'update', target: 'monitoring', project: 'monitoring', status: 'done', jobId: null, detail: null, error: null, at: now - 86_400_000, endedAt: now - 86_390_000, jobAvailable: false },
-      { id: 'demo-3', kind: 'cleanup', target: 'host', project: null, status: 'done', jobId: null, detail: 'reclaimed 1.2 GB; containers 2, images 1, volumes 1', error: null, at: now - 172_800_000, endedAt: now - 172_800_000, jobAvailable: false },
+      { id: 'demo-1', kind: 'patch', target: 'redis:7-alpine-patched', project: null, status: 'done', jobId: null, detail: null, error: null, by: 'sam', at: now - 3_600_000, endedAt: now - 3_540_000, jobAvailable: false },
+      { id: 'demo-2', kind: 'update', target: 'monitoring', project: 'monitoring', status: 'done', jobId: null, detail: null, error: null, by: 'admin', at: now - 86_400_000, endedAt: now - 86_390_000, jobAvailable: false },
+      { id: 'demo-3', kind: 'cleanup', target: 'host', project: null, status: 'done', jobId: null, detail: 'reclaimed 1.2 GB; containers 2, images 1, volumes 1', error: null, by: 'admin', at: now - 172_800_000, endedAt: now - 172_800_000, jobAvailable: false },
     ],
     deploys: [],
     retention: { max: 200, maxAgeDays: 90 },
@@ -955,9 +964,9 @@ export async function securityAudit() {
 
 export async function securityAuditCsv() {
   const a = await securityActions();
-  const rows = [['time', 'kind', 'target', 'project', 'status', 'jobId', 'endedAt', 'detail', 'error']];
+  const rows = [['time', 'kind', 'target', 'project', 'status', 'jobId', 'endedAt', 'detail', 'error', 'by']];
   for (const x of a.items) {
-    rows.push([new Date(x.at).toISOString(), x.kind, x.target, x.project || '', x.status, x.jobId || '', '', x.detail || '', x.error || '']);
+    rows.push([new Date(x.at).toISOString(), x.kind, x.target, x.project || '', x.status, x.jobId || '', '', x.detail || '', x.error || '', x.by || '']);
   }
   return `${rows.map((r) => r.join(',')).join('\r\n')}\r\n`;
 }
@@ -1249,7 +1258,7 @@ export const composeAdopt = composeStacks.adopt;
 // An install made by install.sh, kept in memory: the same pure planning as the real backend.
 const DEMO_INSTALL_DIR = '/opt/captain';
 const demoConfig = {
-  envText: "ADMIN_PASSWORD='demo'\nSESSION_SECRET='demo-session-key'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT='/srv/stacks'\nCOMPOSE_EDIT='true'\n",
+  envText: "SESSION_SECRET='demo-session-key'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT='/srv/stacks'\nCOMPOSE_EDIT='true'\n",
   composeText: null,
   confirm: null,
   lastResult: null,
@@ -1371,5 +1380,16 @@ export function recordSettings(changed = [], labels = {}) {
   if (!changed.length) return;
   composeLog.add({ kind: 'settings', target: 'captain', status: 'done', endedAt: Date.now(), detail: `Settings changed: ${changed.map((k) => labels[k] || k).join(', ')}` });
 }
+
+export function recordUser(name, detail) {
+  composeLog.add({ kind: 'user', target: name, status: 'done', endedAt: Date.now(), detail });
+}
+
+/** Accounts to look at the demo with; each one's password is demo. */
+export const DEMO_USERS = [
+  { name: 'admin', role: 'admin', password: 'demo' },
+  { name: 'kim', role: 'viewer', password: 'demo' },
+  { name: 'sam', role: 'operator', password: 'demo' },
+];
 
 export function settingsChanged() {}

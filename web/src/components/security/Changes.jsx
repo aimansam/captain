@@ -6,6 +6,7 @@ import { ScanChanges } from './ImageFix.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 import { imageName } from './Vulnerabilities.jsx';
 import { href } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { groupByDay } from '../../days.js';
 
 function FindingList({ title, items, tone }) {
@@ -25,6 +26,7 @@ function FindingList({ title, items, tone }) {
 }
 
 function ReviewPanel({ changes, onReviewed }) {
+  const { scan } = useAccess();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const none = !changes.added.length && !changes.fixed.length;
@@ -38,7 +40,7 @@ function ReviewPanel({ changes, onReviewed }) {
       <div className="panel-head">
         <h2>Since your last review</h2>
         <span className="muted small" title={new Date(changes.since).toLocaleString()}>{ago(changes.since)}</span>
-        <button className="ghost" disabled={busy || none} onClick={review}>Mark as reviewed</button>
+        {scan && <button className="ghost" disabled={busy || none} onClick={review}>Mark as reviewed</button>}
       </div>
       {error && <p className="banner">{error}</p>}
       {none ? (

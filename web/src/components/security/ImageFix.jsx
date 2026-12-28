@@ -4,6 +4,7 @@ import { usePolling } from '../../hooks/usePolling.js';
 import { SevDot } from './ImageBits.jsx';
 import CopyButton from '../layout/CopyButton.jsx';
 import { composeHref } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 
 // Re-exported so existing imports from './ImageFix.jsx' keep working after the split.
 export { Packages } from './Packages.jsx';
@@ -50,6 +51,8 @@ export function ScanChanges({ changes }) {
 }
 
 function CompareResult({ c, available, onCompare }) {
+  const { scan } = useAccess();
+  if (c.status === 'never' && !scan) return <span className="muted small">Not compared yet</span>;
   if (c.status === 'never') {
     return (
       <button className="ghost small-btn" disabled={!available} onClick={() => onCompare(c.tag)} title="Scans it from the registry without pulling it into Docker">
@@ -105,10 +108,12 @@ function UpdateHint({ apply, refName }) {
 }
 
 export function UpdateSection({ image, detail, available, onCheck, onCompare }) {
+  const { scan, admin } = useAccess();
   const u = detail.update;
   if (!image.ref) {
     return <p className="muted small">This image has no tag, so there's nothing to look up. Rebuild it from an updated base image.</p>;
   }
+  if (!scan && (!u || u.status === 'never')) return <p className="muted small">Not checked for updates yet.</p>;
   if (!u || u.status === 'never') {
     return (
       <p className="small">
@@ -119,7 +124,7 @@ export function UpdateSection({ image, detail, available, onCheck, onCompare }) 
   }
   if (u.status === 'checking') return <p className="status-line small"><span className="spinner" />Asking the registry…</p>;
   if (u.status === 'error') {
-    return <p className="small"><span className="err-text wrap">Couldn't check: {u.error}</span> <button className="link small" onClick={onCheck}>Try again</button></p>;
+    return <p className="small"><span className="err-text wrap">Couldn't check: {u.error}</span> {scan && <button className="link small" onClick={onCheck}>Try again</button>}</p>;
   }
   if (u.inRegistry === false) {
     return (
@@ -156,7 +161,7 @@ export function UpdateSection({ image, detail, available, onCheck, onCompare }) 
         <p className="small">
           <span className="ok-text">Up to date.</span>
           <span className="muted"> <code>{u.ref}</code> is the newest build{u.tagsError ? '' : ', and no newer version of this tag line was found'}. Checked {ago(u.checkedAt)}. </span>
-          <button className="link small" onClick={onCheck}>Check again</button>
+          {scan && <button className="link small" onClick={onCheck}>Check again</button>}
         </p>
       )}
       {compares.map((c) => {
@@ -177,7 +182,7 @@ export function UpdateSection({ image, detail, available, onCheck, onCompare }) 
                 <>
                   <span className="small"><code>{line}</code> <CopyButton text={line} /></span>
                   <span className="small compose-links">
-                    {detail.apply.projects.filter((p) => !p.self).map((p) => (
+                    {admin && detail.apply.projects.filter((p) => !p.self).map((p) => (
                       <a key={p.project} className="btn-link ghost small-btn" href={composeHref(p.project, { image: { from: u.ref, to: `${u.name}:${c.tag}` } })}>
                         Edit in {p.project}’s compose
                       </a>

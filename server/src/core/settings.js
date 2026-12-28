@@ -123,7 +123,7 @@ export function validateSetting(def, raw) {
 export const newToken = () => crypto.randomBytes(24).toString('base64url');
 
 const PASSWORD_MIN = 8;
-/** Why a new sign-in password is refused, or null. */
+/** Why a new password is refused, or null. */
 export function passwordProblem(pw) {
   if (typeof pw !== 'string' || pw.length < PASSWORD_MIN) return `The password needs at least ${PASSWORD_MIN} characters.`;
   if (pw.length > 200) return 'The password can have at most 200 characters.';
@@ -133,13 +133,34 @@ export function passwordProblem(pw) {
 
 const scrypt = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
+/** A password as it's stored: { salt, hash }. */
+export function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { salt, hash: scrypt(pw, salt) };
+}
+
+export function passwordMatches(pw, { salt, hash }) {
+  const a = Buffer.from(scrypt(String(pw ?? ''), salt), 'hex');
+  const b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 /**
- * The settings saved on the Settings page, the sign-in password set there, and whether the first
- * setup was finished. `env` is process.env: saved values are put into it.
+ * The password an install from before accounts (0.15) signed in with, hashed, or null: the one set on
+ * its Settings page, else ADMIN_PASSWORD. Whoever knows it makes the first
+ * admin account (http/auth.js); after that it no longer counts. The saved one stays, so that going back to 0.15 (a failed update does) still finds it.
+ */
+export function oldPassword({ dataDir = null, env = process.env } = {}) {
+  const saved = createStateDoc(dataDir, 'auth-password', { migrate: false }).read();
+  if (typeof saved?.salt === 'string' && /^[0-9a-f]{64}$/.test(saved.hash || '')) return { salt: saved.salt, hash: saved.hash };
+  return passwordProblem(env.ADMIN_PASSWORD) ? null : hashPassword(env.ADMIN_PASSWORD);
+}
+
+/**
+ * The settings saved on the Settings page, and whether the first setup was finished. `env` is process.env: saved values are put into it.
  */
 export function createSettings({ dataDir = null, env = process.env, now = Date.now } = {}) {
   const doc = createStateDoc(dataDir, 'settings', { migrate: false });
-  const authDoc = createStateDoc(dataDir, 'auth-password', { migrate: false });
   const setupDoc = createStateDoc(dataDir, 'onboarding', { migrate: false });
 
   // The values from the environment, before any saved value replaced them.
@@ -151,8 +172,6 @@ export function createSettings({ dataDir = null, env = process.env, now = Date.n
     return r && !r.error ? [[k, r.value]] : [];
   }));
   let values = clean(doc.read()?.values);
-  let password = authDoc.read() || null;
-  if (password && !(typeof password.salt === 'string' && /^[0-9a-f]{64}$/.test(password.hash || ''))) password = null;
   let setup = setupDoc.read() || { done: false, at: null };
   const listeners = [];
 
@@ -213,30 +232,6 @@ export function createSettings({ dataDir = null, env = process.env, now = Date.n
 
   const onChange = (fn) => { listeners.push(fn); };
 
-  const passwordStore = {
-    /** What sessions are signed with: changes when the password does, ending other sessions. */
-    stamp: () => password?.hash || null,
-    isSet: () => Boolean(password),
-    verify(pw) {
-      if (!password) return false;
-      const a = Buffer.from(scrypt(String(pw), password.salt), 'hex');
-      const b = Buffer.from(password.hash, 'hex');
-      return a.length === b.length && crypto.timingSafeEqual(a, b);
-    },
-    set(pw) {
-      const problem = passwordProblem(pw);
-      if (problem) throw Object.assign(new Error(problem), { status: 400 });
-      const salt = crypto.randomBytes(16).toString('hex');
-      password = { salt, hash: scrypt(pw, salt), at: now() };
-      authDoc.write(password);
-    },
-    clear() {
-      password = null;
-      authDoc.write(null);
-    },
-    info: () => ({ changedHere: Boolean(password), changedAt: password?.at || null }),
-  };
-
   const onboarding = {
     get: () => ({ done: Boolean(setup.done), at: setup.at || null }),
     set(done) {
@@ -246,5 +241,5 @@ export function createSettings({ dataDir = null, env = process.env, now = Date.n
     },
   };
 
-  return { list, hostList, update, applyToEnv, onChange, password: passwordStore, onboarding };
+  return { list, hostList, update, applyToEnv, onChange, onboarding };
 }
