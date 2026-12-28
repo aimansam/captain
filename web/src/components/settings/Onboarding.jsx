@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { ContainerFields, FollowRestart, ReviewContainer } from './ContainerPanel.jsx';
-import { containerBody, containerDirty, containerForm } from '../../settings.js';
+import { alwaysOn, containerBody, containerDirty, containerForm } from '../../settings.js';
 
 const STEPS = [
   ['projects', 'Projects'],
@@ -32,6 +32,7 @@ export default function Onboarding({ data, onClose }) {
   const [auto, setAuto] = useState({ auto: false, hour: 4 });
   const [autoWas, setAutoWas] = useState(null);
   const [proxy, setProxy] = useState(String(item('TRUST_PROXY')?.value ?? ''));
+  const ownHttps = alwaysOn(item('SECURE_COOKIE'), data.tls);
   const [secure, setSecure] = useState(item('SECURE_COOKIE')?.value === 'true');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -58,7 +59,7 @@ export default function Onboarding({ data, onClose }) {
         if (scan !== String(item('SCAN_INTERVAL_HOURS')?.value ?? '0')) changes.SCAN_INTERVAL_HOURS = Number(scan);
         if (check !== (item('UPDATE_CHECK')?.value !== 'false')) changes.UPDATE_CHECK = check;
         if (proxy.trim() !== String(item('TRUST_PROXY')?.value ?? '')) changes.TRUST_PROXY = proxy.trim();
-        if (data.https && secure !== (item('SECURE_COOKIE')?.value === 'true')) changes.SECURE_COOKIE = secure;
+        if (data.https && !ownHttps && secure !== (item('SECURE_COOKIE')?.value === 'true')) changes.SECURE_COOKIE = secure;
         if (Object.keys(changes).length) await api.saveSettings(changes);
         if (autoWas && (auto.auto !== autoWas.auto || (auto.auto && auto.hour !== autoWas.hour))) await api.updateSettings(auto);
       }
@@ -132,7 +133,7 @@ export default function Onboarding({ data, onClose }) {
                   <span>Reverse proxy in front of Captain <span className="muted small">1 for one proxy, or its address; empty: none</span></span>
                   <input value={proxy} onChange={(e) => setProxy(e.target.value)} placeholder="empty" />
                 </label>
-                {data.https ? (
+                {ownHttps ? <p className="muted small">Captain serves HTTPS itself, so the sign-in cookie is only sent over HTTPS.</p> : data.https ? (
                   <label className="cfg-check">
                     <input type="checkbox" checked={secure} onChange={(e) => setSecure(e.target.checked)} />
                     Captain is served over HTTPS: send the sign-in cookie only over HTTPS
@@ -145,7 +146,7 @@ export default function Onboarding({ data, onClose }) {
             <ul className="onboard-summary">
               <li>Scans: {SCAN_CHOICES.find(([v]) => v === scan)?.[1] || `every ${scan} hours`}</li>
               <li>Captain updates: {check ? 'checked' : 'not checked'}{auto.auto ? `, installed daily at ${String(auto.hour).padStart(2, '0')}:00` : ', installed when you press Update'}</li>
-              <li>Proxy: {proxy.trim() || 'none'}{data.https && secure ? ', HTTPS-only cookie' : ''}</li>
+              <li>Proxy: {proxy.trim() || 'none'}{ownHttps || (data.https && secure) ? ', HTTPS-only cookie' : ''}</li>
               <li>Captain’s container: {containerChanged ? <b>changes: you review them next, then Captain restarts</b> : 'unchanged'}</li>
             </ul>
           )}

@@ -98,3 +98,12 @@ test('https: the address scheme, the form field and the certificate names', asyn
   assert.equal(coversHost(names, '192.168.1.6'), false);
   assert.deepEqual(TRUST_STEPS.map(([os]) => os), ['Windows', 'macOS', 'Linux', 'iPhone and iPad', 'Android']);
 });
+
+test('the HTTPS-only cookie counts as on with Captain’s own HTTPS, whatever is saved', async () => {
+  const { alwaysOn } = await import('../src/settings.js');
+  const cookie = { key: 'SECURE_COOKIE', value: 'false' };
+  assert.equal(alwaysOn(cookie, { on: true }), true);
+  assert.equal(alwaysOn(cookie, { on: false }), false, 'behind a proxy the saved value counts');
+  assert.equal(alwaysOn(cookie, undefined), false);
+  assert.equal(alwaysOn({ key: 'UPDATE_CHECK' }, { on: true }), false);
+});

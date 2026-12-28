@@ -51,7 +51,7 @@ export const SETTINGS = [
     label: 'Ask GitHub for new Captain releases', help: 'About twice a day. Off: only when you press Check now.' },
   { key: 'SECURE_COOKIE', group: 'access', type: 'bool', fallback: 'false', https: true,
     label: 'Captain is served over HTTPS',
-    help: 'Sends the sign-in cookie only over HTTPS: for a reverse proxy or tunnel that serves HTTPS. Can be turned on only from a page opened over HTTPS, so you can still sign in. When Captain serves HTTPS itself, this is on anyway.' },
+    help: 'Sends the sign-in cookie only over HTTPS: for a reverse proxy or tunnel that serves HTTPS. Can be turned on only from a page opened over HTTPS, so you can still sign in. Always on when Captain serves HTTPS itself.' },
   { key: 'TRUST_PROXY', group: 'access', type: 'text', check: validTrustProxy, fallback: '',
     label: 'Reverse proxy in front of Captain',
     help: '1 for one proxy, loopback, or the proxy’s address or subnet. It decides which address a sign-in comes from. Empty: no proxy.' },
