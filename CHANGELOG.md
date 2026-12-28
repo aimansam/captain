@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A website** at https://captain.aimansam.my/: a landing page, with the docs moved under [/docs/](https://captain.aimansam.my/docs/). Old docs links are sent on to their new address.
+
 ## 0.15.2
 
 - **An update whose helper disappeared no longer blocks the next one**: when the `captain-self-update` container went away before reporting (removed by hand or by a cleanup, Docker restarted), Captain waited for it for ever and refused every update and settings change as "already being recreated" until it restarted. It now records that update as failed after a minute, so **Update** works again.

@@ -1,15 +1,17 @@
-name: Docs site
+name: Website
 
-# Builds https://aimansam.github.io/captain/ from docs/ and mkdocs.yml with Zensical (the successor
-# of Material for MkDocs, reading the same mkdocs.yml). Pull requests only build it, strictly, so a
-# broken link or anchor fails; main also publishes it.
+# Builds https://captain.aimansam.my/ with scripts/build-site.sh: the landing page (landing/) at the
+# root and the docs from docs/ and mkdocs.yml under /docs/, built by Zensical (the successor of
+# Material for MkDocs, reading the same mkdocs.yml). Pull requests only build it, strictly, so a
+# broken link or anchor fails; main also publishes it. The custom domain is set in the repo's Pages
+# settings (a CNAME file is ignored when Pages deploys from Actions).
 
 on:
   push:
     branches: [main]
-    paths: [docs/**, mkdocs.yml, .github/docs/**, .github/workflows/docs.yml]
+    paths: [docs/**, landing/**, mkdocs.yml, scripts/build-site.sh, .github/docs/**, .github/workflows/docs.yml]
   pull_request:
-    paths: [docs/**, mkdocs.yml, .github/docs/**, .github/workflows/docs.yml]
+    paths: [docs/**, landing/**, mkdocs.yml, scripts/build-site.sh, .github/docs/**, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:
@@ -31,11 +33,11 @@ jobs:
           cache-dependency-path: .github/docs/requirements.txt
       - run: pip install -r .github/docs/requirements.txt
       - name: Build
-        run: zensical build --strict --clean -f mkdocs.yml
+        run: sh scripts/build-site.sh
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
 
   deploy:
     if: github.event_name != 'pull_request'

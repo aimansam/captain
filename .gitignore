@@ -8,3 +8,4 @@ docker-compose.override.yml
 
 # Docs site build output (mkdocs.yml)
 site/
+_site/
