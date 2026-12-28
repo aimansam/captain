@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Captain is served over HTTPS** on the Settings page shows as on when Captain serves HTTPS itself. It was unticked before, although the sign-in cookie was already sent over HTTPS only.
+
 ## 0.16.0
 
 - **Everyone signs in with a username and password.** The first time you open Captain after this update, **choose your username** and enter the password you already use. Scripts that sign in through `/api/login` have to send `name` too, and work again once you've done that.

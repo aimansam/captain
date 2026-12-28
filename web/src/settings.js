@@ -60,6 +60,12 @@ export function sourceLabel(item) {
   return { text: 'default', tone: 'muted' };
 }
 
+/**
+ * Whether a setting is on whatever its saved value says: with Captain's own HTTPS the sign-in cookie
+ * is always sent over HTTPS only (`tls` from /api/settings).
+ */
+export const alwaysOn = (item, tls) => item?.key === 'SECURE_COOKIE' && Boolean(tls?.on);
+
 /** A random API token (letters, digits, - and _), made in the browser. */
 export function randomToken(bytes = 24, rand = (a) => crypto.getRandomValues(a)) {
   const a = rand(new Uint8Array(bytes));

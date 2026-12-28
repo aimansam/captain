@@ -1,4 +1,4 @@
-import { fieldValue, randomToken, sourceLabel } from '../../settings.js';
+import { alwaysOn, fieldValue, randomToken, sourceLabel } from '../../settings.js';
 import CopyButton from '../layout/CopyButton.jsx';
 
 function Source({ item, onReset, disabled }) {
@@ -13,6 +13,19 @@ function Source({ item, onReset, disabled }) {
         </button>
       )}
     </span>
+  );
+}
+
+// On because of how Captain runs, so there is nothing to switch here.
+function AlwaysOn({ item }) {
+  return (
+    <>
+      <label className="switch-row" htmlFor={`set-${item.key}`}>
+        <input id={`set-${item.key}`} type="checkbox" checked disabled readOnly />
+        <span>On</span>
+      </label>
+      <span className="set-source"><span className="chip good">Captain’s own HTTPS</span></span>
+    </>
   );
 }
 
@@ -84,8 +97,12 @@ export function LiveGroups({ groups, data, draft, changes, disabled, onChange, o
                   <code className="muted set-key">{item.key}</code>
                 </div>
                 <div className="set-input">
-                  <Input item={item} value={value} disabled={disabled} https={data.https} onChange={(v) => onChange(item.key, v)} />
-                  <Source item={item} disabled={disabled} onReset={() => onReset(item.key)} />
+                  {alwaysOn(item, data.tls) ? <AlwaysOn item={item} /> : (
+                    <>
+                      <Input item={item} value={value} disabled={disabled} https={data.https} onChange={(v) => onChange(item.key, v)} />
+                      <Source item={item} disabled={disabled} onReset={() => onReset(item.key)} />
+                    </>
+                  )}
                 </div>
               </div>
             );

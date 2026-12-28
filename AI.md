@@ -364,7 +364,8 @@ Web (`web/src/`): React app grouped by feature.
 - `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the SSO settings stay host-only (`HOST_SETTINGS`):
   changing them from the page would undo their point. `SECURE_COOKIE` can only be turned on from a
   page opened over HTTPS, or nobody could sign in again. With `HTTPS=true` the cookie is secure
-  anyway.
+  whatever it says, so the page and the first setup show it as on and fixed (`alwaysOn` in
+  `web/src/settings.js`).
 - `HTTPS` is a container setting (`CONFIG_KEYS`): switching it changes Captain's address, so it
   goes through the reviewed apply and the 3-minute confirm like the port. The certificate's names
   (`HTTPS_HOSTS`) only ever grow: `install.sh` adds the LAN address, `hostname` and `BIND` on every
