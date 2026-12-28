@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../api.js';
 import { href } from '../../router.js';
 import { SETTINGS_TABS } from '../../settings.js';
-import { PasswordForm } from '../settings/PasswordPanel.jsx';
-import Dialog from './Dialog.jsx';
+import ChangePassword from './ChangePassword.jsx';
 import { LogOut, Search } from './Icons.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import TextSize from './TextSize.jsx';
@@ -72,25 +70,16 @@ export function SettingsTabs({ tab, dirty }) {
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
-/** Who is signed in and as what. An account's own opens a dialog to change its password. */
+/** Who is signed in and as what. An account's own opens the dialog to change its password. */
 function Who({ user, role, canChange }) {
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState(false);
-  const body = <><span className="who-name">{user}</span><span className="who-role">{role}</span></>;
-  if (!canChange) return <span className="who" title={`Signed in as ${user}, ${role}`}>{body}</span>;
+  const body = <><span className="who-name">{user}</span>{user !== role && <span className="who-role">{role}</span>}</>;
+  const title = `Signed in as ${user}, ${role}`;
+  if (!canChange) return <span className="who" title={title}>{body}</span>;
   return (
     <>
-      <button className="who" onClick={() => { setDone(false); setOpen(true); }} title={`Signed in as ${user}, ${role}. Change your password`}>{body}</button>
-      {open && (
-        <Dialog label="Change your password" onClose={() => setOpen(false)}>
-          {done ? <p className="ok-text" role="status">Password changed. Your other browsers have to sign in again.</p> : (
-            <>
-              <p className="small">You’re signed in as <b>{user}</b>. Changing the password signs you out everywhere else.</p>
-              <PasswordForm change={api.changeOwnPassword} onDone={() => setDone(true)} />
-            </>
-          )}
-        </Dialog>
-      )}
+      <button className="who" onClick={() => setOpen(true)} title={`${title}. Change your password`}>{body}</button>
+      {open && <ChangePassword user={user} onClose={() => setOpen(false)} />}
     </>
   );
 }

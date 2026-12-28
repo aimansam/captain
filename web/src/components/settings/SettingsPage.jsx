@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, UnauthorizedError } from '../../api.js';
 import { dirtyTabs, draftChanges, groupItems, groupsOnTab } from '../../settings.js';
 import { LiveGroups, SaveBar } from './LiveSettings.jsx';
-import PasswordPanel from './PasswordPanel.jsx';
 import ContainerPanel from './ContainerPanel.jsx';
 import HttpsPanel from './HttpsPanel.jsx';
 import UsersPanel from './UsersPanel.jsx';
@@ -108,9 +107,8 @@ export default function SettingsPage({ tab = 'general', readOnly, demo, onUnauth
   return (
     <div className="settings-page">
       {readOnly && <p className="note">Captain is in read-only mode: settings can be looked at, not changed.</p>}
-      {tab === 'access' && <PasswordPanel data={data} readOnly={readOnly} onChanged={load} />}
       {tab === 'access' && <HttpsPanel tls={data.tls} https={data.https} />}
-      {tab === 'users' && <UsersPanel readOnly={readOnly} onUnauthorized={onUnauthorized} />}
+      {tab === 'users' && <UsersPanel readOnly={readOnly} demo={demo} onUnauthorized={onUnauthorized} />}
       {live}
       {here.length > 0 && bar}
       {tab === 'general' && <FirstSetup onboarding={data.onboarding} readOnly={readOnly} onSetup={onSetup} />}

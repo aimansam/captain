@@ -17,13 +17,13 @@ const missing = () => Object.assign(new Error('not available here'), { status: 5
  * password, whether setup was done, and the settings of Captain's own container (port, address,
  * mounted folders), which the backend changes by recreating Captain. Admins only (see roles.js).
  */
-export function createSettingsRoutes({ settings, users = null, auth, backend, readOnly = false, demo = false, tls = null }) {
+export function createSettingsRoutes({ settings, users, backend, readOnly = false, demo = false, tls = null }) {
   const r = Router({ caseSensitive: true, strict: true }); // as in routes.js
 
-  // Shown after the first sign-in of a new install: not to API tokens or single sign-on users,
+  // Shown after the first sign-in of a new install: only to an account, not to API tokens or single sign-on users,
   // not when nothing can be saved, and not when Captain has been in use already.
   const showSetup = async (req) => {
-    if (readOnly || req.captainRole || settings.onboarding.get().done) return false;
+    if (readOnly || !req.captainUserId || settings.onboarding.get().done) return false;
     return Boolean(await backend.freshInstall?.());
   };
 
@@ -31,7 +31,6 @@ export function createSettingsRoutes({ settings, users = null, auth, backend, re
     groups: GROUPS.map(([key, label]) => ({ key, label })),
     items: settings.list(),
     host: settings.hostList(),
-    password: settings.password.info(),
     onboarding: { ...settings.onboarding.get(), show: await showSetup(req) },
     // A container settings change waiting to be confirmed at its new address.
     container: (await backend.captainConfigPending?.()) || null,
@@ -55,21 +54,15 @@ export function createSettingsRoutes({ settings, users = null, auth, backend, re
     res.json({ changed, ...(await view(req)) });
   }));
 
-  r.post('/settings/password', (req, res) => {
-    if (demo) return res.status(403).json({ error: 'The demo’s password stays demo.' });
-    return auth.changePassword(req, res);
-  });
-
   r.put('/settings/onboarding', wrap(async (req, res) => {
     if (typeof req.body?.done !== 'boolean') throw Object.assign(new Error('done must be true or false'), { status: 400 });
     settings.onboarding.set(req.body.done);
     res.json(await view(req));
   }));
 
-  // The people who sign in with a name of their own (core/users.js).
+  // The people who sign in (core/users.js).
   const own = (req) => {
-    // The main password can undo anything here, but a slip shouldn't need it.
-    if (req.captainUserId === req.params.id) throw Object.assign(new Error('This is your own account: ask another admin, or sign in with the main password.'), { status: 409 });
+    if (req.captainUserId === req.params.id) throw Object.assign(new Error('This is your own account: ask another admin.'), { status: 409 });
   };
   const listUsers = (req) => ({ users: users.list(), you: req.captainUserId || null });
   r.get('/settings/users', wrap(async (req, res) => res.json(listUsers(req))));

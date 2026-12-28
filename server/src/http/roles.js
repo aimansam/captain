@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 // What the role of an account (core/users.js), an API token or a single sign-on user may do, and the
-// tokens themselves. The main password's session is always admin.
+// tokens themselves.
 //   viewer: looks at everything but compose files and settings, changes nothing
 //   operator: also starts, stops, rebuilds, scans, patches and cleans up
 //   admin: everything

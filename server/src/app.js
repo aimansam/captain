@@ -46,11 +46,11 @@ function requestLogger(req, res, next) {
 }
 
 export function createApp({
-  password, secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
-  dataDir = null, settings = createSettings({ dataDir: null }), users = createUsers(), firstRun = null,
+  secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
+  dataDir = null, settings = createSettings({ dataDir: null }), users = createUsers(), firstRun = null, oldPassword = null,
   tls = { info: () => ({ on: false }), caPem: () => null },
 }) {
-  const auth = createAuth({ password, secret, secureCookie, dataDir, store: settings.password, firstRun, users });
+  const auth = createAuth({ secret, secureCookie, dataDir, firstRun, oldPassword, users });
   const app = express();
 
   app.disable('x-powered-by');
@@ -120,13 +120,12 @@ export function createApp({
     res.json({
       authed: Boolean(role || user || session),
       role: role || (user ? sso.role : session?.role || null),
-      // `account`: signed in with a name of their own, so they can change its password.
-      user: user || (session && !session.main ? session.name : null), account: !role && !user && Boolean(session && !session.main),
-      // Whether the sign-in page asks for a name.
-      accounts: users.any(),
+      // `account`: signed in with an account here, so they can change its password.
+      user: user || session?.name || null, account: !role && !user && Boolean(session),
       demo, readOnly,
-      // No password yet: the page asks for the setup code instead.
-      setup: !auth.claimed(),
+      // No admin yet: the page makes the first one, with the setup code ('code') or the password from
+      // before accounts ('password').
+      setup: auth.setupWith(),
     });
   });
 
@@ -158,8 +157,8 @@ export function createApp({
       ? res.status(403).json({ error: 'read-only mode' })
       : next();
 
-  // API tokens, single sign-on users and accounts have a role (http/roles.js); the main password's
-  // session is admin. What they start is logged under their name (core/actor.js).
+  // Accounts, API tokens and single sign-on users have a role (http/roles.js). What they start is
+  // logged under their name (core/actor.js).
   const tokenAuth = (req, res, next) => {
     let role;
     let who;
@@ -174,7 +173,6 @@ export function createApp({
       const user = sso.user(req);
       const session = user ? null : auth.session(req);
       if (!user && !session) return res.status(401).json({ error: 'unauthorized' });
-      if (session?.main) return asActor(session.name, next);
       role = user ? sso.role : session.role;
       req.captainUser = user || session.name;
       req.captainUserId = session?.id || null;
@@ -191,14 +189,12 @@ export function createApp({
 
   // Your own password: also for a viewer, who may change nothing else.
   app.post('/api/account/password', (req, res) => {
-    const session = auth.session(req);
-    if (!session || session.main) return res.status(401).json({ error: 'unauthorized' });
     if (readOnly) return res.status(403).json({ error: 'read-only mode' });
     if (demo) return res.status(403).json({ error: 'The demo’s passwords stay demo.' });
-    return auth.changePassword(req, res, { own: true });
+    return auth.changePassword(req, res);
   });
 
-  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, users, auth, backend, readOnly, demo, tls }), createRoutes(backend));
+  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, users, backend, readOnly, demo, tls }), createRoutes(backend));
   // An unknown API path is an error, not the web page.
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 

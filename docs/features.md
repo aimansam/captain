@@ -61,7 +61,7 @@ See stopped containers, unused images, dangling images, build cache, unused netw
 
 ## Around the app
 
-- **Users and roles**: a name and password for each person, as a viewer, operator or admin; each sees only what their role allows. See [Users and roles](settings.md#users-and-roles).
+- **Users and roles**: a username and password for each person, as a viewer, operator or admin; each sees only what their role allows. See [Users and roles](settings.md#users-and-roles).
 - **Search** in the header (⌘K, Ctrl+K or `/`) jumps to any container, compose project, image or page from anywhere; a port number (`8080`, `53/udp`) finds the container that publishes it. Lists filter by name, image, project or port.
 - **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
 - **Text size**: the **Aa** button in the top bar makes text smaller or bigger (Compact, Default, Large, Larger), remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](https://github.com/aimansam/captain/blob/main/web/src/assets/fonts/Inter-LICENSE.txt)).

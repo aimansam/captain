@@ -11,8 +11,8 @@ import { configureJobs, getJob, startJob } from '../src/deploy/rebuild.js';
 
 const GRAFANA = Buffer.from('grafana').toString('hex').padEnd(64, '0');
 
-async function session(t, password) {
-  const r = await t.login(password);
+async function session(t) {
+  const r = await t.login();
   return r.headers.get('set-cookie').split(';')[0];
 }
 
@@ -69,7 +69,7 @@ test('login itself is protected from cross-site posts', async () => {
   const r = await fetch(`${t.base}/api/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'cross-site' },
-    body: JSON.stringify({ password: 'correct-horse' }),
+    body: JSON.stringify({ name: 'admin', password: 'correct-horse' }),
   });
   assert.equal(r.status, 403);
   await t.close();
@@ -100,17 +100,6 @@ test('an undecodable cookie from another app does not break Captain', async () =
   await t.close();
 });
 
-test('changing the password ends existing sessions', async () => {
-  const before = await start({ password: 'first-password' });
-  const Cookie = await session(before, 'first-password');
-  assert.equal((await fetch(`${before.base}/api/containers`, { headers: { Cookie } })).status, 200);
-  await before.close();
-
-  const sameSecretNewPassword = await start({ password: 'second-password' });
-  assert.equal((await fetch(`${sameSecretNewPassword.base}/api/containers`, { headers: { Cookie } })).status, 401);
-  await sameSecretNewPassword.close();
-});
-
 // ---- rate limit behind a proxy -------------------------------------------------
 
 test('behind a trusted proxy, failed logins are counted per client, not per proxy', async () => {
@@ -118,7 +107,7 @@ test('behind a trusted proxy, failed logins are counted per client, not per prox
   const attempt = (ip, password) => fetch(`${t.base}/api/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ name: 'admin', password }),
   });
   for (let i = 0; i < 6; i++) await attempt('203.0.113.7', 'wrong');
   assert.equal((await attempt('203.0.113.7', 'correct-horse')).status, 429);

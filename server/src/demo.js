@@ -1258,7 +1258,7 @@ export const composeAdopt = composeStacks.adopt;
 // An install made by install.sh, kept in memory: the same pure planning as the real backend.
 const DEMO_INSTALL_DIR = '/opt/captain';
 const demoConfig = {
-  envText: "ADMIN_PASSWORD='demo'\nSESSION_SECRET='demo-session-key'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT='/srv/stacks'\nCOMPOSE_EDIT='true'\n",
+  envText: "SESSION_SECRET='demo-session-key'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT='/srv/stacks'\nCOMPOSE_EDIT='true'\n",
   composeText: null,
   confirm: null,
   lastResult: null,
@@ -1385,8 +1385,9 @@ export function recordUser(name, detail) {
   composeLog.add({ kind: 'user', target: name, status: 'done', endedAt: Date.now(), detail });
 }
 
-/** Accounts to look at the demo with, besides its main password; the password is demo too. */
+/** Accounts to look at the demo with; each one's password is demo. */
 export const DEMO_USERS = [
+  { name: 'admin', role: 'admin', password: 'demo' },
   { name: 'kim', role: 'viewer', password: 'demo' },
   { name: 'sam', role: 'operator', password: 'demo' },
 ];

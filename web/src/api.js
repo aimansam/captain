@@ -23,10 +23,10 @@ const json = async (path, options) => (await request(path, options)).json();
 
 export const api = {
   me: () => json('/me'),
-  // Without a name it is the main password, an admin's.
   login: (name, password) => json('/login', { method: 'POST', body: JSON.stringify({ name, password }) }),
   logout: () => json('/logout', { method: 'POST' }),
-  setup: (code, password) => json('/setup', { method: 'POST', body: JSON.stringify({ code, password }) }),
+  // Makes the first admin: with `code` on a new install, else with the password from before accounts.
+  setup: ({ code, name, password }) => json('/setup', { method: 'POST', body: JSON.stringify({ code, name, password }) }),
   containers: () => json('/containers'),
   templates: () => json('/templates'),
   stats: () => json('/stats'),
@@ -41,9 +41,8 @@ export const api = {
   updateSettings: (body) => json('/system/update/settings', { method: 'PUT', body: JSON.stringify(body) }),
   settings: () => json('/settings'),
   saveSettings: (changes) => json('/settings', { method: 'PUT', body: JSON.stringify({ changes }) }),
-  changePassword: (current, next) => json('/settings/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
-  // An account's own password; the main one is changePassword.
-  changeOwnPassword: (current, next) => json('/account/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
+  // The signed-in person's own.
+  changePassword: (current, next) => json('/account/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
   users: () => json('/settings/users'),
   addUser: (body) => json('/settings/users', { method: 'POST', body: JSON.stringify(body) }),
   updateUser: (id, body) => json(`/settings/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),

@@ -53,7 +53,9 @@ test('Captain writes the same compose file and .env as install.sh', () => {
   fs.mkdirSync(path.join(shop, 'nested'));
   const detected = [shop, `${shop}/nested`, blog, '/does/not/exist', dir, ''];
 
-  install(['--dir', dir, '--compose-root', root, '--password', 'a-long-password'], { bin, stacks: detected });
+  install(['--dir', dir, '--compose-root', root], { bin, stacks: detected });
+  // What an install from before accounts has in its .env.
+  fs.appendFileSync(path.join(dir, '.env'), "ADMIN_PASSWORD='a-long-password'\n");
   const env1 = fs.readFileSync(path.join(dir, '.env'), 'utf8');
   const compose1 = fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8');
   const mounts1 = mountList([root, ...detected], { selfDir: dir, exists: fs.existsSync });

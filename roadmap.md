@@ -20,7 +20,7 @@
 - Advisory update checks (newer builds, versions and `latest`) with compare scans and copyable commands; updates themselves go through CI/CD or compose. Manual project rebuild with health gate, rollback and action history.
 - Compose tab: every project, create (blank or starter template), deploy, start/stop, delete (stacks folder only, previewed), and an opt-in, reviewed compose and `.env` editor (diff, `docker compose config` check, history/undo, save-and-rebuild with rollback), prefilled from **Show fix** and the Update tab.
 - Cleanup preview and removal for containers, images, volumes and build cache.
-- Self-contained deployment that needs no `.env` (a one-time setup code from the log picks the password), login/read-only mode, host/origin checks and debug details.
+- Self-contained deployment that needs no `.env` (a one-time setup code from the log makes the first admin), login/read-only mode, host/origin checks and debug details.
 - Dashboard landing page, Settings page (live settings, password, Captain's own container settings with a confirm-or-go-back step) and a first-setup wizard.
 - Captain updates itself from its System page, with a health check and automatic go-back, and optional daily automatic updates.
 - HTTPS by default with install.sh: Captain's own name-constrained certificate authority, a certificate for the host's LAN address and name renewed by itself, the certificate to download and trust from Settings, or a certificate of your own.
@@ -71,7 +71,7 @@
 
 **Goal:** turn Captain into a team-ready product without losing the small-host simplicity.
 
-- [x] Users with a name, password and role of their own (viewer, operator, admin), managed in **Settings → Users**, with who did what in Activity and the audit export.
+- [x] Users with a username, password and role of their own (viewer, operator, admin), managed in **Settings → Users**, with who did what in Activity and the audit export.
 - [ ] Roles per project: an operator for some projects only.
 - [ ] Multi-host/multi-agent mode with one dashboard and per-host roles.
 - [x] Granular API roles via bearer tokens (`CAPTAIN_VIEWER_TOKEN`, `CAPTAIN_OPERATOR_TOKEN`, `CAPTAIN_ADMIN_TOKEN`) enforced on API writes/restore.

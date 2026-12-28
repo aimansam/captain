@@ -2,13 +2,11 @@ import crypto from 'node:crypto';
 import { createStateDoc } from './db.js';
 import { hashPassword, passwordMatches, passwordProblem } from './settings.js';
 
-// The people who sign in to Captain with a name and password of their own, each with a role
-// (http/roles.js). The main password isn't one of them: it always is an admin's, so nobody can be
-// locked out by a change here. Not in backups, like every other credential.
+// The people who sign in to Captain, each with a username, a password and a role (http/roles.js).
+// There is no other way in for a person: the first setup makes the first admin. The last admin can't
+// be removed, turned off or given another role. Not in backups, like every other credential.
 
 export const ROLES = ['viewer', 'operator', 'admin'];
-/** The name the main password's session goes by. */
-export const MAIN = 'admin';
 const NAME = /^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/;
 const MAX_USERS = 200;
 
@@ -40,13 +38,20 @@ export function createUsers({ dataDir = null, now = Date.now, seed = [] } = {}) 
   const need = (id) => byId(id) || (() => { throw problem('no such user', 404); })();
   const checkRole = (role) => { if (!ROLES.includes(role)) throw problem('The role must be viewer, operator or admin.'); };
   const checkPassword = (password) => { const p = passwordProblem(password); if (p) throw problem(p); };
-  const replace = (user) => save(users.map((u) => (u.id === user.id ? user : u)));
+  const replace = (user) => save(keepAdmin(users.map((u) => (u.id === user.id ? user : u))));
 
   // Checked against when the name is unknown, so the answer takes as long either way.
   const nobody = hashPassword(crypto.randomBytes(16).toString('hex'));
 
+  const activeAdmins = (list) => list.filter((u) => u.role === 'admin' && !u.off);
+  const keepAdmin = (next) => {
+    if (activeAdmins(users).length && !activeAdmins(next).length) throw problem('This is the last admin: make someone else an admin first.', 409);
+    return next;
+  };
+
   return {
-    any: () => users.length > 0,
+    /** Whether someone can run Captain: until then, only the first setup gets in. */
+    hasAdmin: () => activeAdmins(users).length > 0,
     list: () => users.map(view).sort((a, b) => a.name.localeCompare(b.name)),
 
     /** An account that may be signed in: { id, name, role, stamp }, where stamp changes with the password. */
@@ -68,8 +73,7 @@ export function createUsers({ dataDir = null, now = Date.now, seed = [] } = {}) 
 
     add({ name, role = 'viewer', password } = {}) {
       const n = normalName(name);
-      if (!NAME.test(n)) throw problem('A name has 1 to 32 letters, digits, dots, dashes or underscores, and starts and ends with a letter or digit.');
-      if (n === MAIN) throw problem(`“${MAIN}” is the main password’s name: pick another.`);
+      if (!NAME.test(n)) throw problem('A username has 1 to 32 letters, digits, dots, dashes or underscores, and starts and ends with a letter or digit.');
       if (users.some((u) => u.name === n)) throw problem(`There is already a user named ${n}.`, 409);
       if (users.length >= MAX_USERS) throw problem(`Captain keeps up to ${MAX_USERS} users.`, 409);
       checkRole(role);
@@ -95,7 +99,7 @@ export function createUsers({ dataDir = null, now = Date.now, seed = [] } = {}) 
     },
     remove(id) {
       const u = need(id);
-      save(users.filter((x) => x.id !== id));
+      save(keepAdmin(users.filter((x) => x.id !== id)));
       return view(u);
     },
   };

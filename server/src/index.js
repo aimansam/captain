@@ -6,7 +6,7 @@ import { createApp } from './app.js';
 import { listen } from './http/listen.js';
 import { certificateNames, ensureCertificate, ownCertificate } from './core/tls.js';
 import { parseTrustProxy } from './http/auth.js';
-import { createSettings } from './core/settings.js';
+import { createSettings, oldPassword } from './core/settings.js';
 import { codeLine, createFirstRun } from './core/first-run.js';
 import { createUsers } from './core/users.js';
 
@@ -17,12 +17,6 @@ net.setDefaultAutoSelectFamilyAttemptTimeout(2500);
 const fail = (message) => { console.error(message); process.exit(1); };
 
 const demo = process.env.DEMO === 'true';
-// Optional: without it, the password is picked on the first visit with the setup code.
-const password = process.env.ADMIN_PASSWORD || (demo ? 'demo' : '');
-
-if (!demo && password && (password.length < 8 || password === 'change-me')) {
-  fail('ADMIN_PASSWORD must be at least 8 characters (and not "change-me"), or left empty to pick the password in the browser');
-}
 
 const portRaw = process.env.PORT;
 const port = portRaw === undefined || portRaw === '' ? 8787 : Number(portRaw);
@@ -52,6 +46,8 @@ const firstRun = createFirstRun({ dataDir: demo ? null : dataDir });
 
 const backend = demo ? await import('./demo.js') : await import('./docker.js');
 const users = createUsers({ dataDir: demo ? null : dataDir, seed: backend.DEMO_USERS });
+// For an install from before accounts, until its owner has picked a username.
+const old = demo || users.hasAdmin() ? null : oldPassword({ dataDir });
 
 // HTTPS=true: Captain serves HTTPS itself, with its own certificate (core/tls.js) or one given in
 // HTTPS_CERT_FILE and HTTPS_KEY_FILE. Plain HTTP to the same port is sent to https://. The demo
@@ -74,7 +70,6 @@ const tlsInfo = () => (tls ? { on: true, download: Boolean(tls.caPem), ...tls.st
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 const app = createApp({
-  password,
   secret: demo ? crypto.randomBytes(32).toString('hex') : firstRun.sessionSecret(),
   backend,
   demo,
@@ -86,6 +81,7 @@ const app = createApp({
   settings,
   users,
   firstRun,
+  oldPassword: old,
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
   tls: { info: tlsInfo, caPem: () => tls?.caPem || null },
 });
@@ -110,7 +106,6 @@ if (tls) {
     }
   }, 12 * 3_600_000).unref();
 }
-// Not set up yet: the code to pick the password with. It's only good until it's used once.
-if (!demo && !password && !settings.password.isSet()) {
-  console.log(codeLine(firstRun.setupCode()));
-}
+// No admin yet: what the first one is made with. A setup code is only good until it's used once.
+if (old) console.log('Captain has usernames now: open it, choose yours and enter the password you already use.');
+else if (!demo && !users.hasAdmin()) console.log(codeLine(firstRun.setupCode()));

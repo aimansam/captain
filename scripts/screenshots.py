@@ -41,6 +41,7 @@ def sec(page, tab):
 def login(page, stay=False):
     """Sign in: Captain opens on the Dashboard. Unless `stay`, go on to the container list."""
     page.goto(BASE)
+    page.fill("#captain-name", "admin")
     page.fill("input[type=password]", "demo")
     page.click("button[type=submit]")
     page.wait_for_selector(".dash-grid")

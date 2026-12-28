@@ -3,8 +3,8 @@
 None of Captain's settings are required: it runs with none of them set. Most can be changed on the **Settings** page; the rest are environment variables on Captain's container.
 
 - [The Settings page](#the-settings-page)
-- [Password and first setup](#password-and-first-setup)
 - [Users and roles](#users-and-roles)
+- [First setup](#first-setup)
 - [Captain's container](#captains-container)
 - [Configuration reference](#configuration-reference)
 - [API tokens and single sign-on](#api-tokens-and-single-sign-on)
@@ -20,8 +20,8 @@ The **Settings** page (the gear icon, admins only) has six tabs:
 |---|---|
 | **General** | Scans, Trivy database mirrors, release checks, how long Activity is kept, and **Run setup again** |
 | **Patching** | The health check after updates, rebuilds and patch switches, when patched copies need attention, the free disk patching needs, BuildKit |
-| **Access** | The main password, Captain's HTTPS certificate and how to trust it, the HTTPS cookie, the reverse proxy, the API tokens |
-| **Users** | Who can sign in with a name of their own, and each one's [role](#users-and-roles) |
+| **Access** | Captain's HTTPS certificate and how to trust it, the HTTPS cookie, the reverse proxy, the API tokens |
+| **Users** | Who can sign in, and each one's [role](#users-and-roles) |
 | **Notifications** | The notification webhook and the CI webhook token |
 | **Container** | Captain's own port, address, HTTPS, mounted project folders and stacks folder, and the settings only changed on the host |
 
@@ -29,20 +29,9 @@ Each tab has its own address (`#/settings/patching`). Unsaved changes are kept w
 
 **Settings Captain uses straight away**, on the General, Patching, Access and Notifications tabs, need no restart. **Generate** makes an API or CI token in the browser: press **Copy**, keep it somewhere safe, then **Save**. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
 
-## Password and first setup
-
-**Main password**: it signs in without a name, always as an admin. Change it on the Access tab with the current one. It's stored hashed (scrypt) in Captain's data and replaces `ADMIN_PASSWORD`; every other browser that used it is signed out. If you forget it, reset it; after a restart Captain signs in with `ADMIN_PASSWORD` again if one is set, or prints a new setup code:
-
-```bash
-docker exec captain node src/reset-password.js
-docker restart captain   # then enter the new setup code from: docker logs captain
-```
-
-**First setup**: a new install asks for the setup code from its log and a password, then opens a guided setup: your own password, which projects Captain sees, scans and Captain updates, the reverse proxy and how Captain is reached, then a summary. **Skip setup** closes it for good, and **Run setup again** on the General tab opens it again. `install.sh` stays the way to get Captain running; the setup takes over from there.
-
 ## Users and roles
 
-One person needs no account: the main password above is enough, and it's always an admin's. For anyone else, add a user on **Settings → Users** with a name, a password of at least 8 characters and a role:
+Everyone signs in with a username and a password. You make your own account, an admin, on the first visit; add other people on **Settings → Users** with a username, a password of at least 8 characters and a role:
 
 ![Users](users.png)
 
@@ -55,14 +44,28 @@ One person needs no account: the main password above is enough, and it's always 
 | Compose files, reading them included (they can hold secrets) | | | yes |
 | Settings, users, restoring a backup, updating Captain | | | yes |
 
-- **Signing in**: once there is a user, the sign-in page asks for a name too. Leave it empty (or enter `admin`) to use the main password. Capitals in a name don't matter.
-- **Passwords**: each person changes their own by pressing their name at the top of the page; an admin can set a new one with **⋯ → Set a new password**. Either way that person's other browsers are signed out. They're stored hashed (scrypt), like the main password.
-- **Changing a role, turning a user off or removing them works at once**, also where they're signed in now. You can't change your own account here, so that you don't lock yourself out by a slip: use another admin or the main password.
-- **Who did what**: [Activity](features.md#system) and its JSON and CSV export name the user, API token or webhook behind each action. `admin` is the main password; no name means Captain did it by itself, such as an automatic rollback.
+- **Passwords**: each person changes their own by pressing their name at the top of the page; an admin can set a new one with **⋯ → Set a new password**. Either way that person's other browsers are signed out. Passwords are stored hashed (scrypt). Capitals in a username don't matter; in a password they do.
+- **Changing a role, turning a user off or removing them works at once**, also where they're signed in now. You can't do that to your own account, and the last admin always stays one, so Captain can't end up with nobody in charge.
+- **Who did what**: [Activity](features.md#system) and its JSON and CSV export name the user, API token or webhook behind each action. No name means Captain did it by itself, such as an automatic rollback.
 - **Logs are visible to viewers**, and an app can print secrets there. An operator can stop anything, Captain's own container excepted. Every role covers all projects on the host.
 - `READ_ONLY=true` comes first: then nobody changes anything, admins included.
 
 Users live in Captain's data volume and are [not in backups](backup.md).
+
+**Forgot your password?** Another admin can set a new one. If there is no other admin, get one on the host:
+
+```bash
+docker exec captain node src/reset-password.js        # or: ... reset-password.js sam
+docker restart captain
+```
+
+It prints the username and a new password, which works after the restart.
+
+**Updating from 0.15 or older**: the first time you open Captain it asks you to choose a username and enter the password you already use. That makes you the first admin; from then on you sign in with both and can add other people. `ADMIN_PASSWORD` is only read for this one step; after it you can delete it from `.env`. Don't know that password any more? `docker exec captain node src/reset-password.js sam`, then `docker restart captain`, makes the admin `sam` with a new one.
+
+## First setup
+
+A new install asks for the setup code from its log and the username and password you want: that makes the first admin. A guided setup follows: which projects Captain sees, scans and Captain updates, the reverse proxy and how Captain is reached, then a summary. **Skip setup** closes it for good, and **Run setup again** on the General tab opens it again. `install.sh` stays the way to get Captain running; the setup takes over from there.
 
 ## Captain's container
 
@@ -86,7 +89,6 @@ docker compose up -d
 
 | Variable | Default | Tab | Description |
 |---|---|---|---|
-| `ADMIN_PASSWORD` | none | Access | Sign-in password, at least 8 characters. Without it, Captain prints a one-time setup code in its log and you pick the password on the first visit. A password changed on the Settings page replaces it. |
 | `SESSION_SECRET` | generated | host | Key that signs sessions. Captain makes one on its first start and keeps it in `/data`, so sessions survive restarts. Set it (`openssl rand -hex 32`) only to choose your own. |
 | `HTTPS` | `false` (`true` with `install.sh`) | Container | Serve HTTPS on `PORT` with Captain's own certificate; plain http from other machines is redirected. See [HTTPS](install.md#https). |
 | `HTTPS_HOSTS` | none | host | The names and addresses Captain's certificate is made for, comma-separated, besides `localhost` and `127.0.0.1`. `install.sh` writes this host's LAN address and name here on every run. |
@@ -170,7 +172,7 @@ curl --cacert captain-ca.crt -H "Authorization: Bearer $CAPTAIN_VIEWER_TOKEN" ht
 
 `captain-ca.crt` is Captain's certificate, from **Settings → Access**. Use `https://` when Captain serves [HTTPS](install.md#https): it answers `http://` with a redirect, after the token was already sent unencrypted. API paths are exact: lower case, with no slash at the end.
 
-Use long random tokens, as **Generate** makes them. After 10 different wrong tokens within 15 minutes, Captain answers every token from that address with 429 until the 15 minutes are over (signing in with the password still works). A script that keeps sending one old token doesn't trigger it.
+Use long random tokens, as **Generate** makes them. After 10 different wrong tokens within 15 minutes, Captain answers every token from that address with 429 until the 15 minutes are over (signing in with a password still works). A script that keeps sending one old token doesn't trigger it.
 
 Single sign-on through an OIDC proxy (Authelia, oauth2-proxy and the like) works by setting `CAPTAIN_SSO_HEADER` (e.g. `X-Forwarded-User`), `CAPTAIN_SSO_TRUST_PROXY=true`, `TRUST_PROXY` and `CAPTAIN_SSO_ROLE`. Everyone who signs in this way gets that one [role](#users-and-roles); choose who may sign in at the proxy. Activity shows their name with `(SSO)`.
 
@@ -178,7 +180,7 @@ Single sign-on through an OIDC proxy (Authelia, oauth2-proxy and the like) works
 - **The proxy must remove that header from what clients send** and set it itself, or a client could sign in as anyone through the proxy.
 - **Name only the proxy, not a whole network**: everything at an address in `TRUST_PROXY` can sign in as anyone. If the proxy is a container on the same host, put both on one Docker network and give the proxy a fixed address there. Connections through Captain's published port can all appear to come from the Docker network's gateway, so don't put the gateway's address in `TRUST_PROXY`.
 
-The password keeps working when you open Captain directly.
+Usernames and passwords keep working when you open Captain directly.
 
 ## Webhooks
 

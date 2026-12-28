@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh -s -- --port 9000
 #
 # Run it again to upgrade: the settings in .env are kept. On the first visit Captain asks for the
-# setup code this script prints, and you pick your password there.
+# setup code this script prints, and you make your account there.
 # Everything runs inside main(), so a download cut short runs nothing.
 set -eu
 
@@ -27,8 +27,6 @@ Options:
   --port PORT       Port to serve Captain on (default: 8787)
   --bind ADDRESS    Only listen on this address, e.g. 127.0.0.1 for this machine only
                     (default: all addresses). Use --bind all to go back to the default.
-  --password PASS   Sign-in password, 8+ characters (default: none, you pick it on
-                    the first visit with the setup code this script prints)
   --version TAG     Image tag to run, e.g. 0.2.0 (default: latest)
   --read-only       View-only dashboard: every action is disabled
   --stacks DIR      Mount only this folder of compose projects (repeat for more)
@@ -111,7 +109,7 @@ mount_list() { # read folders, one per line; print the ones to mount, comma-sepa
 
 
 main() {
-  dir='' port='' bind='' password='' version='' read_only='' compose_edit='' stacks='' stacks_set='' croot=''
+  dir='' port='' bind='' version='' read_only='' compose_edit='' stacks='' stacks_set='' croot=''
   https='' extra_hosts='' extra_set=''
   while [ $# -gt 0 ]; do
     case $1 in --*=*) opt=${1%%=*} val=${1#*=}; shift; set -- "$opt" "$val" "$@" ;; esac
@@ -122,7 +120,9 @@ main() {
       --no-compose-edit) compose_edit=false; shift; continue ;;
       --https) https=true; shift; continue ;;
       --no-https) https=false; shift; continue ;;
-      --dir | --port | --bind | --password | --version | --stacks | --compose-root | --https-host)
+      --password | --password=*)
+        die "--password is gone: open Captain, enter the setup code this script prints and pick your username and password there" ;;
+      --dir | --port | --bind | --version | --stacks | --compose-root | --https-host)
         [ $# -ge 2 ] || die "$1 needs a value" ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -130,7 +130,6 @@ main() {
       --dir) dir=$2 ;;
       --port) port=$2 ;;
       --bind) bind=$2 ;;
-      --password) password=$2 ;;
       --version) version=${2#v} ;;
       --stacks) stacks="${stacks:+$stacks,}$2"; stacks_set=1 ;;
       --compose-root) croot=$2 ;;
@@ -141,9 +140,6 @@ main() {
 
   [ -z "$port" ] || { [ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ]; } || die "--port must be a number from 1 to 65535"
   [ "$bind" != all ] || bind=0.0.0.0
-  case $password in *"'"* | *'
-'*) die "the password can't contain a single quote or a line break" ;; esac
-  [ -z "$password" ] || [ ${#password} -ge 8 ] || die "the password needs at least 8 characters"
   case $version in *[!A-Za-z0-9._-]*) die "--version looks wrong: $version" ;; esac
   case ,$stacks, in
     ,auto, | ,none,) ;;
@@ -228,7 +224,7 @@ Remove it first, e.g. with:  curl -fsSL $RAW/uninstall.sh | sh"
     step "Installing Captain in $dir"
     cat >"$env_file" <<EOF
 # Captain's container settings. Change them on Captain's Settings page, which rewrites this file
-# and restarts Captain, or here and re-run install.sh. Everything else (the password, scans,
+# and restarts Captain, or here and re-run install.sh. Everything else (users, scans,
 # tokens, the proxy...) is set in Captain. Any other variable from docs/settings.md can be added
 # here too; it takes the place of the value from the Settings page until it's changed there.
 # STACKS: folders of compose projects, mounted at the same path for Rebuild and the compose
@@ -249,7 +245,6 @@ READ_ONLY='false'
 HTTPS='true'
 EOF
   fi
-  [ -z "$password" ] || env_set ADMIN_PASSWORD "$password"
   [ -z "$port" ] || env_set PORT "$port"
   [ -z "$bind" ] || env_set BIND "$( [ "$bind" = 0.0.0.0 ] || printf %s "$bind")"
   [ -z "$version" ] || env_set CAPTAIN_VERSION "$version"
@@ -388,17 +383,19 @@ EOF
   else
     printf '  Open      http://%s:%s\n' "$host" "$port"
   fi
-  # Not set up yet (no password anywhere): Captain printed a setup code in its log.
+  # Not set up yet (no account): Captain printed a setup code in its log. password: an install
+  # from before accounts, whose owner picks a username on the first visit.
   code=''
-  if [ "$(docker exec "$NAME" node -e "fetch('http://127.0.0.1:8787/api/me').then(r=>r.json()).then(j=>console.log(j.setup?'yes':'no')).catch(()=>console.log('no'))" 2>/dev/null)" = yes ]; then
+  state=$(docker exec "$NAME" node -e "fetch('http://127.0.0.1:8787/api/me').then(r=>r.json()).then(j=>console.log(j.setup==='password'?'password':j.setup?'setup':'')).catch(()=>{})" 2>/dev/null || true)
+  if [ "$state" = setup ]; then
     code=$(docker logs "$NAME" 2>&1 | sed -n 's/^Setup code: \([A-Z0-9-]*\).*/\1/p' | tail -n 1)
   fi
   if [ -n "$code" ]; then
-    printf '  Setup code  %s%s%s   %s(enter it on the page to pick your password)%s\n' "$B" "$code" "$R" "$D" "$R"
-  elif [ -n "$password" ]; then
-    printf '  Password  the one you gave with --password\n'
+    printf '  Setup code  %s%s%s   %s(enter it on the page to make your account)%s\n' "$B" "$code" "$R" "$D" "$R"
+  elif [ "$state" = password ]; then
+    printf '  Sign in   %schoose your username%s on the page, with the password you already use\n' "$B" "$R"
   else
-    printf '  Password  unchanged\n'
+    printf '  Sign in   with your username and password\n'
   fi
   printf '  Settings  on the Settings page; container settings in %s\n' "$env_file"
   [ -z "$root" ] || printf '  Stacks    %s (new projects from the Compose tab)\n' "$root"

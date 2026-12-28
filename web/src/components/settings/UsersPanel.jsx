@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import { ROLES } from '../../access.js';
 import { randomToken } from '../../settings.js';
+import ChangePassword from '../layout/ChangePassword.jsx';
 import CopyButton from '../layout/CopyButton.jsx';
 import Dialog from '../layout/Dialog.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
@@ -48,7 +49,7 @@ function AddUser({ onSave, onClose }) {
     </>}>
       <form id="add-user" className="user-form" onSubmit={(e) => { e.preventDefault(); save({ name, role, password }); }}>
         <div className="user-field">
-          <label htmlFor="user-name">Name <span className="muted small">what they sign in with, for example sam</span></label>
+          <label htmlFor="user-name">Username <span className="muted small">what they sign in with, for example sam</span></label>
           <input id="user-name" data-autofocus autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={32} required
             value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
         </div>
@@ -98,8 +99,8 @@ function RemoveUser({ user, onSave, onClose }) {
   );
 }
 
-/** Settings → Users: who can sign in with a name of their own, and what each may do. Changes apply at once. */
-export default function UsersPanel({ readOnly, onUnauthorized }) {
+/** Settings → Users: who can sign in, and what each may do. Changes apply at once. */
+export default function UsersPanel({ readOnly, demo, onUnauthorized }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -125,18 +126,12 @@ export default function UsersPanel({ readOnly, onUnauthorized }) {
     <section className="panel" id="settings-users">
       <div className="panel-head">
         <h2>Users</h2>
-        <span className="muted small">each with their own name, password and role</span>
+        <span className="muted small">each with their own username, password and role</span>
         <button disabled={readOnly} onClick={() => setDialog({ kind: 'add' })}>Add user</button>
       </div>
       {error && <p className="banner" role="alert">{error}</p>}
       {notice && <p className="ok-text small" role="status">{notice}</p>}
       <ul className="users">
-        <li className="user-row">
-          <span className="user-name"><b>admin</b><span className="muted small">the main password, always an admin</span></span>
-          <span className="user-role muted">Admin</span>
-          <span className="user-seen muted small" />
-          <a className="btn-link ghost small-btn" href="#/settings/access">Change password</a>
-        </li>
         {data.users.map((u) => {
           const you = u.id === data.you;
           const locked = readOnly || you || busy === u.id;
@@ -154,6 +149,7 @@ export default function UsersPanel({ readOnly, onUnauthorized }) {
                 </select>
               </span>
               <span className="user-seen muted small">{u.signedInAt ? `signed in ${ago(u.signedInAt)}` : 'never signed in'}</span>
+              {you && !demo && <button className="ghost small-btn" disabled={readOnly} onClick={() => setDialog({ kind: 'own', user: u })}>Change password</button>}
               {!you && !readOnly && (
                 <RowMenu label={`More actions for ${u.name}`} items={[
                   { label: 'Set a new password', onSelect: () => setDialog({ kind: 'password', user: u }) },
@@ -165,7 +161,6 @@ export default function UsersPanel({ readOnly, onUnauthorized }) {
           );
         })}
       </ul>
-      {!data.users.length && <p className="muted small">Only the main password signs in so far. Add a user for anyone who shouldn’t have it.</p>}
       <dl className="role-list">
         {ROLES.map((r) => <div key={r.key}><dt>{r.label}</dt><dd className="muted">{r.does}</dd></div>)}
       </dl>
@@ -175,8 +170,9 @@ export default function UsersPanel({ readOnly, onUnauthorized }) {
 
       {dialog?.kind === 'add' && (
         <AddUser onClose={() => setDialog(null)}
-          onSave={async (body) => take(await api.addUser(body), `Added ${body.name.trim().toLowerCase()}. Give them this address, the name and the password.`)} />
+          onSave={async (body) => take(await api.addUser(body), `Added ${body.name.trim().toLowerCase()}. Give them this address, the username and the password.`)} />
       )}
+      {dialog?.kind === 'own' && <ChangePassword user={dialog.user.name} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'password' && (
         <SetPassword user={dialog.user} onClose={() => setDialog(null)}
           onSave={async (password) => take(await api.updateUser(dialog.user.id, { password }), `New password set for ${dialog.user.name}.`)} />

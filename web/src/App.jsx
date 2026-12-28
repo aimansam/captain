@@ -319,12 +319,12 @@ export default function App() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  // Ask again: an account may have been added since, and then the sign-in page needs a name.
+  // Ask again, for what the sign-in page shows.
   const onLogout = useCallback(() => { setMe((m) => ({ ...m, authed: false })); load(); }, [load]);
   const access = useMemo(() => accessOf(me || {}), [me]);
 
   if (!me) return null;
-  if (!me.authed) return <Login onDone={load} demo={Boolean(me.demo)} accounts={Boolean(me.accounts)} setup={Boolean(me.setup)} />;
+  if (!me.authed) return <Login onDone={load} demo={Boolean(me.demo)} setup={me.setup || null} />;
   return (
     <AccessContext value={access}>
       <Shell onLogout={onLogout} access={access} demo={Boolean(me.demo)} user={me.user} account={Boolean(me.account)} />

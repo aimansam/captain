@@ -22,7 +22,7 @@ What it does:
 - Writes `docker-compose.yml` and a short `.env` to `/opt/captain` (`~/captain` when not root). The `.env` holds only Captain's container settings: port, address, mounted folders. Everything else is set on Captain's [Settings](settings.md) page.
 - Finds your compose projects and mounts their folders (see [below](#which-folders-captain-mounts)), and creates a stacks folder for new projects (`/opt/stacks`, `~/stacks` when not root), so Rebuild and the [Compose tab](compose.md) work straight away.
 - Turns on [HTTPS](#https) with Captain's own certificate, made for this host's LAN address and name.
-- Starts Captain and prints its address (`https://192.168.1.10:8787`), the certificate's fingerprint and a one-time **setup code**. Open the address, enter the code and pick your password.
+- Starts Captain and prints its address (`https://192.168.1.10:8787`), the certificate's fingerprint and a one-time **setup code**. Open the address, enter the code and make your account: a username and a password.
 
 If your user can't use Docker, pipe it to `sudo sh` instead. Running the script again upgrades Captain and keeps your settings; run it again after adding a compose project, to mount its folder too.
 
@@ -37,7 +37,6 @@ curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/insta
 | `--dir DIR` | Where to keep the compose file and `.env` |
 | `--port PORT` | Port to serve on (default `8787`) |
 | `--bind ADDRESS` | Only listen on this address, e.g. `127.0.0.1` (default: all; `--bind all` resets it) |
-| `--password PASS` | Set the password up front (`ADMIN_PASSWORD` in `.env`) instead of picking it on the first visit |
 | `--version TAG` | Run a specific release, e.g. `0.2.0` (default `latest`) |
 | `--read-only` | View-only dashboard |
 | `--stacks DIR` | Mount only this folder of compose projects instead of finding them; repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
@@ -113,13 +112,13 @@ volumes:
   captain-data:
 ```
 
-No `.env` or password is needed. On its first start Captain prints a one-time setup code in its log:
+No `.env` is needed. On its first start Captain prints a one-time setup code in its log:
 
 ```bash
-docker logs captain    # Setup code: ABCD-EFGH-JKMN  (open Captain and enter it to pick your password)
+docker logs captain    # Setup code: ABCD-EFGH-JKMN  (open Captain and enter it to make your account)
 ```
 
-Open <http://localhost:8787>, enter the code and pick your password. Works on amd64 and arm64 (Raspberry Pi included).
+Open <http://localhost:8787>, enter the code and make your account. Works on amd64 and arm64 (Raspberry Pi included).
 
 Mount a volume at `/data`, as above, so the vulnerability database, scan results, patch records and action history survive restarts. Without it everything still works, but Trivy's database is downloaded again after each restart and Captain's own state is not kept.
 

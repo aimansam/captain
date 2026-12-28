@@ -25,7 +25,7 @@ A lightweight, self-hosted Docker security dashboard and Portainer alternative: 
 - **[Updates and patches](docs/patching.md)**: what a newer image would fix, or a patched copy built with [copa](https://github.com/project-copacetic/copacetic), with rollback
 - **[Compose projects](docs/compose.md)**: create, edit with a reviewed diff and undo, deploy, rebuild
 - **[Day-to-day control](docs/features.md)**: containers, logs, ports, cleanup with a preview, and Captain [updates itself](docs/install.md#updating-captain)
-- **[Users and roles](docs/settings.md#users-and-roles)**: viewer, operator or admin, each with their own password, and a record of who did what
+- **[Users and roles](docs/settings.md#users-and-roles)**: viewer, operator or admin, each with their own username and password, and a record of who did what
 - **Light**: one container, no database server, no agent; amd64 and arm64
 
 | Dashboard | Security score | Patch |
@@ -42,12 +42,12 @@ On the Linux machine to watch (Docker and Compose v2):
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
 ```
 
-Open the `https://` address it prints, enter the setup code and pick a password. Captain serves HTTPS with its own certificate: the browser warns once until you [trust it](docs/install.md#https). [Options and other ways to install](docs/install.md).
+Open the `https://` address it prints, enter the setup code and make your account. Captain serves HTTPS with its own certificate: the browser warns once until you [trust it](docs/install.md#https). [Options and other ways to install](docs/install.md).
 
 Try it with fake data first:
 
 ```bash
-docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # password: demo, or add the name sam (operator) or kim (viewer)
+docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # sign in as admin, password demo
 ```
 
 ## Keep it safe

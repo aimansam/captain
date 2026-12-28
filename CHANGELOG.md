@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- **Users and roles**: give everyone their own name and password in the new **Settings → Users** tab. A **viewer** looks and changes nothing, an **operator** also starts, stops, rebuilds, scans, patches and cleans up, and an **admin** does everything. Each person sees only the pages and buttons their role allows, can change their own password, and a role change or turning an account off works at once. The password you use now stays as it is: it's always an admin's, and signs in without a name.
+- **Everyone signs in with a username and password.** The first time you open Captain after this update, **choose your username** and enter the password you already use. Scripts that sign in through `/api/login` have to send `name` too, and work again once you've done that.
+- **Users and roles**: add people in the new **Settings → Users** tab. A **viewer** looks and changes nothing, an **operator** also starts, stops, rebuilds, scans, patches and cleans up, and an **admin** does everything. Each person sees only the pages and buttons their role allows and can change their own password by pressing their name at the top. A role change or turning an account off works at once, and the last admin always stays one.
+- **`ADMIN_PASSWORD` and `install.sh --password` are gone.** A new install makes its first admin in the browser, with the setup code. An existing one asks for its password once, when you choose your username; after that you can delete `ADMIN_PASSWORD` from `.env`.
+- **Forgot your password?** `docker exec captain node src/reset-password.js` now prints your username and a new password, and makes the first admin if there is none yet.
 - **Activity shows who did what**: every action says which user, API token or webhook started it, also in the JSON and CSV exports. The CSV has a new last column, `by`.
 - **Starting, stopping and restarting containers is in Activity too**, with a **Containers** filter, as are starting or stopping a project and changing Start on boot.
 - **Roles from single sign-on and API tokens show in the web app**: someone signed in as a viewer no longer sees buttons that would be refused.

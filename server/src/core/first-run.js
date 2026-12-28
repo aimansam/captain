@@ -4,8 +4,8 @@ import { createStateDoc } from './db.js';
 // What Captain needs before anyone has signed in, so it starts with no settings at all:
 // - the key sessions are signed with: SESSION_SECRET, or one made on the first start and kept in
 //   Captain's data, so sessions survive restarts;
-// - a setup code while no password exists (no ADMIN_PASSWORD, none set in Captain): printed in
-//   Captain's log, kept until it's used, and needed to pick the password. Without it, whoever
+// - a setup code while there is no admin account: printed in Captain's log, kept until it's used, and
+//   needed to make the first one. Without it, whoever
 //   opened the page first would own the host. Each code takes MAX_WRONG wrong tries in all (from
 //   any address, counted across restarts); then it's replaced and the new one logged.
 // Neither is in backups.
@@ -25,7 +25,7 @@ export const normalCode = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9
 export const MAX_WRONG = 5;
 
 /** The log line with the code; install.sh reads the last one from Captain's log. */
-export const codeLine = (code) => `Setup code: ${code}  (open Captain and enter it to pick your password)`;
+export const codeLine = (code) => `Setup code: ${code}  (open Captain and enter it to make your account)`;
 
 export function createFirstRun({ dataDir = null, env = process.env, log = console.log } = {}) {
   const secretDoc = createStateDoc(dataDir, 'session-secret', { migrate: false });
