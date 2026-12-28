@@ -1,6 +1,6 @@
 # Security
 
-The **Security** section has five tabs: **Overview** (the score), **Config checks**, **Vulnerabilities** (open an image for its findings, the packages that fix them and updates), **Updates** (every image's newer builds and versions, grouped; click one for what it fixes and the command to apply it) and **Changes** (what was fixed or is new since your last review, and each image's scan changes by day).
+The **Security** section has five tabs: **Overview** (the score), **Vulnerabilities** (open an image for its findings, the packages that fix them and updates), **Updates** (every image's newer builds and versions, grouped; click one for what it fixes and the command to apply it), **Config checks** and **Changes** (what was fixed or is new since your last review, and each image's scan changes by day).
 
 It helps you find and fix problems; it doesn't guarantee a setup is secure, and the config checks are a practical set rather than the full CIS Docker Benchmark.
 
