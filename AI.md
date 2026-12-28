@@ -161,13 +161,19 @@ cd web && npm test && npm run lint && npm run build
 Server (`server/src/`): modular monolith with `docker.js` as composition root over a shared `ctx`.
 
 - `app.js`: Express setup, origin/host checks, JSON body limits (10 KB by default; compose saves
-  get 1 MB), `READ_ONLY` blocking, and role enforcement: viewers are read-only, operators can't
-  restore a backup, and routes matched by `ADMIN_ONLY` (compose files, reading included) are
-  refused for non-admin tokens and SSO roles, as are starting a self-update, its pinned-version
-  edit (reading included) and its settings. The session login is admin.
+  get 1 MB), `READ_ONLY` blocking, and signing in with an API token or single sign-on.
+- `http/roles.js`: what each role may do (`refusal`), the API tokens and the limit on guessing them.
+  Viewers are read-only; compose files (reading included), settings, restoring a backup, starting a
+  self-update, its pinned-version edit (reading included) and its settings are admin only, for tokens
+  and SSO alike. The session login is admin. Put a new admin-only route in `ADMIN_ALWAYS` or
+  `ADMIN_WRITES` there. API routers must stay `caseSensitive` and `strict`: Express otherwise answers
+  `/Settings/` too, which path rules miss. `test/roles-hardening.test.js` tries other spellings of
+  every route.
+- `http/sso.js`: the single sign-on user of a request. The header counts only on a connection from an
+  address `TRUST_PROXY` names; a hop count or `true` fits every address, so it's refused (logged once).
 - `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
   `line` (compose validation) pass it through to the client. `http/settings-routes.js`: the
-  Settings page's API (`/api/settings…`), admin-only through `adminOnly` in `app.js`.
+  Settings page's API (`/api/settings…`), admin-only through `http/roles.js`.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
   locks, notifications, policy, job errors (`jobError.js`: the line a failed job's summary quotes is
   the last that matches its error patterns, so keep them whole words: build output such as pip's

@@ -1,9 +1,10 @@
-import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import { createAuth, parseTrustProxy } from './http/auth.js';
+import { anyToken, bearer, createGuessLimit, refusal, roleOf, sameToken } from './http/roles.js';
 import { createRoutes } from './http/routes.js';
 import { createSettingsRoutes } from './http/settings-routes.js';
+import { createSso } from './http/sso.js';
 import { createSettings } from './core/settings.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -78,27 +79,21 @@ export function createApp({
       .catch(() => ({ ok: false }));
     res.status(health.ok ? 200 : 503).json(health);
   });
-  const ssoHeader = String(process.env.CAPTAIN_SSO_HEADER || '');
-  // The proxy setting can change on the Settings page; the header and the trust stay host settings.
-  const ssoTrusted = () => Boolean(app.get('trust proxy')) && process.env.CAPTAIN_SSO_TRUST_PROXY === 'true';
-  const ssoRole = ['admin', 'operator', 'viewer'].includes(process.env.CAPTAIN_SSO_ROLE)
-    ? process.env.CAPTAIN_SSO_ROLE : 'viewer';
-  const ssoUser = (req) => {
-    if (!ssoHeader || !ssoTrusted()) return null;
-    const value = String(req.get(ssoHeader) || '').trim();
-    return value && value.length <= 200 ? value : null;
+  const sso = createSso(app);
+  // Wrong API and webhook tokens are counted per address, like wrong passwords.
+  const guesses = createGuessLimit();
+  const tooMany = (req, res) => {
+    const wait = guesses.blockedFor(req.ip);
+    if (wait) res.set('Retry-After', String(wait)).status(429).json({ error: 'too many wrong tokens, try again later' });
+    return Boolean(wait);
   };
+  /** The role of a request's API token, or null; a wrong token is counted. */
   const tokenRole = (req) => {
-    const m = /^Bearer\s+(.+)$/i.exec(req.get('authorization') || '');
-    if (!m) return null;
-    const given = Buffer.from(m[1]);
-    for (const [role, envName] of [['admin', 'CAPTAIN_ADMIN_TOKEN'], ['operator', 'CAPTAIN_OPERATOR_TOKEN'], ['viewer', 'CAPTAIN_VIEWER_TOKEN']]) {
-      const expected = String(process.env[envName] || '');
-      if (!expected) continue;
-      const buf = Buffer.from(expected);
-      if (buf.length === given.length && crypto.timingSafeEqual(buf, given)) return role;
-    }
-    return null;
+    const given = bearer(req);
+    if (!given || !anyToken()) return null;
+    const role = roleOf(given);
+    if (!role) guesses.wrong(req.ip, given);
+    return role;
   };
 
   // Captain's own certificate authority, for a device to trust. It's public, so it can be
@@ -115,11 +110,12 @@ export function createApp({
   app.post('/api/setup', auth.setup);
   app.post('/api/logout', auth.logout);
   app.get('/api/me', (req, res) => {
+    if (bearer(req) && tooMany(req, res)) return;
     const role = tokenRole(req);
-    const user = ssoUser(req);
+    const user = sso.user(req);
     res.json({
       authed: Boolean(role || user) || auth.isAuthed(req),
-      role: role || (user ? ssoRole : (auth.isAuthed(req) ? 'admin' : null)),
+      role: role || (user ? sso.role : (auth.isAuthed(req) ? 'admin' : null)),
       user: user || null, demo, readOnly,
       // No password yet: the page asks for the setup code instead.
       setup: !auth.claimed(),
@@ -130,10 +126,12 @@ export function createApp({
   app.post('/api/webhooks/ci', async (req, res) => {
     const expected = String(process.env.CAPTAIN_WEBHOOK_TOKEN || '');
     if (!expected) return res.status(404).json({ error: 'webhook not configured' });
+    if (tooMany(req, res)) return undefined;
     const given = String(req.get('x-captain-token') || '');
-    const a = Buffer.from(expected);
-    const b = Buffer.from(given);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(403).json({ error: 'bad webhook token' });
+    if (!sameToken(expected, given)) {
+      if (given) guesses.wrong(req.ip, given);
+      return res.status(403).json({ error: 'bad webhook token' });
+    }
     if (readOnly) return res.status(403).json({ error: 'read-only mode' });
     try {
       if (!backend.securityWebhook) return res.status(501).json({ error: 'webhook unsupported' });
@@ -152,35 +150,24 @@ export function createApp({
       ? res.status(403).json({ error: 'read-only mode' })
       : next();
 
-  // Compose files can hold inline secrets, and editing them is host-level power: admins only,
-  // reading included. Settings (tokens among them) and updating Captain itself (and its
-  // pinned-version edit) are admins only too; anyone signed in may see whether there is an update
-  // and ask GitHub again.
-  const ADMIN_ONLY = /^\/(?:projects\/[^/]+\/)?compose(?:\/|$)/;
-  const adminOnly = (req) => ADMIN_ONLY.test(req.path)
-    || /^\/settings(?:\/|$)/.test(req.path)
-    || req.path === '/system/update/edit'
-    || (req.method !== 'GET' && /^\/system\/update(?:\/settings)?$/.test(req.path));
+  // API tokens and single sign-on users have a role (http/roles.js); the password session is admin.
   const tokenAuth = (req, res, next) => {
-    if (!/^Bearer\s+/i.test(req.get('authorization') || '')) {
-      const user = ssoUser(req);
+    let role;
+    let who;
+    if (/^Bearer\s+/i.test(req.get('authorization') || '')) {
+      if (tooMany(req, res)) return undefined;
+      role = tokenRole(req);
+      if (!role) return res.status(401).json({ error: 'unauthorized' });
+      who = { readOnly: 'viewer token is read-only', admin: 'admin token required' };
+    } else {
+      const user = sso.user(req);
       if (!user) return auth.requireAuth(req, res, next);
-      req.captainRole = ssoRole;
+      role = sso.role;
       req.captainUser = user;
-      if (ssoRole === 'viewer' && !SAFE_METHODS.has(req.method)) return res.status(403).json({ error: 'SSO viewer is read-only' });
-      if (ssoRole === 'operator' && req.method !== 'GET' && req.path === '/system/restore') {
-        return res.status(403).json({ error: 'SSO admin role required' });
-      }
-      if (ssoRole !== 'admin' && adminOnly(req)) return res.status(403).json({ error: 'SSO admin role required' });
-      return next();
+      who = { readOnly: 'SSO viewer is read-only', admin: 'SSO admin role required' };
     }
-    const role = tokenRole(req);
-    if (!role) return res.status(401).json({ error: 'unauthorized' });
-    if (role === 'viewer' && !SAFE_METHODS.has(req.method)) return res.status(403).json({ error: 'viewer token is read-only' });
-    if (role === 'operator' && req.method !== 'GET' && req.path === '/system/restore') {
-      return res.status(403).json({ error: 'admin token required' });
-    }
-    if (role !== 'admin' && adminOnly(req)) return res.status(403).json({ error: 'admin token required' });
+    const why = refusal(role, req.method, req.path);
+    if (why) return res.status(403).json({ error: why === 'admin' ? who.admin : who.readOnly });
     req.captainRole = role;
     return next();
   };

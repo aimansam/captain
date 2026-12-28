@@ -17,12 +17,14 @@ Set `NOTIFY_WEBHOOK_URL` on Captain to receive JSON POST events for `job_failed`
 To let CI trigger Captain directly, set `CAPTAIN_WEBHOOK_TOKEN` and call (timing-safe header check):
 
 ```bash
-curl -X POST -H 'Content-Type: application/json' -H "X-Captain-Token: $TOKEN" \
-  -d '{"action":"check"}' http://captain:8787/api/webhooks/ci
+curl --cacert captain-ca.crt -X POST -H 'Content-Type: application/json' -H "X-Captain-Token: $TOKEN" \
+  -d '{"action":"check"}' https://192.168.1.10:8787/api/webhooks/ci
 # or pull and rebuild one project (project is required):
-curl -X POST -H 'Content-Type: application/json' -H "X-Captain-Token: $TOKEN" \
-  -d '{"action":"update","project":"my-app"}' http://captain:8787/api/webhooks/ci
+curl --cacert captain-ca.crt -X POST -H 'Content-Type: application/json' -H "X-Captain-Token: $TOKEN" \
+  -d '{"action":"update","project":"my-app"}' https://192.168.1.10:8787/api/webhooks/ci
 ```
+
+`captain-ca.crt` is Captain's certificate, from **Settings → Access**; without Captain's own HTTPS, use `http://` and leave `--cacert` out. Too many wrong tokens get a 429 (see [API tokens](settings.md#api-tokens-and-single-sign-on)).
 
 `check` asks the registries for newer builds of every image in use. `update` pulls the project's images and rebuilds it (`docker compose pull` then `up -d`), with the health check. If the token is not configured the endpoint returns 404; a wrong token or read-only mode returns 403.
 

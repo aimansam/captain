@@ -15,10 +15,10 @@ const missing = () => Object.assign(new Error('not available here'), { status: 5
 /**
  * The Settings page and the first setup: settings Captain applies while running, the sign-in
  * password, whether setup was done, and the settings of Captain's own container (port, address,
- * mounted folders), which the backend changes by recreating Captain. Admins only (see app.js).
+ * mounted folders), which the backend changes by recreating Captain. Admins only (see roles.js).
  */
 export function createSettingsRoutes({ settings, auth, backend, readOnly = false, demo = false, tls = null }) {
-  const r = Router();
+  const r = Router({ caseSensitive: true, strict: true }); // as in routes.js
 
   // Shown after the first sign-in of a new install: not to API tokens or single sign-on users,
   // not when nothing can be saved, and not when Captain has been in use already.
