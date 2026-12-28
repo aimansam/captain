@@ -36,6 +36,7 @@ That's by design: Captain shows newer builds and versions of your images, and wh
 - **Forgot the password**: `docker exec captain node src/reset-password.js`, then `docker restart captain`. Captain then takes `ADMIN_PASSWORD` again if your `.env` has one, or prints a new setup code.
 - **Everyone was signed out**: changing the password signs out every other browser. Sessions otherwise survive restarts, since Captain keeps its session key in `/data`; a new data volume (or a changed `SESSION_SECRET`) signs everyone out.
 - **Locked out behind a reverse proxy**: set `TRUST_PROXY` (see [Settings](settings.md#access-and-sign-in)), or every visitor shares the proxy's address and one person's failed logins block everyone for 15 minutes.
+- **Single sign-on still asks for the password**: run `docker logs captain 2>&1 | grep 'Single sign-on'`. Captain takes the header only from the address in `TRUST_PROXY`, and the log line says which address it came from. Since 0.15.3, `TRUST_PROXY=1` or `true` isn't enough for single sign-on. See [Settings](settings.md#api-tokens-and-single-sign-on).
 
 ## HTTPS
 

@@ -4,6 +4,7 @@ import { createAuth, parseTrustProxy } from './http/auth.js';
 import { anyToken, bearer, createGuessLimit, refusal, roleOf, sameToken } from './http/roles.js';
 import { createRoutes } from './http/routes.js';
 import { createSettingsRoutes } from './http/settings-routes.js';
+import { createSso } from './http/sso.js';
 import { createSettings } from './core/settings.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -78,16 +79,7 @@ export function createApp({
       .catch(() => ({ ok: false }));
     res.status(health.ok ? 200 : 503).json(health);
   });
-  const ssoHeader = String(process.env.CAPTAIN_SSO_HEADER || '');
-  // The proxy setting can change on the Settings page; the header and the trust stay host settings.
-  const ssoTrusted = () => Boolean(app.get('trust proxy')) && process.env.CAPTAIN_SSO_TRUST_PROXY === 'true';
-  const ssoRole = ['admin', 'operator', 'viewer'].includes(process.env.CAPTAIN_SSO_ROLE)
-    ? process.env.CAPTAIN_SSO_ROLE : 'viewer';
-  const ssoUser = (req) => {
-    if (!ssoHeader || !ssoTrusted()) return null;
-    const value = String(req.get(ssoHeader) || '').trim();
-    return value && value.length <= 200 ? value : null;
-  };
+  const sso = createSso(app);
   // Wrong API and webhook tokens are counted per address, like wrong passwords.
   const guesses = createGuessLimit();
   const tooMany = (req, res) => {
@@ -120,10 +112,10 @@ export function createApp({
   app.get('/api/me', (req, res) => {
     if (bearer(req) && tooMany(req, res)) return;
     const role = tokenRole(req);
-    const user = ssoUser(req);
+    const user = sso.user(req);
     res.json({
       authed: Boolean(role || user) || auth.isAuthed(req),
-      role: role || (user ? ssoRole : (auth.isAuthed(req) ? 'admin' : null)),
+      role: role || (user ? sso.role : (auth.isAuthed(req) ? 'admin' : null)),
       user: user || null, demo, readOnly,
       // No password yet: the page asks for the setup code instead.
       setup: !auth.claimed(),
@@ -168,9 +160,9 @@ export function createApp({
       if (!role) return res.status(401).json({ error: 'unauthorized' });
       who = { readOnly: 'viewer token is read-only', admin: 'admin token required' };
     } else {
-      const user = ssoUser(req);
+      const user = sso.user(req);
       if (!user) return auth.requireAuth(req, res, next);
-      role = ssoRole;
+      role = sso.role;
       req.captainUser = user;
       who = { readOnly: 'SSO viewer is read-only', admin: 'SSO admin role required' };
     }

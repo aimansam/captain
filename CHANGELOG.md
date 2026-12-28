@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Security: stricter permission checks** for viewer and operator API tokens and single sign-on roles. If you use either, update now, then make new API and webhook tokens. Installs that only use the password aren't affected.
+- **Security: single sign-on only from the proxy.** Captain accepted the sign-on header from any address once `TRUST_PROXY` was set; now it must come from the address in `TRUST_PROXY`. **If you use single sign-on with `TRUST_PROXY=1` or `true`, set it to the proxy's address or subnet**, or Captain asks for the password again.
 - **Wrong API and webhook tokens are limited**: 10 different ones within 15 minutes block tokens from that address until the time is over. Signing in with the password isn't affected.
 - **Captain's database is readable by its owner only** (it can hold API tokens saved on the Settings page).
 - API paths are exact now: `/api/containers/` or `/api/Containers` is a 404.

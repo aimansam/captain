@@ -67,7 +67,7 @@ docker compose up -d
 | `HTTPS_EXTRA_HOSTS` | none | host | More names for the certificate, e.g. a DNS name you gave the host (`install.sh --https-host`). |
 | `HTTPS_CERT_FILE`, `HTTPS_KEY_FILE` | none | host | Your own certificate and key (PEM, paths inside the container) instead of Captain's own. Read again twice a day. |
 | `SECURE_COOKIE` | `false` | Access | Set `true` when a reverse proxy or tunnel serves Captain over HTTPS. Not needed with `HTTPS=true`: the cookie is secure anyway. |
-| `TRUST_PROXY` | `false` | Access | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
+| `TRUST_PROXY` | `false` | Access | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. [Single sign-on](#api-tokens-and-single-sign-on) needs the address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
 | `READ_ONLY` | `false` | host | View-only mode: every action and cleanup is disabled. |
 
 ### Compose projects
@@ -124,7 +124,7 @@ docker compose up -d
 | `CAPTAIN_OPERATOR_TOKEN` | none | Access | API token for actions, but no restore and no compose files. |
 | `CAPTAIN_VIEWER_TOKEN` | none | Access | Read-only API token. |
 | `CAPTAIN_SSO_HEADER` | none | host | The header a trusted proxy puts the signed-in user in, e.g. `X-Forwarded-User`. |
-| `CAPTAIN_SSO_TRUST_PROXY` | `false` | host | Set `true` to trust that header. |
+| `CAPTAIN_SSO_TRUST_PROXY` | `false` | host | Set `true` to trust that header when it comes from the proxy's address (`TRUST_PROXY`). |
 | `CAPTAIN_SSO_ROLE` | `viewer` | host | The role single sign-on users get: `viewer`, `operator` or `admin`. |
 
 ### Development
@@ -146,7 +146,13 @@ curl --cacert captain-ca.crt -H "Authorization: Bearer $CAPTAIN_VIEWER_TOKEN" ht
 
 Use long random tokens, as **Generate** makes them. After 10 different wrong tokens within 15 minutes, Captain answers every token from that address with 429 until the 15 minutes are over (signing in with the password still works). A script that keeps sending one old token doesn't trigger it.
 
-Single sign-on through an OIDC proxy (Authelia, oauth2-proxy and the like) works by setting `CAPTAIN_SSO_HEADER` (e.g. `X-Forwarded-User`), `CAPTAIN_SSO_TRUST_PROXY=true`, `TRUST_PROXY` and `CAPTAIN_SSO_ROLE`. The proxy must strip that header from client requests: anyone who can reach Captain without going through it could otherwise sign in as anyone.
+Single sign-on through an OIDC proxy (Authelia, oauth2-proxy and the like) works by setting `CAPTAIN_SSO_HEADER` (e.g. `X-Forwarded-User`), `CAPTAIN_SSO_TRUST_PROXY=true`, `TRUST_PROXY` and `CAPTAIN_SSO_ROLE`. Everyone who signs in this way gets that one role; choose who may sign in at the proxy.
+
+- **`TRUST_PROXY` must be the proxy's address or subnet**, as Captain sees it (or `loopback`). Captain ignores the header from any other address. A hop count (`1`) or `true` doesn't say which address the proxy has, so single sign-on stays off with those. When Captain ignores the header, its log says why and which address it came from.
+- **The proxy must remove that header from what clients send** and set it itself, or a client could sign in as anyone through the proxy.
+- **Name only the proxy, not a whole network**: everything at an address in `TRUST_PROXY` can sign in as anyone. If the proxy is a container on the same host, put both on one Docker network and give the proxy a fixed address there. Connections through Captain's published port can all appear to come from the Docker network's gateway, so don't put the gateway's address in `TRUST_PROXY`.
+
+The password keeps working when you open Captain directly.
 
 ## Webhooks
 

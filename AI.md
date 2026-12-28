@@ -169,6 +169,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   `ADMIN_WRITES` there. API routers must stay `caseSensitive` and `strict`: Express otherwise answers
   `/Settings/` too, which path rules miss. `test/roles-hardening.test.js` tries other spellings of
   every route.
+- `http/sso.js`: the single sign-on user of a request. The header counts only on a connection from an
+  address `TRUST_PROXY` names; a hop count or `true` fits every address, so it's refused (logged once).
 - `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
   `line` (compose validation) pass it through to the client. `http/settings-routes.js`: the
   Settings page's API (`/api/settings…`), admin-only through `http/roles.js`.
