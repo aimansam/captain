@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.1
 
 - **Captain is served over HTTPS** on the Settings page shows as on when Captain serves HTTPS itself. It was unticked before, although the sign-in cookie was already sent over HTTPS only.
 
