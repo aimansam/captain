@@ -67,12 +67,13 @@ export function randomToken(bytes = 24, rand = (a) => crypto.getRandomValues(a))
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** The address to open Captain at after a change, from the page's own host. */
-export function addressFor({ protocol = 'http:', hostname = 'localhost', bind = '', port = 8787 } = {}) {
+/** The address to open Captain at after a change, from the page's own host. https, when given, picks the scheme. */
+export function addressFor({ protocol = 'http:', hostname = 'localhost', bind = '', port = 8787, https = null } = {}) {
   const host = !bind || bind === '0.0.0.0' || bind === '::' ? hostname
     : bind.startsWith('127.') || bind === '::1' ? 'localhost'
       : bind.includes(':') ? `[${bind}]` : bind;
-  return `${protocol}//${host}:${port}`;
+  const scheme = https == null ? protocol : https ? 'https:' : 'http:';
+  return `${scheme}//${host}:${port}`;
 }
 
 /** Bind values the form offers by name. */
@@ -98,6 +99,7 @@ export function containerBody(form) {
     stacks: form.stacksMode === 'auto' ? 'auto' : form.stacksMode === 'none' ? 'none' : form.chosen,
     composeRoot: form.composeRoot.trim(),
     composeEdit: form.composeEdit,
+    https: form.https,
   };
 }
 
@@ -112,6 +114,7 @@ export function containerForm(config, detected = []) {
     chosen: list.length ? list : [...detected],
     composeRoot: config.composeRoot || '',
     composeEdit: Boolean(config.composeEdit),
+    https: Boolean(config.https),
   };
 }
 
@@ -122,3 +125,45 @@ export function containerDirty(form, config, detected = []) {
 
 /** "2m 05s" for the confirm countdown. */
 export const countdown = (s) => `${Math.floor(Math.max(0, s) / 60)}m ${String(Math.max(0, s) % 60).padStart(2, '0')}s`;
+
+/** The names an HTTPS certificate is made for ({ dns, ips } from the server), as one list. */
+export const certificateNames = (names) => [...(names?.dns || []), ...(names?.ips || [])];
+
+/** Whether a certificate made for these names is good for this host name (one *. level). */
+export function coversHost(names = [], host = '') {
+  const h = String(host).replace(/^\[|\]$/g, '').toLowerCase();
+  return names.some((n) => {
+    const name = n.toLowerCase();
+    if (name === h) return true;
+    return name.startsWith('*.') && h.endsWith(name.slice(1)) && !h.slice(0, -name.length + 1).includes('.');
+  });
+}
+
+/** How to trust Captain's certificate (captain-ca.crt), by system. */
+export const TRUST_STEPS = [
+  ['Windows', [
+    'Open captain-ca.crt and press Install Certificate.',
+    'Pick Current User, then “Place all certificates in the following store” and Trusted Root Certification Authorities.',
+    'Restart the browser. Firefox keeps its own list: Settings → Privacy & Security → View Certificates → Authorities → Import, and tick “Trust this CA to identify websites”.',
+  ]],
+  ['macOS', [
+    'Open captain-ca.crt: Keychain Access adds it to the login keychain.',
+    'Double-click it there, open Trust and set “When using this certificate” to Always Trust.',
+    'Restart the browser. Firefox: import it under Settings → Privacy & Security → View Certificates → Authorities.',
+  ]],
+  ['Linux', [
+    'Debian and Ubuntu: sudo cp captain-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates',
+    'Fedora and Arch: sudo trust anchor --store captain-ca.crt',
+    'Chrome and Firefox keep their own list: import it under their certificate settings, as an authority.',
+  ]],
+  ['iPhone and iPad', [
+    'Open this page in Safari, download the certificate and allow the profile.',
+    'Settings → General → VPN & Device Management: install the Captain profile.',
+    'Settings → General → About → Certificate Trust Settings: turn on full trust for it.',
+  ]],
+  ['Android', [
+    'Download the certificate.',
+    'Settings → Security (or Security & privacy) → More → Encryption & credentials → Install a certificate → CA certificate, and pick captain-ca.crt.',
+    'The names of these menus differ from phone to phone: search Settings for “CA certificate”.',
+  ]],
+];

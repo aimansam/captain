@@ -51,7 +51,7 @@ export const SETTINGS = [
     label: 'Ask GitHub for new Captain releases', help: 'About twice a day. Off: only when you press Check now.' },
   { key: 'SECURE_COOKIE', group: 'access', type: 'bool', fallback: 'false', https: true,
     label: 'Captain is served over HTTPS',
-    help: 'Sends the sign-in cookie only over HTTPS. Can be turned on only from a page opened over HTTPS, so you can still sign in.' },
+    help: 'Sends the sign-in cookie only over HTTPS: for a reverse proxy or tunnel that serves HTTPS. Can be turned on only from a page opened over HTTPS, so you can still sign in. When Captain serves HTTPS itself, this is on anyway.' },
   { key: 'TRUST_PROXY', group: 'access', type: 'text', check: validTrustProxy, fallback: '',
     label: 'Reverse proxy in front of Captain',
     help: '1 for one proxy, loopback, or the proxy’s address or subnet. It decides which address a sign-in comes from. Empty: no proxy.' },
@@ -78,6 +78,10 @@ export const HOST_SETTINGS = [
   { key: 'CAPTAIN_SSO_HEADER', secret: true, label: 'Single sign-on header' },
   { key: 'CAPTAIN_SSO_ROLE', fallback: 'viewer', label: 'Single sign-on role' },
   { key: 'CAPTAIN_SSO_TRUST_PROXY', fallback: 'false', label: 'Trust the proxy’s sign-on header' },
+  { key: 'HTTPS_EXTRA_HOSTS', fallback: 'none', label: 'More names in Captain’s certificate',
+    help: 'install.sh --https-host adds them. This host’s address and name are in it anyway.' },
+  { key: 'HTTPS_CERT_FILE', fallback: 'none', label: 'Your own HTTPS certificate', help: 'Used instead of Captain’s own, with HTTPS_KEY_FILE.' },
+  { key: 'HTTPS_KEY_FILE', fallback: 'none', label: 'Your own HTTPS key' },
 ];
 
 const BY_KEY = new Map(SETTINGS.map((s) => [s.key, s]));

@@ -45,6 +45,7 @@ function requestLogger(req, res, next) {
 export function createApp({
   password, secret, backend, demo = false, readOnly = false, webDir, secureCookie = false, trustProxy = false,
   dataDir = null, settings = createSettings({ dataDir: null }), firstRun = null,
+  tls = { info: () => ({ on: false }), caPem: () => null },
 }) {
   const auth = createAuth({ password, secret, secureCookie, dataDir, store: settings.password, firstRun });
   const app = express();
@@ -99,6 +100,16 @@ export function createApp({
     }
     return null;
   };
+
+  // Captain's own certificate authority, for a device to trust. It's public, so it can be
+  // downloaded before signing in (the browser warns before the sign-in page anyway).
+  app.get('/api/https/ca.crt', (_req, res) => {
+    const pem = tls.caPem();
+    if (!pem) return res.status(404).json({ error: 'Captain has no certificate of its own to download.' });
+    res.set('Content-Type', 'application/x-x509-ca-cert');
+    res.set('Content-Disposition', 'attachment; filename="captain-ca.crt"');
+    return res.send(pem);
+  });
 
   app.post('/api/login', auth.login);
   app.post('/api/setup', auth.setup);
@@ -174,7 +185,7 @@ export function createApp({
     return next();
   };
 
-  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, auth, backend, readOnly, demo }), createRoutes(backend));
+  app.use('/api', tokenAuth, blockWrites, createSettingsRoutes({ settings, auth, backend, readOnly, demo, tls }), createRoutes(backend));
   // An unknown API path is an error, not the web page.
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 

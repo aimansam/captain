@@ -59,7 +59,7 @@ test('Captain writes the same compose file and .env as install.sh', () => {
   const mounts1 = mountList([root, ...detected], { selfDir: dir, exists: fs.existsSync });
   assert.deepEqual(mounts1, [root, shop, blog].sort());
   assert.equal(compose1, installCompose({ bind: '', mounts: mounts1, edit: true }));
-  assert.deepEqual(currentConfig(env1), { port: 8787, bind: '', stacks: 'auto', composeRoot: root, composeEdit: true, readOnly: false });
+  assert.deepEqual(currentConfig(env1), { port: 8787, bind: '', stacks: 'auto', composeRoot: root, composeEdit: true, https: true, readOnly: false });
 
   // A change made in Captain, then the same change made by running install.sh again.
   const wanted = validConfig({ port: 9000, bind: '127.0.0.1', stacks: [blog], composeEdit: false }, currentConfig(env1)).config;
@@ -82,6 +82,33 @@ test('Captain writes the same compose file and .env as install.sh', () => {
   assert.equal(back.composeText, fs.readFileSync(path.join(dir, 'docker-compose.yml'), 'utf8'));
   assert.equal(back.addressChanged, true);
   assert.equal(envGet(back.envText, 'ADMIN_PASSWORD'), 'a-long-password', 'the password is left alone');
+
+  // HTTPS off and on again, and a certificate name added: Captain and install.sh agree.
+  const off = planConfig({ envText: back.envText, wanted: validConfig({ https: false }, currentConfig(back.envText)).config, detected, selfDir: dir, exists: fs.existsSync });
+  install(['--dir', dir, '--no-https'], { bin, stacks: detected });
+  assert.equal(off.envText, fs.readFileSync(path.join(dir, '.env'), 'utf8'));
+  assert.deepEqual(off.changes.map((c) => c.key), ['HTTPS']);
+  assert.equal(off.addressChanged, true, 'the address changes from https to http');
+  const on = planConfig({
+    envText: off.envText, wanted: validConfig({ https: true, bind: '192.168.77.5' }, currentConfig(off.envText)).config,
+    detected, selfDir: dir, exists: fs.existsSync, browserHost: 'Captain.LAN',
+  });
+  assert.equal(envGet(on.envText, 'HTTPS'), 'true');
+  const hosts = envGet(on.envText, 'HTTPS_HOSTS').split(',');
+  assert.deepEqual(hosts.slice(-2), ['192.168.77.5', 'captain.lan'], 'the bound address and the one the browser uses');
+  assert.deepEqual(hosts.slice(0, -2), envGet(off.envText, 'HTTPS_HOSTS').split(',').filter(Boolean), 'names found before are kept');
+});
+
+test('an install from before HTTPS stays on http, with no change to review', () => {
+  const env = "PORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT=''\nCOMPOSE_EDIT='true'\n";
+  assert.equal(currentConfig(env).https, false);
+  const p = planConfig({ envText: env, wanted: validConfig({}, currentConfig(env)).config });
+  assert.deepEqual(p.changes, []);
+  assert.equal(p.addressChanged, false);
+  assert.equal(validConfig({ https: 'yes' }, currentConfig(env)).error, 'https must be true or false');
+  const junk = planConfig({ envText: env, wanted: validConfig({ https: true }, currentConfig(env)).config, browserHost: 'bad host/<x>' });
+  assert.equal(envGet(junk.envText, 'HTTPS_HOSTS') ?? '', '', 'a name that is not one is left out');
+  assert.equal(addressFor({ protocol: 'http:', hostname: 'nas', port: 8787, https: true }), 'https://nas:8787');
 });
 
 test('install.sh also mounts the folders projects build from, as Captain plans it', () => {

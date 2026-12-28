@@ -1049,3 +1049,9 @@ input.wide { width: 100%; max-width: 420px; }
 .onboard .modal-body { min-height: 260px; padding-top: 12px; }
 .onboard-summary { margin: 4px 0; padding-left: 20px; line-height: 1.8; }
 .auth form .auth-field + label { margin-top: 14px; }
+
+/* Settings → Access → HTTPS */
+.fingerprint { word-break: break-all; font-size: .857rem; }
+.trust-steps { display: grid; gap: 6px; margin-top: 8px; }
+.trust-steps summary { cursor: pointer; font-weight: 600; }
+.trust-steps ol { margin: 6px 0 4px; padding-left: 22px; line-height: 1.6; }

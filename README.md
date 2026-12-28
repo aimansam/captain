@@ -39,7 +39,7 @@ On the Linux machine to watch (Docker and Compose v2):
 curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/install.sh | sh
 ```
 
-Open the address it prints, enter the setup code and pick a password. [Options and other ways to install](docs/install.md).
+Open the `https://` address it prints, enter the setup code and pick a password. Captain serves HTTPS with its own certificate: the browser warns once until you [trust it](docs/install.md#https). [Options and other ways to install](docs/install.md).
 
 Try it with fake data first:
 
@@ -52,7 +52,7 @@ docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # pa
 Captain mounts the Docker socket: **anyone who can sign in controls every container on the host.**
 
 - Use a long, unique password, and set `READ_ONLY=true` if you only want to look.
-- Don't expose it to the internet: keep it on your LAN, behind a VPN or behind a reverse proxy with its own sign-in. Over HTTPS, turn on the secure cookie; behind a proxy, set `TRUST_PROXY` ([Settings](docs/settings.md#access-and-sign-in)).
+- Don't expose it to the internet: keep it on your LAN, behind a VPN or behind a reverse proxy with its own sign-in. Keep Captain's [HTTPS](docs/install.md#https) on (behind your own HTTPS proxy, turn on the secure cookie instead); behind a proxy, set `TRUST_PROXY` ([Settings](docs/settings.md#access-and-sign-in)).
 
 What Captain runs and contacts: [Captain's own security](docs/security.md#captains-own-security). Report a vulnerability: [SECURITY.md](SECURITY.md).
 

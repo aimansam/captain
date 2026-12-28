@@ -48,7 +48,7 @@ test('the new address follows the page’s host unless Captain listens on one ad
 test('the container form round-trips the settings and knows when it changed', () => {
   const config = { port: 8787, bind: '', stacks: 'auto', composeRoot: '/srv/stacks', composeEdit: true };
   const f = containerForm(config, ['/srv/a']);
-  assert.deepEqual(containerBody(f), { port: 8787, bind: '', stacks: 'auto', composeRoot: '/srv/stacks', composeEdit: true });
+  assert.deepEqual(containerBody(f), { port: 8787, bind: '', stacks: 'auto', composeRoot: '/srv/stacks', composeEdit: true, https: false });
   assert.equal(containerDirty(f, config, ['/srv/a']), false);
   assert.deepEqual(f.chosen, ['/srv/a'], 'choosing starts from what was found');
   assert.equal(containerDirty({ ...f, port: '9000' }, config, ['/srv/a']), true);
@@ -79,4 +79,22 @@ test('the tabs with unsaved changes', () => {
   const changes = draftChanges(items, { SCAN_INTERVAL_HOURS: '6', CAPTAIN_ADMIN_TOKEN: 'abc' });
   assert.deepEqual([...dirtyTabs(items, changes)].sort(), ['access', 'general']);
   assert.equal(dirtyTabs(items, {}).size, 0);
+});
+
+test('https: the address scheme, the form field and the certificate names', async () => {
+  const { certificateNames, coversHost, TRUST_STEPS } = await import('../src/settings.js');
+  assert.equal(addressFor({ protocol: 'http:', hostname: 'nas.lan', port: 8787, https: true }), 'https://nas.lan:8787');
+  assert.equal(addressFor({ protocol: 'https:', hostname: 'nas.lan', port: 8787, https: false }), 'http://nas.lan:8787');
+  assert.equal(addressFor({ protocol: 'https:', hostname: 'nas.lan', port: 8787 }), 'https://nas.lan:8787', 'unchanged when not given');
+  const f = containerForm({ port: 8787, bind: '', stacks: 'auto', composeRoot: '', composeEdit: false, https: true });
+  assert.equal(containerBody(f).https, true);
+  assert.equal(containerBody(containerForm({ port: 8787, bind: '', stacks: 'auto', composeRoot: '', composeEdit: false })).https, false, 'off when .env has none');
+  const names = certificateNames({ dns: ['localhost', 'nas.lan', '*.home.arpa'], ips: ['127.0.0.1', '192.168.1.5'] });
+  assert.deepEqual(names, ['localhost', 'nas.lan', '*.home.arpa', '127.0.0.1', '192.168.1.5']);
+  assert.equal(coversHost(names, '192.168.1.5'), true);
+  assert.equal(coversHost(names, 'NAS.lan'), true);
+  assert.equal(coversHost(names, 'captain.home.arpa'), true);
+  assert.equal(coversHost(names, 'a.b.home.arpa'), false, 'a wildcard covers one level');
+  assert.equal(coversHost(names, '192.168.1.6'), false);
+  assert.deepEqual(TRUST_STEPS.map(([os]) => os), ['Windows', 'macOS', 'Linux', 'iPhone and iPad', 'Android']);
 });

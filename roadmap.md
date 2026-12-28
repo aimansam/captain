@@ -23,6 +23,7 @@
 - Self-contained deployment that needs no `.env` (a one-time setup code from the log picks the password), login/read-only mode, host/origin checks and debug details.
 - Dashboard landing page, Settings page (live settings, password, Captain's own container settings with a confirm-or-go-back step) and a first-setup wizard.
 - Captain updates itself from its System page, with a health check and automatic go-back, and optional daily automatic updates.
+- HTTPS by default with install.sh: Captain's own name-constrained certificate authority, a certificate for the host's LAN address and name renewed by itself, the certificate to download and trust from Settings, or a certificate of your own.
 
 ## Roadmap
 

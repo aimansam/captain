@@ -1311,8 +1311,8 @@ export async function captainConfigPreview(body = {}) {
     mounts: p.mounts,
     missing: [],
     addressChanged: p.addressChanged,
-    from: { port: current.port, bind: current.bind },
-    to: { port: wanted.port, bind: wanted.bind },
+    from: { port: current.port, bind: current.bind, https: current.https },
+    to: { port: wanted.port, bind: wanted.bind, https: wanted.https },
     hash: { compose: demoHash(demoConfig.composeText), env: demoHash(demoConfig.envText) },
     nothing: !p.changes.length && p.composeText === demoConfig.composeText,
   };
@@ -1328,8 +1328,8 @@ export async function captainConfigApply(body = {}) {
   const backup = { envText: demoConfig.envText, composeText: demoConfig.composeText };
   demoConfig.envText = p.envText;
   demoConfig.composeText = p.composeText;
-  const from = { port: current.port, bind: current.bind };
-  const to = { port: wanted.port, bind: wanted.bind };
+  const from = { port: current.port, bind: current.bind, https: current.https };
+  const to = { port: wanted.port, bind: wanted.bind, https: wanted.https };
   const action = composeLog.add({
     kind: 'captain-settings', target: 'captain', project: 'captain', status: 'done', endedAt: Date.now(),
     detail: `New container settings: ${p.changes.map((c) => `${c.key} ${c.from || '(empty)'} → ${c.to || '(empty)'}`).join(', ') || 'the compose file is rewritten'}`,

@@ -63,7 +63,7 @@ test('info shows the settings, the detected projects and the mounted folders, ne
   const { cc } = setup();
   const info = await cc.info();
   assert.equal(info.available, true);
-  assert.deepEqual(info.config, { port: 8787, bind: '', stacks: 'auto', composeRoot: '', composeEdit: true, readOnly: false });
+  assert.deepEqual(info.config, { port: 8787, bind: '', stacks: 'auto', composeRoot: '', composeEdit: true, https: false, readOnly: false });
   assert.deepEqual(info.detected, ['/srv/blog']);
   assert.deepEqual(info.mounted, [{ path: '/srv/blog', rw: true }]);
   assert.doesNotMatch(JSON.stringify(info), /secret pw/);
