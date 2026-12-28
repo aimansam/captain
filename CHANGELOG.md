@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.4
 
 - **New API and webhook tokens can be copied**: a token you generate on the Settings page is readable until you save it, **Copy** says whether it worked, and it also works where the browser blocks the clipboard (plain http). The page reminds you to copy it first, since Captain never shows it again.
 
