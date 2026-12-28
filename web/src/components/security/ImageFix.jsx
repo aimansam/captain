@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ago, api } from '../../api.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { SevDot } from './ImageBits.jsx';
-import { CopyButton } from './Remedy.jsx';
+import CopyButton from '../layout/CopyButton.jsx';
 import { composeHref } from '../../router.js';
 
 // Re-exported so existing imports from './ImageFix.jsx' keep working after the split.

@@ -25,7 +25,7 @@ The **Settings** page (the gear icon, admins only) has five tabs:
 
 Each tab has its own address (`#/settings/patching`). Unsaved changes are kept when you switch tabs: a dot marks each tab that has some, and **Save** saves them all.
 
-**Settings Captain uses straight away**, on the first four tabs, need no restart. **Generate** makes an API or CI token in the browser. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
+**Settings Captain uses straight away**, on the first four tabs, need no restart. **Generate** makes an API or CI token in the browser: press **Copy**, keep it somewhere safe, then **Save**. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
 
 ## Password and first setup
 

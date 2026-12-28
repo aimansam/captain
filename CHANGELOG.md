@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **New API and webhook tokens can be copied**: a token you generate on the Settings page is readable until you save it, **Copy** says whether it worked, and it also works where the browser blocks the clipboard (plain http). The page reminds you to copy it first, since Captain never shows it again.
+
 ## 0.15.3
 
 - **Security: stricter permission checks** for viewer and operator API tokens and single sign-on roles. If you use either, update now, then make new API and webhook tokens. Installs that only use the password aren't affected.

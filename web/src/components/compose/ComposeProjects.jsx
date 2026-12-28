@@ -7,7 +7,7 @@ import RebuildModal from '../containers/RebuildModal.jsx';
 import Drawer from '../layout/Drawer.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import { Warn } from '../layout/Icons.jsx';
-import { CopyButton } from '../security/Remedy.jsx';
+import CopyButton from '../layout/CopyButton.jsx';
 import { CodeArea, goToLine, KIND } from './ComposeEditor.jsx';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;

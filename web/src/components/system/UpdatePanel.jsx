@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePolling } from '../../hooks/usePolling.js';
 import { ago, api, UnauthorizedError } from '../../api.js';
+import CopyButton from '../layout/CopyButton.jsx';
 import Dialog from '../layout/Dialog.jsx';
 import { HOURS, resultLine, serverClock, updatePhase, updateSummary } from '../../selfUpdate.js';
 
@@ -83,16 +84,12 @@ function ReviewEdit({ s, onStarted, onClose }) {
 }
 
 function Manual({ s }) {
-  const [copied, setCopied] = useState(false);
   const text = s.commands.join('\n');
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* not allowed */ }
-  };
   return (
     <div className="upd-manual">
       <p className="small">{s.reason} On the host, run:</p>
       <div className="diff">
-        <div className="diff-head"><span className="muted small">commands</span><button className="ghost small-btn" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>
+        <div className="diff-head"><span className="muted small">commands</span><CopyButton text={text} /></div>
         <pre className="upd-cmds">{text}</pre>
       </div>
     </div>

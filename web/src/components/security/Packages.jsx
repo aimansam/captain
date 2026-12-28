@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { appPatchedRef } from '../../patchedRef.js';
 import { SevDot } from './ImageBits.jsx';
 import { ApplyPatchedButton, PatchBox, UsePatched } from './PatchBox.jsx';
-import { CopyButton, Diff } from './Remedy.jsx';
+import CopyButton from '../layout/CopyButton.jsx';
+import { Diff } from './Remedy.jsx';
 
 const UPGRADE_CMD = {
   alpine: 'RUN apk upgrade --no-cache',

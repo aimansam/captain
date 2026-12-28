@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
-import { CopyButton, Diff } from './Remedy.jsx';
+import CopyButton from '../layout/CopyButton.jsx';
+import { Diff } from './Remedy.jsx';
 
 // How to put a patched copy to use: a compose override, or recreating a plain container.
 export function UsePatched({ output, apply }) {
