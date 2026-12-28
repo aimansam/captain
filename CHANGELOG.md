@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 - **Everyone signs in with a username and password.** The first time you open Captain after this update, **choose your username** and enter the password you already use. Scripts that sign in through `/api/login` have to send `name` too, and work again once you've done that.
 - **Users and roles**: add people in the new **Settings → Users** tab. A **viewer** looks and changes nothing, an **operator** also starts, stops, rebuilds, scans, patches and cleans up, and an **admin** does everything. Each person sees only the pages and buttons their role allows and can change their own password by pressing their name at the top. A role change or turning an account off works at once, and the last admin always stays one.
