@@ -25,6 +25,7 @@ A lightweight, self-hosted Docker security dashboard and Portainer alternative: 
 - **[Updates and patches](docs/patching.md)**: what a newer image would fix, or a patched copy built with [copa](https://github.com/project-copacetic/copacetic), with rollback
 - **[Compose projects](docs/compose.md)**: create, edit with a reviewed diff and undo, deploy, rebuild
 - **[Day-to-day control](docs/features.md)**: containers, logs, ports, cleanup with a preview, and Captain [updates itself](docs/install.md#updating-captain)
+- **[Users and roles](docs/settings.md#users-and-roles)**: viewer, operator or admin, each with their own password, and a record of who did what
 - **Light**: one container, no database server, no agent; amd64 and arm64
 
 | Dashboard | Security score | Patch |
@@ -46,14 +47,14 @@ Open the `https://` address it prints, enter the setup code and pick a password.
 Try it with fake data first:
 
 ```bash
-docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # password: demo
+docker run --rm -p 8787:8787 -e DEMO=true ghcr.io/aimansam/captain:latest   # password: demo, or add the name sam (operator) or kim (viewer)
 ```
 
 ## Keep it safe
 
-Captain mounts the Docker socket: **anyone who can sign in controls every container on the host.**
+Captain mounts the Docker socket: **an admin or operator who signs in controls every container on the host.**
 
-- Use a long, unique password, and set `READ_ONLY=true` if you only want to look.
+- Use a long, unique password, and give other people [an account of their own](docs/settings.md#users-and-roles) with only the role they need. Set `READ_ONLY=true` if nobody should change anything.
 - Don't expose it to the internet: keep it on your LAN, behind a VPN or behind a reverse proxy with its own sign-in. Keep Captain's [HTTPS](docs/install.md#https) on (behind your own HTTPS proxy, turn on the secure cookie instead); behind a proxy, set `TRUST_PROXY` ([Settings](docs/settings.md#access-and-sign-in)).
 
 What Captain runs and contacts: [Captain's own security](docs/security.md#captains-own-security). Report a vulnerability: [SECURITY.md](SECURITY.md).
@@ -65,8 +66,6 @@ Read them on **[captain.aimansam.my](https://captain.aimansam.my/docs/)**, with 
 [Install and update](docs/install.md) · [Features](docs/features.md) · [Security](docs/security.md) · [Patching](docs/patching.md) · [Compose](docs/compose.md) · [Settings](docs/settings.md) · [Backup](docs/backup.md) · [CI/CD](docs/ci-cd.md) · [Troubleshooting](docs/troubleshooting.md) · [Compared with other tools](docs/comparison.md) · [Architecture](docs/architecture.md) · [Roadmap](roadmap.md)
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Running Docker on several servers? **Captain Teams**, a planned edition with one dashboard for every host, users and roles, audit and reports, is in the works: [join the waitlist](https://github.com/aimansam/captain/issues/52).
 
 ## License
 

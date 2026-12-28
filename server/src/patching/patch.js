@@ -1,3 +1,4 @@
+import { asActor, currentActor } from '../core/actor.js';
 import { explainFailure } from '../core/jobError.js';
 import { createStateDoc } from '../core/db.js';
 import { validRef } from '../security/scanner.js';
@@ -115,7 +116,7 @@ export function tmpdirFix(env = []) {
  */
 export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, cleanup = null, pollMs = 2000, now = Date.now, dataDir = null, file = 'patches.json' }) {
   const patches = new Map(); // source imageId -> { status, plan, jobId, patchedId, startedAt, error }
-  const queue = []; // source imageIds waiting for a batch patch to start
+  const queue = []; // { imageId, by } waiting for a batch patch to start, and who asked for it
   let pumping = false;
   // Saved when a patch starts and ends, so the result and the patched image survive a restart.
   // Without a data directory (tests, dev) patches stay in memory only.
@@ -198,11 +199,11 @@ export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, 
     (async () => {
       try {
         while (queue.length) {
-          const imageId = queue.shift();
+          const { imageId, by } = queue.shift();
           const entry = patches.get(imageId);
           if (!entry || entry.status !== 'queued') continue;
           try {
-            entry.jobId = await start(entry.plan);
+            entry.jobId = await asActor(by, () => start(entry.plan));
             entry.status = 'running';
             persist();
           } catch (e) {
@@ -213,7 +214,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, 
             }
             continue;
           }
-          await follow(entry, imageId);
+          await asActor(by, () => follow(entry, imageId));
         }
       } finally {
         pumping = false;
@@ -255,7 +256,7 @@ export function createPatcher({ start, jobStatus, resolve, scan, onDone = null, 
           apply: Boolean(apply), applyDone: false, applyError: null, applyJobId: null, applyManual: [], applyStandalone: [], applyBlocked: [],
           appPatch: null, appPatchError: null,
         });
-        queue.push(imageId);
+        queue.push({ imageId, by: currentActor() });
         queued += 1;
       }
       if (queued) {

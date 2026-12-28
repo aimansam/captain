@@ -48,8 +48,8 @@ test('api posts login with a JSON body', async (t) => {
     calls.push([url, opts]);
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   });
-  await api.login('secret');
+  await api.login('sam', 'secret');
   assert.equal(calls[0][0], '/api/login');
   assert.equal(calls[0][1].method, 'POST');
-  assert.deepEqual(JSON.parse(calls[0][1].body), { password: 'secret' });
+  assert.deepEqual(JSON.parse(calls[0][1].body), { name: 'sam', password: 'secret' });
 });

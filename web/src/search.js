@@ -2,11 +2,12 @@
 import { composeHref, href } from './router.js';
 import { portMatches } from './ports.js';
 
+// [label, link, words, needs an admin]
 export const PAGES = [
   ['Dashboard', href('dashboard'), 'home overview attention health busiest'],
   ['Containers', href('containers'), 'list running stopped'],
-  ['Compose projects', href('compose'), 'stacks'],
-  ['New compose project', href('compose', 'new'), 'create stack'],
+  ['Compose projects', href('compose'), 'stacks', true],
+  ['New compose project', href('compose', 'new'), 'create stack', true],
   ['Ports', href('ports'), 'open published conflicts'],
   ['Security overview', href('security', 'overview'), 'score grade fix first'],
   ['Vulnerabilities', href('security', 'vulns'), 'cve scan trivy images'],
@@ -14,15 +15,17 @@ export const PAGES = [
   ['Config checks', href('security', 'config'), 'settings findings privileged socket'],
   ['Changes', href('security', 'changes'), 'review fixed new'],
   ['Patch', href('patch'), 'copa patched stale'],
-  ['System', href('system'), 'disk docker settings backup restore activity cleanup version'],
+  ['System', href('system'), 'disk docker backup restore activity cleanup version'],
+  ['Settings', href('settings'), 'options scan schedule', true],
+  ['Users', href('settings', 'users'), 'accounts roles people viewer operator', true],
 ];
 
 const imageLabel = (i) => i.ref || i.tags?.[0] || String(i.imageId || '').replace(/^sha256:/, '').slice(0, 12);
 
 /** Everything searchable: [{ kind, label, sub, to, words, ports? }]. */
-export function buildIndex({ containers = [], projects = [], images = [] } = {}) {
+export function buildIndex({ containers = [], projects = [], images = [], admin = true } = {}) {
   return [
-    ...PAGES.map(([label, to, words]) => ({ kind: 'page', label, sub: 'page', to, words })),
+    ...PAGES.filter(([, , , needsAdmin]) => admin || !needsAdmin).map(([label, to, words]) => ({ kind: 'page', label, sub: 'page', to, words })),
     ...containers.map((c) => ({
       kind: 'container', label: c.name, to: href('containers', c.name),
       sub: [c.state, c.image, c.project].filter(Boolean).join(' · '),
@@ -55,10 +58,10 @@ export function score(item, q) {
   return 0;
 }
 
-/** The best `limit` matches, best first; with no query, the pages. */
+/** The best `limit` matches, best first; with no query, every page. */
 export function search(items, query, limit = 12) {
   const q = query.trim().toLowerCase();
-  if (!q) return items.filter((i) => i.kind === 'page').slice(0, limit);
+  if (!q) return items.filter((i) => i.kind === 'page');
   return items
     .map((item) => ({ item, s: score(item, q) }))
     .filter((x) => x.s > 0)

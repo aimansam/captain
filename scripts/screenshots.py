@@ -105,6 +105,11 @@ def security_shots(page):
     page.mouse.move(1200, 900)
     page.wait_for_timeout(500)
     page.screenshot(path=OUT / "settings.png")
+    page.click(".page-tabs a:has-text('Users')")
+    page.wait_for_selector(".users")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(300)
+    page.screenshot(path=OUT / "users.png")
     nav(page, "Containers")
     page.wait_for_selector(ROW)
 

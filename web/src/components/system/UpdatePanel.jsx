@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAccess } from '../../hooks/useAccess.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import CopyButton from '../layout/CopyButton.jsx';
@@ -115,7 +116,7 @@ function Progress({ s, startedAt, phase, onDone }) {
   );
 }
 
-function AutoUpdate({ s, readOnly, onChange }) {
+function AutoUpdate({ s, blocked, onChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async (patch) => {
@@ -131,9 +132,9 @@ function AutoUpdate({ s, readOnly, onChange }) {
     <div className="upd-auto">
       <div className="upd-auto-row">
         <button role="switch" aria-checked={auto} aria-label="Update Captain automatically"
-          className={`switch ${auto ? 'on' : ''}`} disabled={busy || readOnly} onClick={() => save({ auto: !auto })} />
+          className={`switch ${auto ? 'on' : ''}`} disabled={busy || Boolean(blocked)} title={blocked} onClick={() => save({ auto: !auto })} />
         <span>Update automatically, daily at</span>
-        <select aria-label="Hour of the automatic update" value={hour} disabled={busy || readOnly}
+        <select aria-label="Hour of the automatic update" value={hour} disabled={busy || Boolean(blocked)} title={blocked}
           onChange={(e) => save({ hour: Number(e.target.value) })}>
           {HOURS.map(([h, label]) => <option key={h} value={h}>{label}</option>)}
         </select>
@@ -149,7 +150,8 @@ function AutoUpdate({ s, readOnly, onChange }) {
 }
 
 /** The Updates panel: whether a new Captain is out, updating it in place, and the automatic switch. */
-export default function UpdatePanel({ readOnly, onUnauthorized }) {
+export default function UpdatePanel({ onUnauthorized }) {
+  const { scan, blocked } = useAccess();
   const [s, setS] = useState(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -216,7 +218,6 @@ export default function UpdatePanel({ readOnly, onUnauthorized }) {
     );
   }
   const sum = updateSummary(s);
-  const adminNote = readOnly ? 'Captain is read-only' : undefined;
   return (
     <section className="panel upd">
       <div className="panel-head">
@@ -225,7 +226,7 @@ export default function UpdatePanel({ readOnly, onUnauthorized }) {
           {s.checkedAt ? `checked ${ago(s.checkedAt)}` : 'not checked yet'}
           {!s.checkEnabled && ' · the automatic check is off'}
         </span>
-        <button className="ghost small-btn" onClick={check} disabled={checking || Boolean(follow)}>{checking ? 'Checking…' : 'Check now'}</button>
+        {scan && <button className="ghost small-btn" onClick={check} disabled={checking || Boolean(follow)}>{checking ? 'Checking…' : 'Check now'}</button>}
       </div>
       {follow ? <Progress s={s} startedAt={follow} phase={phase} onDone={() => { setFollow(null); load(); }} /> : (
         <>
@@ -235,10 +236,10 @@ export default function UpdatePanel({ readOnly, onUnauthorized }) {
           </p>
           {s.checkError && <p className="muted small">Couldn’t ask GitHub: {s.checkError}.</p>}
           {sum.action === 'update' && (
-            <button onClick={() => setDialog('update')} disabled={readOnly} title={adminNote}>{sum.button}</button>
+            <button onClick={() => setDialog('update')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
           )}
           {sum.action === 'review' && (
-            <button onClick={() => setDialog('review')} disabled={readOnly} title={adminNote}>{sum.button}</button>
+            <button onClick={() => setDialog('review')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
           )}
           {sum.action === 'manual' && <Manual s={s} />}
           {!s.available && s.reason && <p className="muted small">{s.reason}</p>}
@@ -255,7 +256,7 @@ export default function UpdatePanel({ readOnly, onUnauthorized }) {
           {error && <p className="banner" role="alert">{error}</p>}
         </>
       )}
-      <AutoUpdate s={s} readOnly={readOnly} onChange={take} />
+      <AutoUpdate s={s} blocked={blocked} onChange={take} />
       {dialog === 'update' && (
         <ConfirmUpdate s={s} label={sum.button} onClose={() => setDialog(null)}
           onStart={async () => { await api.updateStart(); started(); }} />

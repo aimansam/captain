@@ -5,7 +5,7 @@ import { createContainers } from '../src/containers/containers.js';
 const PROJECT_LABEL = 'com.docker.compose.project';
 
 // A stand-in Docker that lists the given containers and records what is started and stopped.
-function setup(items) {
+function setup(items, { actionLog = null } = {}) {
   const calls = [];
   const docker = {
     listContainers: async () => items.map(([Id, State, project]) => ({
@@ -18,7 +18,7 @@ function setup(items) {
     }),
   };
   const httpError = (status, message) => Object.assign(new Error(message), { status });
-  const containers = createContainers({ docker, isSelf: (id) => id === 'captain', httpError, inspectCache: new Map(), PROJECT_LABEL });
+  const containers = createContainers({ docker, isSelf: (id) => id === 'captain', httpError, inspectCache: new Map(), PROJECT_LABEL, actionLog });
   return { containers, calls };
 }
 
@@ -40,4 +40,14 @@ test('project up starts only the stopped containers', async () => {
   const r = await containers.projectAction('lab', 'up');
   assert.deepEqual(calls, [['start', 'db'], ['start', 'new']]);
   assert.equal(r.changed, 2);
+});
+
+test('starting and stopping goes into the activity log, one entry for a whole project', async () => {
+  const log = [];
+  const { containers } = setup([['web', 'running', 'lab'], ['db', 'exited', 'lab']], { actionLog: { add: (a) => log.push(a) } });
+  await containers.containerAction('web', 'stop');
+  await containers.projectAction('lab', 'down');
+  assert.deepEqual(log.map((a) => [a.kind, a.target, a.status]), [['container', 'web', 'done'], ['container', 'lab', 'done']]);
+  await assert.rejects(containers.containerAction('captain', 'stop'), { status: 403 });
+  assert.equal(log.length, 2, 'a refused stop is not an action');
 });

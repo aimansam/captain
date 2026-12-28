@@ -128,7 +128,7 @@ export function createApply(ctx) {
     for (let i = 0; i < 30; i += 1) {
       try {
         const job = ctx.jobs.trackedJob(`restore original image for ${check?.target || key.slice(7, 19)}`, cmds, {
-          kind: 'rollback', target: check?.target || key.slice(7, 19), detail: reason, locks: check?.projects || [],
+          kind: 'rollback', target: check?.target || key.slice(7, 19), by: null, detail: reason, locks: check?.projects || [],
         });
         await waitJob(job.jobId);
         return;

@@ -57,10 +57,11 @@ See stopped containers, unused images, dangling images, build cache, unused netw
 - The Docker host: version, kernel, seccomp, AppArmor, rootless, storage driver.
 - Captain's own version and those of Trivy and copa, with **Updates**: Captain [updates itself](install.md#updating-captain), on request or automatically at an hour you pick.
 - **Download backup** and **Restore** with a preview. See [Backup and restore](backup.md).
-- **Activity**: every update, rebuild, patch, switch, revert, rollback, compose edit and cleanup with status, timing, errors and log links. Chips filter it by kind or to the failed ones, and **Export JSON** / **Export CSV** download the full history. It is kept in `/data/captain.db`, for `ACTION_HISTORY_MAX` actions (default 200) and `ACTION_HISTORY_DAYS` days (default 90).
+- **Activity**: every update, rebuild, patch, switch, revert, rollback, container start and stop, compose edit, cleanup and settings change, with who did it, status, timing, errors and log links. Chips filter it by kind or to the failed ones, and **Export JSON** / **Export CSV** download the full history. It is kept in `/data/captain.db`, for `ACTION_HISTORY_MAX` actions (default 200) and `ACTION_HISTORY_DAYS` days (default 90).
 
 ## Around the app
 
+- **Users and roles**: a name and password for each person, as a viewer, operator or admin; each sees only what their role allows. See [Users and roles](settings.md#users-and-roles).
 - **Search** in the header (⌘K, Ctrl+K or `/`) jumps to any container, compose project, image or page from anywhere; a port number (`8080`, `53/udp`) finds the container that publishes it. Lists filter by name, image, project or port.
 - **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
 - **Text size**: the **Aa** button in the top bar makes text smaller or bigger (Compact, Default, Large, Larger), remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](https://github.com/aimansam/captain/blob/main/web/src/assets/fonts/Inter-LICENSE.txt)).

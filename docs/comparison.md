@@ -19,11 +19,12 @@ Plenty of good tools overlap with parts of it. This page says where each one fit
 
 - You run Docker or Docker Compose on a server, a homelab or a Raspberry Pi, and want to know what's insecure about it and fix it without becoming a security expert.
 - You want one small container, with no database server and no agent, that you can start with one command.
+- A few people share the host: each gets a name, a password and a role (viewer, operator or admin), and Activity shows who did what.
 - You want fixes you can review: Captain shows the compose change, the image update or the patch before applying it, and can undo it.
 
 ## When something else fits better
 
-- **Many hosts or Kubernetes**: Portainer, or Komodo for deployment. A multi-host Captain is [planned](https://github.com/aimansam/captain/blob/main/roadmap.md#commercial-edition-plan).
+- **Many hosts or Kubernetes**: Portainer, or Komodo for deployment. A multi-host Captain is an idea for [later](https://github.com/aimansam/captain/blob/main/roadmap.md).
 - **Deploying apps from git**: Dokploy or Coolify.
 - **Scanning in CI pipelines**: Trivy on its own.
 - **A full CIS audit for compliance**: Docker Bench for Security.

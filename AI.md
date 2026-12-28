@@ -82,10 +82,9 @@ expose the same backend namespace and behavior.
   code map in `docs/architecture.md` (a new module or component folder),
   `docs/troubleshooting.md` (a new error a user can hit, under its area) and `docs/backup.md`
   (new state, and whether backups include it). Plans go in `roadmap.md`, not the README.
-- `roadmap.md` also holds the commercial edition plan (Captain Teams: fleet, users, audit,
-  reports, policies); its waitlist is the pinned issue #52 (label `captain-teams`), linked from the
-  README and the roadmap. None of it is built. Until it is, all code is MIT, and no feature that
-  exists may later move behind a paywall or a license key.
+- All code is MIT and no paid edition is planned: the earlier Captain Teams plan was dropped, and the
+  maintainer may look at one again after 100,000 downloads. Don't add paid features, license keys or
+  a waitlist, and no feature that exists may later move behind a paywall.
 - Update this guide in the same change whenever development changes what it describes: a new
   module, page, script, workflow, convention or verification step, or a rule that no longer holds.
   Work isn't finished until `AI.md` matches the code.
@@ -110,6 +109,7 @@ Node 22+ is required. Docker is optional for demo mode.
 ```bash
 # Demo backend, no Docker needed (http://localhost:8787)
 cd server && npm install
+# Also sign in as sam (operator) or kim (viewer), password demo (DEMO_USERS in demo.js)
 DEMO=true ADMIN_PASSWORD=demo npm start
 
 # Web dev server with hot reload (http://localhost:5173, proxies /api to :8787)
@@ -166,16 +166,26 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   get 1 MB), `READ_ONLY` blocking, and signing in with an API token or single sign-on.
 - `http/roles.js`: what each role may do (`refusal`), the API tokens and the limit on guessing them.
   Viewers are read-only; compose files (reading included), settings, restoring a backup, starting a
-  self-update, its pinned-version edit (reading included) and its settings are admin only, for tokens
-  and SSO alike. The session login is admin. Put a new admin-only route in `ADMIN_ALWAYS` or
+  self-update, its pinned-version edit (reading included) and its settings are admin only, for
+  accounts, tokens and SSO alike. The main password's session is always admin. Put a new admin-only route in `ADMIN_ALWAYS` or
   `ADMIN_WRITES` there. API routers must stay `caseSensitive` and `strict`: Express otherwise answers
   `/Settings/` too, which path rules miss. `test/roles-hardening.test.js` tries other spellings of
   every route.
 - `http/sso.js`: the single sign-on user of a request. The header counts only on a connection from an
   address `TRUST_PROXY` names; a hop count or `true` fits every address, so it's refused (logged once).
-- `http/routes.js`, `http/auth.js`: HTTP routes, auth middleware, request validation. Errors with a
+- `http/auth.js`: sessions. The main password's cookie is `expiry.signature`; an account's is
+  `expiry.id.signature`, signed with a key made from that account's password hash, so a new password
+  ends only its own sessions. The account is looked up on every request, so a role change, turning it
+  off or removing it works at once.
+- `http/routes.js`: HTTP routes and request validation. Errors with a
   `line` (compose validation) pass it through to the client. `http/settings-routes.js`: the
-  Settings page's API (`/api/settings…`), admin-only through `http/roles.js`.
+  Settings page's API (`/api/settings…`), admin-only through `http/roles.js`; users are `/api/settings/users`. Changing one's own password is
+  `POST /api/account/password` in `app.js`, the one change a viewer may make.
+- `core/users.js`: the accounts (state doc `users`): name, role, scrypt hash. The main password isn't
+  one of them, so a change there can't lock everyone out. `list()` never returns the salt or hash.
+- `core/actor.js`: who asked, in an `AsyncLocalStorage`: `actionLog.add` stores `currentActor()` as
+  `by`. `null` is Captain itself: wrap what Captain starts by itself inside someone's request
+  (automatic rollbacks, timers) in `asActor(null, …)`, and queued work in the actor who queued it.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
   locks, notifications, policy, job errors (`jobError.js`: the line a failed job's summary quotes is
   the last that matches its error patterns, so keep them whole words: build output such as pip's
@@ -231,6 +241,10 @@ Web (`web/src/`): React app grouped by feature.
 - `system.js`: pure helpers for the System page (activity filters, disk bar, restore preview).
 - `settings.js`: pure helpers for the Settings page and the setup wizard (which edited fields to
   save, tokens, the container settings form, the address after a change).
+- `access.js` with `hooks/useAccess.js`: what the signed-in role may do, following `http/roles.js`:
+  `admin` (compose files, settings), `act` (change something), `scan` (scan, check, review: allowed in
+  `READ_ONLY`, not for viewers) and `blocked` (why an admin's button is off). `readOnly` props are
+  `!access.act`. A new button or link has to ask it, or some role gets a control the server refuses.
 - `selfUpdate.js`: pure helpers for the System page's Updates panel (what it says and offers, the
   phase of an update in progress through Captain's restart, result lines).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
@@ -247,14 +261,15 @@ Web (`web/src/`): React app grouped by feature.
   not on Containers.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/settings/`: the Settings page (`#/settings[/<tab>]`, admins only), as tabs:
-  General, Patching, Access (password, tokens), Notifications and Container (Captain's container,
+  General, Patching, Access (password, tokens), Users (`UsersPanel`, saved at once, not part of the
+  draft), Notifications and Container (Captain's container,
   host-only settings). `SETTINGS_TABS` in `settings.js` says which server setting group each tab
   shows (a group no tab names shows on General, so a new one is never hidden); keep it and
   `SETTINGS_PAGES` in `router.js` in step. Live settings share one draft across the tabs, owned by
   `SettingsPage`, with one save bar and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
   shell when `GET /api/settings` says `onboarding.show`, or by **Run setup again**) and the banner
   asking to keep a new address (`ConfirmBanner`, shown by the shell). `components/layout/Dialog.jsx`
-  is the shared modal.
+  is the shared modal; mark the field to start in with `data-autofocus`, not `autoFocus`.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
@@ -333,7 +348,7 @@ Web (`web/src/`): React app grouped by feature.
 - `auto-update.json` is no longer part of backup state; updates are advisory only.
 - The `self-update` state doc (release check, automatic-update settings, the running update and
   its last result) is not part of backups.
-- Neither are `settings` (values saved on the Settings page, tokens among them), `auth-password`
+- Neither are `users` (names, roles and password hashes), `settings` (values saved on the Settings page, tokens among them), `auth-password`
   (the scrypt hash of a password set there) and `captain-config` (a container settings change in
   progress or waiting for its confirm), nor `onboarding`, `session-secret` (the kept session key)
   and `setup-code`. Keep secrets out of backups.

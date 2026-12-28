@@ -4,6 +4,7 @@ import { appPatchedRef } from '../../patchedRef.js';
 import {
   appPatchable, hasUpdate, osPatchable, patchBlocked, patchFixes, patchGroups, patchSource, patchStage, staleUpstream,
 } from '../../patching.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { useSecurity } from '../../hooks/useSecurity.js';
 import { go, href } from '../../router.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
@@ -41,6 +42,7 @@ function Section({ title, hint, children, actions }) {
 
 /** Everything about patching images: what needs attention, can be patched, is running, is in use. */
 export default function PatchPage({ readOnly, imageId, view: linkedView }) {
+  const { scan: mayScan, readOnly: captainReadOnly } = useAccess();
   const { images, status, error, setError, load, mergeProgress, scanning, patching } = useSecurity();
   const [view, setView] = useState(linkedView || 'all');
   // A link such as #/patch/attention opens one section.
@@ -121,7 +123,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
     <>
       {error && <p className="banner" role="alert">{error}</p>}
       {status?.available === false && <p className="banner">The scanner isn't available, so nothing can be planned for patching.</p>}
-      {readOnly && <p className="muted small">Read-only mode: you can see every patch here, but not start, switch or revert one.</p>}
+      {readOnly && <p className="muted small">{captainReadOnly ? 'Read-only mode' : 'Your role is viewer'}: you can see every patch here, but not start, switch or revert one.</p>}
 
       <div className="patch-top">
         <FilterChips
@@ -284,7 +286,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
           {g.unscanned.length > 0 && (
             <>
               {g.unscanned.length} {g.unscanned.length === 1 ? 'image isn’t' : 'images aren’t'} scanned yet, so they can’t be planned.{' '}
-              <button className="link small" disabled={scanning || status?.available === false} onClick={scanAll}>{scanning ? 'Scanning…' : 'Scan them'}</button>
+              {mayScan && <button className="link small" disabled={scanning || status?.available === false} onClick={scanAll}>{scanning ? 'Scanning…' : 'Scan them'}</button>}
             </>
           )}
         </p>
@@ -298,7 +300,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
                 <span className="tag">{a.kind}</span>
                 <span className="small"><b>{a.target}</b>{a.detail ? ` · ${a.detail}` : ''}</span>
                 <span className={`small ${a.status === 'done' ? 'ok-text' : ['running', 'queued'].includes(a.status) ? 'muted' : 'err-text'}`}>{a.status}</span>
-                <span className="muted small">{ago(a.at)}</span>
+                <span className="muted small">{ago(a.at)}{a.by && ` · by ${a.by}`}</span>
                 {logLink(a.jobId, `${a.kind} ${a.target}`)}
               </div>
             ))}

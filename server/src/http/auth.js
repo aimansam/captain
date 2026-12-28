@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MAIN, normalName } from '../core/users.js';
 
 const COOKIE = 'captain_session';
 const TTL_MS = 12 * 60 * 60 * 1000;
@@ -66,9 +67,10 @@ function persistAttempts(file) {
  * Sign-in with the admin password: ADMIN_PASSWORD, or the one set on the Settings page (`store`,
  * see core/settings.js), which takes its place. With neither, Captain isn't set up yet: nobody can
  * sign in, and `setup` picks the password with the setup code from Captain's log (`firstRun`, see
- * core/first-run.js). `secureCookie` may be a function, read on each use.
+ * core/first-run.js). `users` (core/users.js) are the people with a name, a password and a role of
+ * their own; the main password stays an admin's. `secureCookie` may be a function, read on each use.
  */
-export function createAuth({ password = '', secret, secureCookie, dataDir = null, store = null, firstRun = null }) {
+export function createAuth({ password = '', secret, secureCookie, dataDir = null, store = null, firstRun = null, users = null }) {
   const attemptsFile = dataDir ? path.join(dataDir, 'login-attempts.json') : null;
   if (attemptsFile) loadAttempts(attemptsFile);
   const secure = () => Boolean(typeof secureCookie === 'function' ? secureCookie() : secureCookie);
@@ -83,22 +85,30 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
     return Boolean(password) && safeEqual(sign(secret, supplied), sign(secret, password));
   };
 
-  const makeToken = () => {
+  // The main password's token is `expiry.signature`, an account's `expiry.id.signature`. An
+  // account's key comes from its own password, so a new one ends its sessions and nobody else's.
+  const userKey = (u) => sign(secret, `user-session:${u.id}:${u.stamp}`);
+  const makeToken = (user = null) => {
     const exp = String(Date.now() + TTL_MS);
-    return `${exp}.${sign(key(), exp)}`;
+    if (!user) return `${exp}.${sign(key(), exp)}`;
+    return `${exp}.${user.id}.${sign(userKey(user), `${exp}.${user.id}`)}`;
   };
 
-  const validToken = (token) => {
-    if (!token || !claimed()) return false;
-    const [exp, sig] = token.split('.');
-    if (!exp || !sig || !safeEqual(sig, sign(key(), exp))) return false;
-    return Number(exp) > Date.now();
+  /**
+   * Who a session cookie belongs to: { main: true, role: 'admin', name } for the main password,
+   * { id, role, name } for an account, or null. The account is looked up each time, so a changed
+   * role, an account turned off and a removed one count from the next request on.
+   */
+  const session = (req) => {
+    const parts = String(parseCookies(req.headers.cookie)[COOKIE] || '').split('.');
+    if (!claimed() || !(Number(parts[0]) > Date.now())) return null;
+    if (parts.length === 2) {
+      return safeEqual(parts[1], sign(key(), parts[0])) ? { main: true, role: 'admin', name: MAIN } : null;
+    }
+    const user = parts.length === 3 ? users?.active(parts[1]) : null;
+    if (!user || !safeEqual(parts[2], sign(userKey(user), `${parts[0]}.${parts[1]}`))) return null;
+    return { id: user.id, role: user.role, name: user.name };
   };
-
-  const isAuthed = (req) => validToken(parseCookies(req.headers.cookie)[COOKIE]);
-
-  const requireAuth = (req, res, next) =>
-    isAuthed(req) ? next() : res.status(401).json({ error: 'unauthorized' });
 
   const setCookie = (res, value, maxAge) => {
     const flags = ['HttpOnly', 'SameSite=Strict', 'Path=/', `Max-Age=${maxAge}`];
@@ -116,14 +126,18 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
       return res.status(429).json({ error: 'too many attempts, try again later' });
     }
     const supplied = String(req.body?.password ?? '');
-    if (!passwordOk(supplied)) {
+    // Without a name (or with the main one's), it's the main password.
+    const name = normalName(req.body?.name);
+    const user = name && name !== MAIN ? users?.verify(name, supplied) : null;
+    if (!(name && name !== MAIN ? user : passwordOk(supplied))) {
       attempts.set(ip, rec ? { first: rec.first, count: rec.count + 1 } : { first: now, count: 1 });
       if (attemptsFile) persistAttempts(attemptsFile);
-      return res.status(401).json({ error: 'wrong password' });
+      return res.status(401).json({ error: name || users?.any() ? 'wrong name or password' : 'wrong password' });
     }
     attempts.delete(ip);
     if (attemptsFile) persistAttempts(attemptsFile);
-    setCookie(res, makeToken(), TTL_MS / 1000);
+    if (user) users.signedIn(user.id);
+    setCookie(res, makeToken(user && users.active(user.id)), TTL_MS / 1000);
     res.json({ ok: true });
   };
 
@@ -132,26 +146,37 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
     res.json({ ok: true });
   };
 
-  // A new password from the Settings page: the current one must be given again. Other sessions end
-  // (their cookies were signed with the old password); this one gets a new cookie.
-  const changePassword = (req, res) => {
-    if (!store) return res.status(501).json({ error: 'the password can’t be changed here' });
+  // A new password, with the current one given again: the main one's (from the Settings page), or
+  // with `own` the signed-in account's. Its other sessions end (their cookies were signed with the
+  // old password); this one gets a new cookie.
+  const changePassword = (req, res, { own = false } = {}) => {
+    const who = session(req);
+    const user = own && who && !who.main ? who : null;
+    if (!user && !store) return res.status(501).json({ error: 'the password can’t be changed here' });
     const ip = req.ip;
     const now = Date.now();
     prune(now);
     const rec = attempts.get(ip);
     if (rec && rec.count >= MAX_ATTEMPTS) return res.status(429).json({ error: 'too many attempts, try again later' });
-    if (!passwordOk(String(req.body?.current ?? ''))) {
+    const current = String(req.body?.current ?? '');
+    if (!(user ? users.verify(user.name, current) : passwordOk(current))) {
       attempts.set(ip, rec ? { first: rec.first, count: rec.count + 1 } : { first: now, count: 1 });
       if (attemptsFile) persistAttempts(attemptsFile);
       return res.status(403).json({ error: 'the current password is wrong' });
     }
+    const next = String(req.body?.next ?? '');
     try {
-      store.set(String(req.body?.next ?? ''));
+      if (user) users.update(user.id, { password: next });
+      else store.set(next);
     } catch (e) {
       return res.status(e.status || 500).json({ error: e.message });
     }
-    setCookie(res, makeToken(), TTL_MS / 1000);
+    if (user) {
+      setCookie(res, makeToken(users.active(user.id)), TTL_MS / 1000);
+      return res.json({ ok: true });
+    }
+    // An account's or a token's own sign-in isn't replaced by the main one.
+    if (who?.main) setCookie(res, makeToken(), TTL_MS / 1000);
     return res.json({ ok: true, ...store.info() });
   };
 
@@ -178,7 +203,7 @@ export function createAuth({ password = '', secret, secureCookie, dataDir = null
     return res.json({ ok: true });
   };
 
-  return { requireAuth, isAuthed, login, logout, changePassword, setup, claimed };
+  return { session, login, logout, changePassword, setup, claimed };
 }
 
 /** TRUST_PROXY env value -> Express "trust proxy" setting. */

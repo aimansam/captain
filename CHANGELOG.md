@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Users and roles**: give everyone their own name and password in the new **Settings → Users** tab. A **viewer** looks and changes nothing, an **operator** also starts, stops, rebuilds, scans, patches and cleans up, and an **admin** does everything. Each person sees only the pages and buttons their role allows, can change their own password, and a role change or turning an account off works at once. The password you use now stays as it is: it's always an admin's, and signs in without a name.
+- **Activity shows who did what**: every action says which user, API token or webhook started it, also in the JSON and CSV exports. The CSV has a new last column, `by`.
+- **Starting, stopping and restarting containers is in Activity too**, with a **Containers** filter, as are starting or stopping a project and changing Start on boot.
+- **Roles from single sign-on and API tokens show in the web app**: someone signed in as a viewer no longer sees buttons that would be refused.
+
 ## 0.15.4
 
 - **New API and webhook tokens can be copied**: a token you generate on the Settings page is readable until you save it, **Copy** says whether it worked, and it also works where the browser blocks the clipboard (plain http). The page reminds you to copy it first, since Captain never shows it again.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { buildIndex, search } from '../../search.js';
 import { Search } from './Icons.jsx';
@@ -31,11 +32,12 @@ export default function SearchPalette({ containers, onClose }) {
   const [at, setAt] = useState(0);
   const [extra, setExtra] = useState({ projects: [], images: [] });
   const box = useRef(null);
+  const { admin } = useAccess();
   useFocusTrap(box);
 
   useEffect(() => {
     let live = true;
-    Promise.allSettled([api.composeProjects(), api.securityImages()]).then(([p, i]) => {
+    Promise.allSettled([admin ? api.composeProjects() : { projects: [] }, api.securityImages()]).then(([p, i]) => {
       if (!live) return;
       setExtra({
         projects: p.status === 'fulfilled' ? p.value.projects || [] : [],
@@ -43,9 +45,9 @@ export default function SearchPalette({ containers, onClose }) {
       });
     });
     return () => { live = false; };
-  }, []);
+  }, [admin]);
 
-  const index = useMemo(() => buildIndex({ containers, ...extra }), [containers, extra]);
+  const index = useMemo(() => buildIndex({ containers, ...extra, admin }), [containers, extra, admin]);
   const results = useMemo(() => search(index, query), [index, query]);
   const pick = (item) => { onClose(); window.location.hash = item.to; };
 
@@ -67,7 +69,7 @@ export default function SearchPalette({ containers, onClose }) {
           <input
             role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list"
             aria-activedescendant={results[at] ? `sr-${at}` : undefined}
-            placeholder="Containers, ports, projects, images or pages"
+            placeholder={admin ? 'Containers, ports, projects, images or pages' : 'Containers, ports, images or pages'}
             value={query}
             onChange={(e) => { setQuery(e.target.value); setAt(0); }}
             onKeyDown={onKey}

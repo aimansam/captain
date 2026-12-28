@@ -71,7 +71,9 @@
 
 **Goal:** turn Captain into a team-ready product without losing the small-host simplicity.
 
-- [ ] Multi-host/multi-agent mode with one dashboard and per-host read/write roles: planned as the paid edition, see [Commercial edition plan](#commercial-edition-plan).
+- [x] Users with a name, password and role of their own (viewer, operator, admin), managed in **Settings → Users**, with who did what in Activity and the audit export.
+- [ ] Roles per project: an operator for some projects only.
+- [ ] Multi-host/multi-agent mode with one dashboard and per-host roles.
 - [x] Granular API roles via bearer tokens (`CAPTAIN_VIEWER_TOKEN`, `CAPTAIN_OPERATOR_TOKEN`, `CAPTAIN_ADMIN_TOKEN`) enforced on API writes/restore.
 - [x] SSO via trusted OIDC/reverse-proxy header (`CAPTAIN_SSO_HEADER`, `CAPTAIN_SSO_TRUST_PROXY`, `CAPTAIN_SSO_ROLE`, requires `TRUST_PROXY`; roles enforced); native OIDC authorization-code flow still pending.
 - [ ] ~~Maintenance windows and approval queues for scheduled updates~~ — removed in 0.5.0 with automatic updates; Captain no longer schedules updates.
@@ -80,9 +82,9 @@
 - [x] Host groups/environments (prod/staging): `CAPTAIN_ENVIRONMENTS` labels and staging→other-environment promotion (`POST /api/projects/:name/promote`) through the normal update/health/rollback pipeline. API only since the Deploy catalog panel was removed; a UI is still pending.
 - [x] Backup/restore of Captain state (`/data`): versioned JSON export/import (`/api/system/backup`, `/api/system/restore`), atomic restore, host-volume migration guide (`docs/backup.md`).
 
-### Phase 4 — Core, next (free)
+### Phase 4 — Core, next
 
-**Goal:** keep the free, single-host Captain the best way to run Docker safely on one machine. Everything here stays MIT.
+**Goal:** keep Captain the best way to run Docker safely on one machine.
 
 - [ ] Crash and unexpected-stop alerts with an event timeline.
 - [ ] Locked containers that refuse stop, restart and cleanup.
@@ -99,101 +101,9 @@
 - [ ] Community publishing for the starter templates gallery.
 - [x] Starter templates gallery for common compose stacks with safe defaults and health checks (`GET /api/templates`, docs under `docs/templates/`).
 
-## Commercial edition plan
+## Free and open source
 
-Captain stays free and open source for one host. A paid edition, working name **Captain Teams**, adds what a company with several servers and several people needs. This section is the plan; nothing in it is built yet. Interested? [Join the waitlist](https://github.com/aimansam/captain/issues/52).
-
-### Who it's for
-
-Small and mid-sized teams, agencies and internal platform groups that run Docker Compose in production on a handful to a few dozen servers, without Kubernetes. They are too big for one dashboard per server and too small for the large container-security platforms, which are built for Kubernetes and big budgets.
-
-### What stays free, what is paid
-
-| Free (MIT, every feature that exists today) | Paid (Captain Teams) |
-|---|---|
-| Everything on one host: dashboard, security score, config checks, scans, updates, Patch, compose editor, Rebuild, cleanup, ports, logs | **Fleet**: many hosts in one dashboard, fleet-wide score, findings and updates |
-| One password, API tokens with roles, single sign-on through a proxy | **Users**: named accounts, built-in OIDC/SAML sign-on, roles per host and per project |
-| Activity log with JSON/CSV export | **Audit**: a tamper-evident audit log, streaming to a SIEM or syslog, longer retention |
-| Webhook notifications, CI webhook | **Reports**: scheduled security and CIS benchmark reports (PDF and JSON), per host or fleet |
-| `POLICY_REQUIRE_HEALTH_CHECK` | **Policies**: rules per host group, such as blocking a deploy with fixable critical findings or requiring healthchecks |
-| Community support (GitHub issues) | **Support**: email support with response times, help with rollout |
-
-Rules for the split:
-
-- **Nothing that exists today moves behind the paywall.** Free users are how people find Captain.
-- Paid features are the ones that only matter with **several hosts or several people**.
-- A single-host install never needs a license key and never phones home.
-
-### Phase T0 — Validate (before any paid code)
-
-**Goal:** know that someone will pay, and for what, before building it.
-
-- [ ] Talk to 5–10 teams that run Compose in production on several servers: what they use today, what they would pay to stop doing by hand.
-- [ ] Find 3 design partners who will run early fleet builds and give feedback.
-- [x] Add a "Captain Teams" waitlist link to the README: the pinned [waitlist issue](https://github.com/aimansam/captain/issues/52) (👍 reactions and comments are the sign-ups).
-- [ ] Count sign-ups each month and read the answers.
-- [ ] Check the name: "Captain" is common in developer tools. Decide before spending on a brand.
-- [ ] Decide the licensing (see [Licensing](#licensing)) and add a contributor license agreement before accepting outside code into paid parts.
-
-**Exit:** at least 3 design partners and a clear first feature. If multi-host isn't what they ask for first, reorder the phases below.
-
-### Phase T1 — Fleet view (read-only)
-
-**Goal:** one dashboard for every host, without changing how each host works.
-
-- [ ] **Agent mode**: the same Captain image runs as an agent on each host. It keeps doing everything a single Captain does today, locally (scans, checks, patches), so a host keeps working if the central server is down.
-- [ ] **Agents connect out**: each agent opens an outgoing, authenticated connection (HTTPS/WebSocket) to the central server. No inbound port on the hosts, works behind NAT and firewalls.
-- [ ] **Enrolment**: an admin creates a one-time enrolment token on the central server; the agent exchanges it for its own key. Keys can be revoked per host.
-- [ ] **Agents send summaries**: containers, findings, score, updates, Activity. Not logs, compose files or `.env` contents unless the user opens them.
-- [ ] Fleet dashboard: hosts with their score, worst findings across the fleet, images used on many hosts, hosts offline.
-- [ ] Central storage starts on SQLite like the single host; a Postgres option once a fleet needs it.
-
-**Exit:** a design partner sees all their hosts in one place and stops opening each host's Captain to check it.
-
-### Phase T2 — Fleet actions and users
-
-**Goal:** act on any host from the central server, with the right people allowed to.
-
-- [ ] Run existing actions on a host from the central server: rebuild, patch, switch, revert, cleanup, compose edits. **Only Captain's existing actions**, through the same previews, locks, health check and rollback; still no remote shell.
-- [ ] Bulk actions with a preview: patch one image on every host that runs it, one host at a time, stopping at the first failure.
-- [ ] Named users, invitations, built-in OIDC sign-on (authorization-code flow); SAML later if partners need it.
-- [ ] Roles per host group and per project: viewer, operator, admin.
-- [ ] Every action in the audit log says who did it, where, and what changed.
-
-### Phase T3 — Compliance and policies
-
-- [ ] Tamper-evident audit log (hash-chained entries), export to SIEM/syslog, retention settings.
-- [ ] Scheduled reports: security score, open findings, patch status and CIS benchmark coverage, per host and fleet, as PDF and JSON.
-- [ ] Policies per host group: block deploys with fixable critical findings, require healthchecks, require pinned images, maximum patch age.
-- [ ] Notifications to email, Slack and Microsoft Teams, routed per host group.
-
-### Phase T4 — Packaging and business
-
-- [ ] **License keys**: a signed file checked offline against a public key in the image. No phone-home. An expired license turns fleet features read-only and never stops anything on a host.
-- [ ] Trust package for buyers' security reviews: signed images, SBOMs, a documented threat model (the Docker socket, what agents may do), a third-party penetration test. SOC 2 only once customers ask for it.
-- [ ] Pricing, terms, and a support process with response times.
-- [ ] Optional hosted central server, for teams that don't want to run one. Agents still connect out; nothing on the hosts changes.
-
-### Licensing
-
-Captain is MIT today, and all code released so far stays MIT. The plan is **open core**:
-
-- The core (everything a single host does) stays MIT in this repository.
-- Paid features live in their own folder (for example `ee/`) under a commercial license, so the boundary is clear in the code.
-- Outside contributions to the core need a contributor license agreement once paid code exists, so the project can be licensed both ways.
-
-### Design decisions to keep
-
-- **One image, two modes.** Single host, agent and central server are the same product with different settings, so the free and paid editions don't drift apart.
-- **Agents are full Captains.** The central server adds a view and coordination; it never becomes a single point of failure for the hosts.
-- **The non-goals still apply.** No remote shell, no automatic compose edits, no Kubernetes.
-
-### Open questions
-
-- Per-host or per-user pricing?
-- Is the central server self-hosted first, hosted first, or both from the start?
-- Which identity providers do design partners use (Entra ID, Okta, Google, Keycloak)?
-- Do agents need to work fully offline (air-gapped), with a local Trivy database mirror?
+Captain is MIT, all of it. No paid edition is planned; the question may come up again after 100,000 downloads. Whatever comes of it, nothing that exists today moves behind a paywall or a license key.
 
 ## Non-goals
 
@@ -205,17 +115,9 @@ Captain is MIT today, and all code released so far stays MIT. The plan is **open
 
 ## Success metrics
 
-Free product:
-
 - **Safety:** zero unplanned container outages during update/patch; 100% of failed deploys auto-roll back when a previous digest exists.
 - **Recovery:** every applied patch has a visible revert path and retained backup policy.
 - **Clarity:** failed actions include a concrete cause and next step in the UI and logs.
 - **Hygiene:** no unbounded growth of dangling images/patch backups; storage alerts before disk saturation.
 - **Time saved:** an operator can review and safely update a multi-project host from one screen without touching compose files.
 - **Trust:** users can explain exactly which image digest is running and why.
-
-Commercial edition:
-
-- **Demand:** design partners signed up before paid code is written; waitlist sign-ups per month.
-- **Fit:** design partners keep using the fleet view weekly after the first month.
-- **Trust:** no paid feature ever removes or limits something a free single host could do.

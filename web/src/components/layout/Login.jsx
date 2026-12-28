@@ -72,7 +72,15 @@ function SetupForm({ onDone }) {
   );
 }
 
-export default function Login({ onDone, demo, setup = false }) {
+// Signed in, but the next request wasn't: the browser didn't keep the session cookie.
+const NOT_KEPT = 'Your browser didn’t keep the sign-in. Allow cookies for this address, and open it over HTTPS if SECURE_COOKIE is on.';
+
+/**
+ * The sign-in page. `accounts`: people have names of their own, so ask for one; the main password
+ * needs none. `onDone` resolves to whether the browser is signed in now.
+ */
+export default function Login({ onDone, demo, accounts = false, setup = false }) {
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -84,8 +92,8 @@ export default function Login({ onDone, demo, setup = false }) {
     setError('');
     setLoading(true);
     try {
-      await api.login(password);
-      onDone();
+      await api.login(name, password);
+      if (!(await onDone())) throw new Error(NOT_KEPT);
     } catch (err) {
       setError(err.message);
       setLoading(false);
@@ -111,23 +119,32 @@ export default function Login({ onDone, demo, setup = false }) {
           {setup ? <SetupForm onDone={onDone} /> : <>
           <div className="auth-form-head">
             <h2>Sign in to Captain</h2>
-            <p className="muted">Enter your admin password to continue.</p>
+            <p className="muted">{accounts ? 'Enter your name and password to continue.' : 'Enter your admin password to continue.'}</p>
           </div>
 
           {demo && (
             <p className="demo-hint auth-demo">
-              Demo mode with fake data. Password: <b>demo</b>
+              Demo mode with fake data. Password: <b>demo</b>. Add the name <b>sam</b> to look around as an operator, or <b>kim</b> as a viewer.
             </p>
           )}
 
           <form onSubmit={submit}>
+            {accounts && (
+              <>
+                <label htmlFor="captain-name">Name <span className="muted small">leave empty for the main password</span></label>
+                <div className="auth-field auth-name">
+                  <input id="captain-name" autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64}
+                    value={name} onChange={(e) => { setName(e.target.value); if (error) setError(''); }} />
+                </div>
+              </>
+            )}
             <label htmlFor="captain-password">Password</label>
             <div className={`auth-field${error ? ' has-error' : ''}`}>
               <input
                 id="captain-password"
                 type={show ? 'text' : 'password'}
                 placeholder="Enter your password"
-                autoFocus
+                autoFocus={!accounts}
                 autoComplete="current-password"
                 required
                 value={password}

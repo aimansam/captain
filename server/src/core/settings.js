@@ -133,6 +133,18 @@ export function passwordProblem(pw) {
 
 const scrypt = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
+/** A password as it's stored: { salt, hash }. */
+export function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { salt, hash: scrypt(pw, salt) };
+}
+
+export function passwordMatches(pw, { salt, hash }) {
+  const a = Buffer.from(scrypt(String(pw ?? ''), salt), 'hex');
+  const b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 /**
  * The settings saved on the Settings page, the sign-in password set there, and whether the first
  * setup was finished. `env` is process.env: saved values are put into it.
@@ -218,16 +230,12 @@ export function createSettings({ dataDir = null, env = process.env, now = Date.n
     stamp: () => password?.hash || null,
     isSet: () => Boolean(password),
     verify(pw) {
-      if (!password) return false;
-      const a = Buffer.from(scrypt(String(pw), password.salt), 'hex');
-      const b = Buffer.from(password.hash, 'hex');
-      return a.length === b.length && crypto.timingSafeEqual(a, b);
+      return Boolean(password) && passwordMatches(pw, password);
     },
     set(pw) {
       const problem = passwordProblem(pw);
       if (problem) throw Object.assign(new Error(problem), { status: 400 });
-      const salt = crypto.randomBytes(16).toString('hex');
-      password = { salt, hash: scrypt(pw, salt), at: now() };
+      password = { ...hashPassword(pw), at: now() };
       authDoc.write(password);
     },
     clear() {

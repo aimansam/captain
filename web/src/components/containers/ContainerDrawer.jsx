@@ -1,5 +1,6 @@
 import { fmtBytes } from '../../api.js';
 import { composeHref } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { isActive } from '../../containerState.js';
 import Drawer from '../layout/Drawer.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
@@ -34,6 +35,7 @@ function Usage({ c, stat }) {
 
 /** One container's details, over the containers list (#/containers/<name>[/logs]). */
 export default function ContainerDrawer({ name, c, stat, tab, busy, readOnly, onTab, onClose, ...handlers }) {
+  const { admin } = useAccess();
   if (!c) {
     return (
       <Drawer title={name} onClose={onClose}>
@@ -65,7 +67,7 @@ export default function ContainerDrawer({ name, c, stat, tab, busy, readOnly, on
       actions={(
         <>
           {actions}
-          <RowMenu label={`More actions for ${c.name}`} items={containerMenu(c, { readOnly, ...handlers, onLogs: () => onTab('logs') })} />
+          <RowMenu label={`More actions for ${c.name}`} items={containerMenu(c, { readOnly, admin, ...handlers, onLogs: () => onTab('logs') })} />
         </>
       )}
     >
@@ -79,7 +81,7 @@ export default function ContainerDrawer({ name, c, stat, tab, busy, readOnly, on
             <dt>Project</dt>
             <dd>
               {c.project
-                ? <>{c.project} · <a href={composeHref(c.project)}>compose file</a></>
+                ? <>{c.project}{admin && <> · <a href={composeHref(c.project)}>compose file</a></>}</>
                 : <span className="muted">Standalone container (not part of a compose project)</span>}
             </dd>
             <dt>Start on boot</dt>

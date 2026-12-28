@@ -6,6 +6,3 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/aimansam/captain/security/advisories/new
     about: Please report vulnerabilities privately, not in a public issue.
-  - name: Captain Teams waitlist
-    url: https://github.com/aimansam/captain/issues/52
-    about: Running Docker on several servers? Join the waitlist for the planned multi-host edition.

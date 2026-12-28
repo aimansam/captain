@@ -8,6 +8,7 @@ import { certificateNames, ensureCertificate, ownCertificate } from './core/tls.
 import { parseTrustProxy } from './http/auth.js';
 import { createSettings } from './core/settings.js';
 import { codeLine, createFirstRun } from './core/first-run.js';
+import { createUsers } from './core/users.js';
 
 // Node tries each address of a host for only 250 ms by default. Containers often have no IPv6 route,
 // and a registry far away can take longer than that per connection, so every attempt gave up.
@@ -50,6 +51,7 @@ settings.applyToEnv();
 const firstRun = createFirstRun({ dataDir: demo ? null : dataDir });
 
 const backend = demo ? await import('./demo.js') : await import('./docker.js');
+const users = createUsers({ dataDir: demo ? null : dataDir, seed: backend.DEMO_USERS });
 
 // HTTPS=true: Captain serves HTTPS itself, with its own certificate (core/tls.js) or one given in
 // HTTPS_CERT_FILE and HTTPS_KEY_FILE. Plain HTTP to the same port is sent to https://. The demo
@@ -82,6 +84,7 @@ const app = createApp({
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   dataDir,
   settings,
+  users,
   firstRun,
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
   tls: { info: tlsInfo, caPem: () => tls?.caPem || null },

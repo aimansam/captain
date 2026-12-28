@@ -9,6 +9,12 @@ import { isActive } from './states.js';
 export function createContainers(ctx) {
   const { docker, isSelf, httpError } = ctx;
 
+  // Starting and stopping is in Activity too, so it can be seen who did it.
+  const DONE = { start: 'started', stop: 'stopped', restart: 'restarted' };
+  const nameOf = (info, id) => String(info?.Name || id).replace(/^\//, '');
+  const logged = (target, detail, more = {}) =>
+    ctx.actionLog?.add({ kind: 'container', target, detail, status: 'done', endedAt: Date.now(), ...more });
+
   async function refreshInspect(ids) {
     const now = Date.now();
     await Promise.all(
@@ -41,6 +47,8 @@ export function createContainers(ctx) {
       RestartPolicy: { Name: enabled ? 'unless-stopped' : 'no' },
     });
     ctx.inspectCache.delete(id);
+    const info = await docker.getContainer(id).inspect().catch(() => null);
+    logged(nameOf(info, id), enabled ? 'starts on boot' : 'doesn’t start on boot');
   }
 
   async function listContainers() {
@@ -127,20 +135,31 @@ export function createContainers(ctx) {
     return { containers, stats, system: sys };
   }
 
-  async function containerAction(id, action) {
+  /** Start, stop or restart one container: its name, and whether anything changed. */
+  async function act(id, action) {
     if (!['start', 'stop', 'restart'].includes(action)) throw httpError(400, 'bad action');
     let c = docker.getContainer(id);
-    if (action !== 'start') {
-      // The caller may pass a name or short ID: compare the resolved full ID.
-      const { Id } = await c.inspect();
-      if (isSelf(Id)) throw httpError(403, 'refusing to stop the captain itself');
-      c = docker.getContainer(Id);
-    }
+    // The caller may pass a name or short ID: compare the resolved full ID.
+    const info = await c.inspect();
+    if (action !== 'start' && isSelf(info.Id)) throw httpError(403, 'refusing to stop the captain itself');
+    c = docker.getContainer(info.Id);
     try {
       await c[action]();
     } catch (e) {
       // 304 = already in requested state
-      if (e.statusCode !== 304) throw e;
+      if (e.statusCode === 304) return { name: nameOf(info, id), changed: false };
+      throw Object.assign(e, { container: nameOf(info, id) });
+    }
+    return { name: nameOf(info, id), changed: true };
+  }
+
+  async function containerAction(id, action) {
+    try {
+      const { name, changed } = await act(id, action);
+      if (changed) logged(name, DONE[action]);
+    } catch (e) {
+      if (e.container) logged(e.container, `${action} failed`, { status: 'failed', error: e.message });
+      throw e;
     }
   }
 
@@ -154,11 +173,17 @@ export function createContainers(ctx) {
       action === 'down' ? isActive(c.state) && !c.self : !isActive(c.state),
     );
     const results = await Promise.allSettled(
-      targets.map((c) => containerAction(c.id, action === 'down' ? 'stop' : 'start')),
+      targets.map((c) => act(c.id, action === 'down' ? 'stop' : 'start')),
     );
+    const failed = results.filter((r) => r.status === 'rejected');
+    if (targets.length) {
+      logged(project, `${targets.length - failed.length} ${targets.length - failed.length === 1 ? 'container' : 'containers'} ${action === 'down' ? 'stopped' : 'started'}`, {
+        project, ...(failed.length ? { status: 'failed', error: `${failed.length} failed: ${failed[0].reason?.message}` } : {}),
+      });
+    }
     return {
       changed: targets.length,
-      failed: results.filter((r) => r.status === 'rejected').length,
+      failed: failed.length,
       skippedSelf: action === 'down' && members.some((c) => c.self),
     };
   }

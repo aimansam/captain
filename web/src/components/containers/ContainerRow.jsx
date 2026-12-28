@@ -1,5 +1,6 @@
 import { fmtBytes } from '../../api.js';
 import { composeHref } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { isActive } from '../../containerState.js';
 import { Logs, Play, Restart, Shield } from '../layout/Icons.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
@@ -42,7 +43,7 @@ export function Meter({ label, value, pct, className = '' }) {
 }
 
 /** What can be done to a container, for its ⋯ menu (and the drawer's). */
-export function containerMenu(c, { readOnly, onOpen, onLogs, onAction, onAutoStart, onRisk }) {
+export function containerMenu(c, { readOnly, admin, onOpen, onLogs, onAction, onAutoStart, onRisk }) {
   // Restarting and paused containers get Stop too: a crash loop goes on until it is stopped.
   const running = isActive(c);
   const autoStart = c.restart !== 'no';
@@ -54,12 +55,13 @@ export function containerMenu(c, { readOnly, onOpen, onLogs, onAction, onAutoSta
     !readOnly && !running && { label: 'Start', onSelect: () => onAction(c, 'start') },
     !readOnly && { label: autoStart ? 'Don’t start on boot' : 'Start on boot', onSelect: () => onAutoStart(c, !autoStart) },
     c.risk && { label: 'Security findings', onSelect: () => onRisk(c) },
-    c.project && { label: 'Compose file', href: composeHref(c.project) },
+    admin && c.project && { label: 'Compose file', href: composeHref(c.project) },
   ];
 }
 
 export default function ContainerRow({ c, stat, busy, readOnly, ...handlers }) {
   const { onOpen, onAction, onLogs, onRisk } = handlers;
+  const { admin } = useAccess();
   const running = isActive(c);
   const live = c.state === 'running' && stat;
   const memPct = live && stat.memLimit ? Math.min((stat.memUsed / stat.memLimit) * 100, 100) : 0;
@@ -96,7 +98,7 @@ export default function ContainerRow({ c, stat, busy, readOnly, ...handlers }) {
           )}
           <button className="icon" title="Logs" aria-label={`Logs for ${c.name}`} onClick={() => onLogs(c)}><Logs /></button>
         </span>
-        <RowMenu label={`More actions for ${c.name}`} items={containerMenu(c, { readOnly, ...handlers })} />
+        <RowMenu label={`More actions for ${c.name}`} items={containerMenu(c, { readOnly, admin, ...handlers })} />
       </div>
     </div>
   );

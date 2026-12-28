@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { composeHref } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import CopyButton from '../layout/CopyButton.jsx';
 
 // Render `inline code` in catalog and fix text.
@@ -62,6 +63,7 @@ const baseName = (file = '') => file.split('/').pop();
 
 /** The exact change that fixes one finding on one container, fetched when opened. */
 export function FixBlock({ id, check }) {
+  const { admin } = useAccess();
   const [fix, setFix] = useState(null);
   const [error, setError] = useState('');
   const [accept, setAccept] = useState(false);
@@ -119,8 +121,12 @@ export function FixBlock({ id, check }) {
       )}
       {hasChange && c && (
         <p className="muted small">
-          <a className="btn-link small-btn" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>{' '}
-          Captain makes this change in the file for you to review and save, or copy it and apply it yourself:{' '}
+          {admin ? (
+            <>
+              <a className="btn-link small-btn" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>{' '}
+              Captain makes this change in the file for you to review and save, or copy it and apply it yourself:{' '}
+            </>
+          ) : 'An admin can make this change in Captain. On the host: '}
           <code>docker compose up -d {c.service}</code> in <code>{dirOf(c.files[0])}</code>, or Rebuild the project.
         </p>
       )}
@@ -136,7 +142,7 @@ export function FixBlock({ id, check }) {
             copyLabel={acceptRemoves ? 'Copy added lines' : undefined}
           />
           {acceptRemoves && <p className="muted small">Remove the lines marked −, then add the lines marked +.</p>}
-          {c && (
+          {c && admin && (
             <p className="muted small">
               <a className="btn-link ghost small-btn" href={composeHref(c.project, { fix: { container: id, check, accept: true } })}>Edit in compose</a>{' '}
               to add the label in the file.

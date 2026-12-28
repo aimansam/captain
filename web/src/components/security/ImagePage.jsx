@@ -8,9 +8,11 @@ import { AppliedNote, useApplyPatch } from './AppliedNote.jsx';
 import CopyButton from '../layout/CopyButton.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
 import { href } from '../../router.js';
+import { useAccess } from '../../hooks/useAccess.js';
 
 // One image on its own page: findings, packages to upgrade and updates, one at a time.
 export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck, onRebuild, onLog }) {
+  const { scan } = useAccess();
   const [view, setView] = useState('findings');
   const { detail, error, compare, patch, reload } = useImageDetail(
     image.imageId, `${image.status}|${image.scannedAt}|${image.update?.status}|${image.update?.checkedAt}`,
@@ -66,7 +68,7 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
           <Exposure e={image.exposure} />
           <UpdateBadge u={image.update} />
           <a className="btn-link ghost" href={href('patch', image.imageId)}>Patch</a>
-          <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>
+          {scan && <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>}
         </div>
         <p className="muted small img-meta">
           Used by {image.containers.join(', ')} · {fmtBytes(image.size)}
@@ -119,8 +121,8 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
             readOnly={readOnly}
             onPatch={patch}
             onLog={onLog}
-            onScan={onScan}
-            onCheck={onCheck}
+            onScan={scan ? onScan : null}
+            onCheck={scan ? onCheck : null}
             onView={() => setView('update')}
           />
         )}

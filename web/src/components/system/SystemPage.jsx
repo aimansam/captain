@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, fmtBytes, UnauthorizedError } from '../../api.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { activityCounts, ACTIVITY_GROUPS, backupSummary, diskParts, filterActivity } from '../../system.js';
 import { StatStrip } from '../layout/TopBar.jsx';
@@ -68,12 +69,13 @@ function Docker({ d }) {
 }
 
 function Captain({ c }) {
+  const { admin } = useAccess();
   return (
     <section className="panel">
       <div className="panel-head">
         <h2>Captain</h2>
         <span className="muted small">{c.version ? `version ${c.version}` : 'a development build'}</span>
-        <a className="btn-link ghost small-btn" href={href('settings')}>Settings</a>
+        {admin && <a className="btn-link ghost small-btn" href={href('settings')}>Settings</a>}
         <a className="ghost small-btn" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
       </div>
       <dl className="facts">
@@ -133,7 +135,8 @@ function RestoreDialog({ summary, onRestore, onClose, busy, error }) {
   );
 }
 
-function Backup({ readOnly }) {
+function Backup() {
+  const { blocked } = useAccess();
   const [summary, setSummary] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -169,7 +172,7 @@ function Backup({ readOnly }) {
       </p>
       <div className="backup-actions">
         <a className="btn-link" href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download backup</a>
-        <button className="ghost" disabled={readOnly} title={readOnly ? 'Captain is read-only' : undefined} onClick={() => input.current?.click()}>Restore…</button>
+        <button className="ghost" disabled={Boolean(blocked)} title={blocked} onClick={() => input.current?.click()}>Restore…</button>
         <input ref={input} type="file" accept="application/json,.json" hidden onChange={pick} />
       </div>
       {done && (
@@ -291,8 +294,8 @@ export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
         </div>
         <div className="sys-col">
           <Captain c={captain} />
-          <div id="sys-updates" className="sys-anchor"><UpdatePanel readOnly={readOnly} onUnauthorized={onUnauthorized} /></div>
-          <Backup readOnly={readOnly} />
+          <div id="sys-updates" className="sys-anchor"><UpdatePanel onUnauthorized={onUnauthorized} /></div>
+          <Backup />
         </div>
       </div>
       <div id="sys-activity" className="sys-anchor"><Activity readOnly={readOnly} onUnauthorized={onUnauthorized} group={group} /></div>

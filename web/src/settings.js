@@ -6,6 +6,7 @@ export const SETTINGS_TABS = [
   { key: 'general', label: 'General', groups: ['scanning', 'updates', 'activity'] },
   { key: 'patching', label: 'Patching', groups: ['patching'] },
   { key: 'access', label: 'Access', groups: ['access', 'tokens'] },
+  { key: 'users', label: 'Users', groups: [] },
   { key: 'notifications', label: 'Notifications', groups: ['notifications'] },
   { key: 'container', label: 'Container', groups: [] },
 ];

@@ -23,7 +23,8 @@ const json = async (path, options) => (await request(path, options)).json();
 
 export const api = {
   me: () => json('/me'),
-  login: (password) => json('/login', { method: 'POST', body: JSON.stringify({ password }) }),
+  // Without a name it is the main password, an admin's.
+  login: (name, password) => json('/login', { method: 'POST', body: JSON.stringify({ name, password }) }),
   logout: () => json('/logout', { method: 'POST' }),
   setup: (code, password) => json('/setup', { method: 'POST', body: JSON.stringify({ code, password }) }),
   containers: () => json('/containers'),
@@ -41,6 +42,12 @@ export const api = {
   settings: () => json('/settings'),
   saveSettings: (changes) => json('/settings', { method: 'PUT', body: JSON.stringify({ changes }) }),
   changePassword: (current, next) => json('/settings/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
+  // An account's own password; the main one is changePassword.
+  changeOwnPassword: (current, next) => json('/account/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
+  users: () => json('/settings/users'),
+  addUser: (body) => json('/settings/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id, body) => json(`/settings/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  removeUser: (id) => json(`/settings/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   setOnboarding: (done) => json('/settings/onboarding', { method: 'PUT', body: JSON.stringify({ done }) }),
   containerSettings: () => json('/settings/container'),
   containerSettingsPreview: (body) => json('/settings/container/preview', { method: 'POST', body: JSON.stringify(body) }),

@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
 
-/** The fields for a new password: current, new and again. Calls onDone after it's changed. */
-export function PasswordForm({ onDone, disabled, submitLabel = 'Change password', extra = null }) {
+/**
+ * The fields for a new password: current, new and again. `change` saves it (the main password's
+ * by default), then onDone is called.
+ */
+export function PasswordForm({ onDone, change = api.changePassword, disabled, submitLabel = 'Change password', extra = null }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -15,7 +18,7 @@ export function PasswordForm({ onDone, disabled, submitLabel = 'Change password'
     setBusy(true);
     setError('');
     try {
-      const r = await api.changePassword(current, next);
+      const r = await change(current, next);
       setCurrent(''); setNext(''); setAgain('');
       onDone?.(r);
     } catch (err) {
@@ -51,14 +54,14 @@ export default function PasswordPanel({ data, readOnly, onChanged }) {
   return (
     <section className="panel" id="settings-password">
       <div className="panel-head">
-        <h2>Sign-in password</h2>
+        <h2>Main password</h2>
         <span className="muted small">
           {p.changedHere ? `set here${p.changedAt ? ` on ${new Date(p.changedAt).toLocaleDateString()}` : ''}` : <>from <code>ADMIN_PASSWORD</code> in <code>.env</code></>}
         </span>
       </div>
       {data.demo ? <p className="muted small">The demo’s password stays <code>demo</code>.</p> : (
         <>
-          <p className="small">Changing it signs out every other browser. It’s stored hashed in Captain’s data; <code>ADMIN_PASSWORD</code> in <code>.env</code> stops working.</p>
+          <p className="small">It signs in without a name, always as an admin; give other people <a href="#/settings/users">a user of their own</a>. Changing it signs out every other browser that used it. It’s stored hashed in Captain’s data; <code>ADMIN_PASSWORD</code> in <code>.env</code> stops working.</p>
           <PasswordForm disabled={readOnly} onDone={() => { setDone(true); onChanged?.(); }} />
           {done && <p className="ok-text small" role="status">Password changed. Other browsers have to sign in again.</p>}
           <p className="muted small">
