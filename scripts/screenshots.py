@@ -2,6 +2,10 @@
 
     docker run -d --rm --name captain-demo -p 8788:8787 -e DEMO=true ghcr.io/aimansam/captain:latest
     python3 -I scripts/screenshots.py http://localhost:8788 docs
+
+Only the social preview, from the security-score.png already in docs (no demo needed):
+
+    python3 -I scripts/screenshots.py social docs
 """
 import base64
 import io
@@ -14,6 +18,7 @@ from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8788"
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "docs")
 OUT.mkdir(parents=True, exist_ok=True)
+WEB = Path(__file__).resolve().parent.parent / "web"
 
 W, H = 1280, 860
 ROW = ".cgroup .crow"
@@ -255,23 +260,42 @@ def demo_gif(browser):
     )
 
 
+def data_uri(path, mime):
+    return f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode()}"
+
+
 def social_preview(browser):
-    shot = base64.b64encode((OUT / "security-score.png").read_bytes()).decode()
-    html = f"""<html><body style="margin:0;width:1280px;height:640px;overflow:hidden;
-      background:linear-gradient(135deg,#0d1117 0%,#12233f 100%);font-family:Inter,system-ui,sans-serif;color:#e6edf3">
-      <div style="position:absolute;left:64px;top:110px;width:540px">
-        <div style="font-size:84px;font-weight:700;letter-spacing:-2px">Captain</div>
-        <div style="font-size:34px;line-height:1.25;margin-top:18px;color:#e6edf3;font-weight:600">
-          Secure your Docker containers.</div>
-        <div style="font-size:24px;line-height:1.35;margin-top:14px;color:#9db4d3">
-          Audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard.</div>
-        <div style="margin-top:30px;font-size:22px;color:#4c8dff">audit · scan · fix · clean up</div>
+    """1280x640, for link previews: GitHub's repository settings and the website's og:image."""
+    shot = data_uri(OUT / "security-score.png", "image/png")
+    logo = data_uri(WEB / "public/favicon.svg", "image/svg+xml")
+    font = data_uri(WEB / "src/assets/fonts/InterVariable.woff2", "font/woff2")
+    html = f"""<html><head><style>
+      @font-face {{ font-family: Inter; src: url({font}) format("woff2"); font-weight: 100 900; }}
+      body {{ margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative; color: #e6edf3;
+        background: linear-gradient(135deg, #0d1117 0%, #12233f 100%); font-family: Inter, sans-serif; }}
+      .text {{ position: absolute; left: 64px; top: 0; width: 530px; height: 640px;
+        display: flex; flex-direction: column; justify-content: center; }}
+      .brand {{ display: flex; align-items: center; gap: 20px; font-size: 76px; font-weight: 750; letter-spacing: -2.5px; }}
+      .brand img {{ width: 84px; height: 84px; }}
+      .head {{ font-size: 38px; line-height: 1.2; font-weight: 650; letter-spacing: -.8px; margin-top: 30px; }}
+      .sub {{ font-size: 25px; line-height: 1.4; color: #a9bbd3; margin-top: 18px; }}
+      .url {{ font-size: 24px; font-weight: 600; color: #60a5fa; margin-top: 32px; }}
+      .shot {{ position: absolute; left: 650px; top: 76px; width: 1100px; border-radius: 14px;
+        border: 1px solid #2a313c; box-shadow: 0 30px 80px rgba(0, 0, 0, .6); }}
+      </style></head><body>
+      <div class="text">
+        <div class="brand"><img src="{logo}" alt="">Captain</div>
+        <div class="head">Secure your Docker containers from one small dashboard</div>
+        <div class="sub">See what to fix first, and fix it in the same place. Self-hosted and open source.</div>
+        <div class="url">captain.aimansam.my</div>
       </div>
-      <img src="data:image/png;base64,{shot}" style="position:absolute;left:640px;top:90px;width:1100px;
-        border-radius:14px;border:1px solid #2a313c;box-shadow:0 30px 80px rgba(0,0,0,.6)"/>
+      <img class="shot" src="{shot}" alt="">
       </body></html>"""
     page = browser.new_page(viewport={"width": 1280, "height": 640})
     page.set_content(html)
+    page.evaluate("document.fonts.ready")
+    if not page.evaluate("[...document.fonts].some((f) => f.status === 'loaded')"):
+        raise SystemExit("the Inter font didn't load")
     page.wait_for_timeout(300)
     page.screenshot(path=OUT / "social-preview.png")
     page.close()
@@ -279,8 +303,9 @@ def social_preview(browser):
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    static_shots(browser)
+    if BASE != "social":
+        static_shots(browser)
+        demo_gif(browser)
     social_preview(browser)
-    demo_gif(browser)
     browser.close()
 print("done:", sorted(x.name for x in OUT.iterdir()))
