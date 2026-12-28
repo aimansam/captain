@@ -5,7 +5,8 @@ import { CveTable } from './CveTable.jsx';
 import { Counts, Exposure, imageName } from './ImageBits.jsx';
 import { Packages, ScanChanges, UpdateBadge, UpdateSection, useImageDetail } from './ImageFix.jsx';
 import { AppliedNote, useApplyPatch } from './AppliedNote.jsx';
-import { CopyButton, ScanChangeChips } from './Remedy.jsx';
+import CopyButton from '../layout/CopyButton.jsx';
+import { ScanChangeChips } from './Remedy.jsx';
 import { href } from '../../router.js';
 
 // One image on its own page: findings, packages to upgrade and updates, one at a time.

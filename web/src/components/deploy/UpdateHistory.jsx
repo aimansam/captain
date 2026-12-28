@@ -1,6 +1,6 @@
 import { ago } from '../../api.js';
 import { groupByDay } from '../../days.js';
-import { CopyButton } from '../security/Remedy.jsx';
+import CopyButton from '../layout/CopyButton.jsx';
 
 /**
  * Recent actions (updates, rebuilds, patches, compose edits, cleanup) with their log and rollback.

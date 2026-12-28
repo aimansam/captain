@@ -1013,6 +1013,7 @@ input.wide { width: 100%; max-width: 420px; }
 .set-source { display: flex; align-items: center; gap: 8px; font-size: .857rem; }
 .switch-row, .secret-row, .num-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .secret-row input { flex: 1; min-width: 12em; }
+.secret-note { flex-basis: 100%; }
 .save-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 10px 0 4px; margin-top: 6px; border-top: 1px solid var(--line); background: var(--panel); }
 .save-bar.on { box-shadow: 0 -8px 16px -14px rgba(15, 23, 42, .5); }
 @media (max-width: 700px) { .set-field { grid-template-columns: 1fr; } }

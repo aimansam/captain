@@ -1,4 +1,5 @@
 import { fieldValue, randomToken, sourceLabel } from '../../settings.js';
+import CopyButton from '../layout/CopyButton.jsx';
 
 function Source({ item, onReset, disabled }) {
   const s = sourceLabel(item);
@@ -32,20 +33,21 @@ function Input({ item, value, onChange, disabled, https }) {
   if (item.type === 'secret') {
     const typed = typeof value === 'string' && value !== '';
     const cleared = value === null;
+    // A new token is readable until it's saved: it has to be copied somewhere, and this is the only chance.
+    const newToken = typed && item.kind === 'token';
     return (
       <span className="secret-row">
-        <input id={id} type="password" autoComplete="off" value={typeof value === 'string' ? value : ''} disabled={disabled}
+        <input id={id} type={newToken ? 'text' : 'password'} autoComplete="off" spellCheck={false} className={newToken ? 'mono' : undefined} value={typeof value === 'string' ? value : ''} disabled={disabled}
           placeholder={cleared ? 'will be cleared' : item.set ? 'set: type to replace' : 'not set'}
           onChange={(e) => onChange(e.target.value)} aria-label={item.label} />
         {item.kind === 'token' && (
           <button className="ghost small-btn" disabled={disabled} onClick={() => onChange(randomToken())}>Generate</button>
         )}
-        {typed && item.kind === 'token' && (
-          <button className="ghost small-btn" onClick={() => navigator.clipboard?.writeText(value)}>Copy</button>
-        )}
+        {newToken && <CopyButton text={value} />}
         {item.set && !cleared && (
           <button className="ghost small-btn" disabled={disabled} onClick={() => onChange(null)}>Clear</button>
         )}
+        {newToken && <span className="muted small secret-note">Copy it before you save: Captain never shows it again.</span>}
       </span>
     );
   }

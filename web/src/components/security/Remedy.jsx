@@ -1,36 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { composeHref } from '../../router.js';
+import CopyButton from '../layout/CopyButton.jsx';
 
 // Render `inline code` in catalog and fix text.
 export const Text = ({ children }) => String(children).split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
-
-// navigator.clipboard only exists on HTTPS and localhost; Captain is often opened over plain HTTP on a LAN.
-async function copyText(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  ta.remove();
-  if (!ok) throw new Error('copy failed');
-}
-
-export function CopyButton({ text, label = 'Copy' }) {
-  const [state, setState] = useState('');
-  const copy = async () => {
-    try { await copyText(text); setState('Copied'); } catch { setState('Select and copy it'); }
-    setTimeout(() => setState(''), 1600);
-  };
-  return <button className="ghost small-btn" onClick={copy}>{state || label}</button>;
-}
 
 /** A code block with removed (−) and added (+) lines and an optional Copy button. */
 export function Diff({ title, lines, copy, copyLabel, wrap = false }) {
