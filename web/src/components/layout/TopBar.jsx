@@ -25,9 +25,9 @@ export function StatStrip({ items }) {
 
 const SECURITY_TABS = [
   ['overview', 'Overview'],
-  ['config', 'Config checks'],
   ['vulns', 'Vulnerabilities'],
   ['updates', 'Updates'],
+  ['config', 'Config checks'],
   ['changes', 'Changes'],
 ];
 

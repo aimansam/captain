@@ -21,7 +21,7 @@ export function useRoute() {
 export const href = (...parts) => `#/${parts.filter(Boolean).map(encodeURIComponent).join('/')}`;
 export const go = (...parts) => { window.location.hash = href(...parts); };
 
-export const SECURITY_PAGES = ['overview', 'config', 'vulns', 'updates', 'changes'];
+export const SECURITY_PAGES = ['overview', 'vulns', 'updates', 'config', 'changes'];
 // Filters a link can open a page on (image IDs start with sha256:, so these can't clash with one).
 export const PATCH_VIEWS = ['attention', 'patchable', 'progress', 'patched', 'blocked'];
 export const PORT_FILTERS = ['network', 'local', 'conflicts'];

@@ -41,7 +41,7 @@ test('href builds hash paths', () => {
 });
 
 test('SECURITY_PAGES lists the five pages', () => {
-  assert.deepEqual(SECURITY_PAGES, ['overview', 'config', 'vulns', 'updates', 'changes']);
+  assert.deepEqual(SECURITY_PAGES, ['overview', 'vulns', 'updates', 'config', 'changes']);
 });
 
 test('compose editor routes carry an optional proposal and round-trip through composeHref', () => {

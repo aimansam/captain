@@ -4,8 +4,9 @@ import { Anchor, Bandage, Box, FileStack, Gauge, Gear, PanelLeft, Plug, Server, 
 
 const KEY = 'captain-nav';
 
+// Wide, with labels, unless it was narrowed.
 function readWide() {
-  try { return localStorage.getItem(KEY) === 'wide'; } catch { return false; }
+  try { return localStorage.getItem(KEY) !== 'narrow'; } catch { return true; }
 }
 
 function Item({ to, active, icon, label, badge }) {
@@ -19,8 +20,8 @@ function Item({ to, active, icon, label, badge }) {
 }
 
 /**
- * The main navigation: a narrow column of icons (labels on hover) that can be widened to show its
- * labels; the choice is remembered. On phones it becomes a bar along the bottom.
+ * The main navigation: a column of icons with their labels, which can be narrowed to the icons
+ * alone (labels on hover); the choice is remembered. On phones it becomes a bar along the bottom.
  */
 export default function Rail({ page, counts, system, update, admin = true }) {
   const [wide, setWide] = useState(readWide);
