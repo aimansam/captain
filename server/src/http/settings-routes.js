@@ -17,7 +17,7 @@ const missing = () => Object.assign(new Error('not available here'), { status: 5
  * password, whether setup was done, and the settings of Captain's own container (port, address,
  * mounted folders), which the backend changes by recreating Captain. Admins only (see app.js).
  */
-export function createSettingsRoutes({ settings, auth, backend, readOnly = false, demo = false }) {
+export function createSettingsRoutes({ settings, auth, backend, readOnly = false, demo = false, tls = null }) {
   const r = Router();
 
   // Shown after the first sign-in of a new install: not to API tokens or single sign-on users,
@@ -36,6 +36,8 @@ export function createSettingsRoutes({ settings, auth, backend, readOnly = false
     // A container settings change waiting to be confirmed at its new address.
     container: (await backend.captainConfigPending?.()) || null,
     https: req.secure,
+    // Captain's own HTTPS: whether it's on, and the certificate in use.
+    tls: tls ? tls.info() : { on: false },
     readOnly,
     demo,
   });

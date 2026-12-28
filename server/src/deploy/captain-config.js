@@ -140,6 +140,7 @@ export function createCaptainConfig({ docker, dataDir, kit, actionLog, httpError
       selfDir: loaded.me.compose.dir,
       // Docker creates the stacks folder when it's missing, as install.sh does.
       exists: (d) => d === wanted.composeRoot || there.has(d),
+      browserHost: typeof body.browserHost === 'string' ? body.browserHost : '',
     });
     const missing = Array.isArray(wanted.stacks) ? wanted.stacks.filter((d) => !there.has(d)) : [];
     return { loaded, current, wanted, p, missing };
@@ -157,8 +158,8 @@ export function createCaptainConfig({ docker, dataDir, kit, actionLog, httpError
       mounts: p.mounts,
       missing,
       addressChanged: p.addressChanged,
-      from: { port: current.port, bind: current.bind },
-      to: { port: wanted.port, bind: wanted.bind },
+      from: { port: current.port, bind: current.bind, https: current.https },
+      to: { port: wanted.port, bind: wanted.bind, https: wanted.https },
       hash: { compose: sha256(loaded.composeText), env: sha256(loaded.envText) },
       nothing: !p.changes.length && p.composeText === loaded.composeText,
     };
@@ -197,12 +198,12 @@ export function createCaptainConfig({ docker, dataDir, kit, actionLog, httpError
       me: loaded.me, items, detail,
       record: {
         changes: p.changes, addressChanged: p.addressChanged, undo: false,
-        from: { port: current.port, bind: current.bind }, to: { port: wanted.port, bind: wanted.bind },
+        from: { port: current.port, bind: current.bind, https: current.https }, to: { port: wanted.port, bind: wanted.bind, https: wanted.https },
         files: { compose: loaded.composeFile, env: loaded.envFile },
         backups: { compose: items[0].backup, env: items[1].backup },
       },
     });
-    return { ...started, addressChanged: p.addressChanged, to: { port: wanted.port, bind: wanted.bind }, confirmSec: CONFIRM_SEC };
+    return { ...started, addressChanged: p.addressChanged, to: { port: wanted.port, bind: wanted.bind, https: wanted.https }, confirmSec: CONFIRM_SEC };
   }
 
   // Puts back the copies kept before the last change, and recreates Captain with them.

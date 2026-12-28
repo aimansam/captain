@@ -8,6 +8,9 @@ import {
 } from '../../settings.js';
 
 const GIVE_UP_MS = 5 * 60_000;
+// The certificate also covers the address this page is open at: inside its container, Captain
+// can't see the host's addresses.
+const withHost = (body) => ({ ...body, browserHost: window.location.hostname });
 
 /** Port, address, mounted projects, stacks folder and compose editing: shared with the setup wizard. */
 export function ContainerFields({ info, form, setForm, disabled, only = null }) {
@@ -35,6 +38,10 @@ export function ContainerFields({ info, form, setForm, disabled, only = null }) 
                 onChange={(e) => set({ bindCustom: e.target.value })} aria-label="Address to listen on" />
             )}
           </div>
+          <label className="cfg-check">
+            <input type="checkbox" checked={form.https} disabled={disabled} onChange={(e) => set({ https: e.target.checked })} />
+            Serve HTTPS with Captain’s own certificate <span className="muted small">(browsers ask once to trust it: see Access)</span>
+          </label>
         </>
       )}
       {show('projects') && (
@@ -96,13 +103,13 @@ export function ReviewContainer({ body, onClose, onStarted, demo }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api.containerSettingsPreview(body).then(setP, (e) => setError(e.message));
+    api.containerSettingsPreview(withHost(body)).then(setP, (e) => setError(e.message));
   }, [body]);
   const apply = async () => {
     setBusy(true);
     setError('');
     try {
-      onStarted(await api.containerSettingsApply({ ...body, hash: p.hash }), p);
+      onStarted(await api.containerSettingsApply({ ...withHost(body), hash: p.hash }), p);
     } catch (e) { setError(e.message); setBusy(false); }
   };
   const next = p && addressFor({ protocol: window.location.protocol, hostname: window.location.hostname, ...p.to });
@@ -216,7 +223,7 @@ export default function ContainerPanel({ readOnly, demo, onUnauthorized, onAppli
       {info?.available && form && (
         <>
           <p className="muted small">
-            Now: port <code>{info.config.port}</code>{info.config.bind ? <> on <code>{info.config.bind}</code></> : ' on every address'}, projects: {stacksSummary(info.config.stacks, info.detected)}
+            Now: {info.config.https ? 'https' : 'http'} on port <code>{info.config.port}</code>{info.config.bind ? <> on <code>{info.config.bind}</code></> : ' on every address'}, projects: {stacksSummary(info.config.stacks, info.detected)}
             {info.mounted.length > 0 && <> ({info.mounted.map((m) => m.path).join(', ')} mounted{info.mounted.every((m) => !m.rw) ? ' read-only' : ''})</>}.
           </p>
           <ContainerFields info={info} form={form} setForm={setForm} disabled={blocked || Boolean(started)} />

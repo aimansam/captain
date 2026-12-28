@@ -4,6 +4,7 @@ import { dirtyTabs, draftChanges, groupItems, groupsOnTab } from '../../settings
 import { LiveGroups, SaveBar } from './LiveSettings.jsx';
 import PasswordPanel from './PasswordPanel.jsx';
 import ContainerPanel from './ContainerPanel.jsx';
+import HttpsPanel from './HttpsPanel.jsx';
 
 function HostOnly({ host }) {
   return (
@@ -107,6 +108,7 @@ export default function SettingsPage({ tab = 'general', readOnly, demo, onUnauth
     <div className="settings-page">
       {readOnly && <p className="note">Captain is in read-only mode: settings can be looked at, not changed.</p>}
       {tab === 'access' && <PasswordPanel data={data} readOnly={readOnly} onChanged={load} />}
+      {tab === 'access' && <HttpsPanel tls={data.tls} https={data.https} />}
       {live}
       {here.length > 0 && bar}
       {tab === 'general' && <FirstSetup onboarding={data.onboarding} readOnly={readOnly} onSetup={onSetup} />}

@@ -19,6 +19,11 @@ services:
       TRIVY_DB_REPOSITORY: ${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: ${COPA_BUILDKIT_ADDR:-}
       # Passed on only when set in .env; when it isn't, Captain uses its default.
+      HTTPS:
+      HTTPS_HOSTS:
+      HTTPS_EXTRA_HOSTS:
+      HTTPS_CERT_FILE:
+      HTTPS_KEY_FILE:
       MIN_FREE_DISK_MB:
       DEPLOY_HEALTH_CHECK:
       DEPLOY_HEALTH_TIMEOUT_SEC:

@@ -12,7 +12,7 @@ export const INSTALL_MARKER = '.captain-install';
 export const IMAGE = 'ghcr.io/aimansam/captain';
 export const NAME = 'captain';
 // The .env keys this changes. Nothing else in .env (the password, the session key) is touched.
-export const CONFIG_KEYS = ['PORT', 'BIND', 'STACKS', 'COMPOSE_ROOT', 'COMPOSE_EDIT'];
+export const CONFIG_KEYS = ['PORT', 'BIND', 'STACKS', 'COMPOSE_ROOT', 'COMPOSE_EDIT', 'HTTPS'];
 
 const BAD_PATH = /[,:"\\$]/;
 
@@ -85,6 +85,11 @@ export function installCompose({ bind = '', mounts = [], edit = true } = {}) {
     '      TRIVY_DB_REPOSITORY: ${TRIVY_DB_REPOSITORY:-}',
     '      COPA_BUILDKIT_ADDR: ${COPA_BUILDKIT_ADDR:-}',
     "      # Passed on only when set in .env; when it isn't, Captain uses its default.",
+    '      HTTPS:',
+    '      HTTPS_HOSTS:',
+    '      HTTPS_EXTRA_HOSTS:',
+    '      HTTPS_CERT_FILE:',
+    '      HTTPS_KEY_FILE:',
     '      MIN_FREE_DISK_MB:',
     '      DEPLOY_HEALTH_CHECK:',
     '      DEPLOY_HEALTH_TIMEOUT_SEC:',
@@ -116,7 +121,7 @@ export function installCompose({ bind = '', mounts = [], edit = true } = {}) {
   ].join('\n');
 }
 
-/** The settings as .env has them: { port, bind, stacks: 'auto'|'none'|[dirs], composeRoot, composeEdit, readOnly }. */
+/** The settings as .env has them: { port, bind, stacks: 'auto'|'none'|[dirs], composeRoot, composeEdit, https, readOnly }. */
 export function currentConfig(envText) {
   const stacks = envGet(envText, 'STACKS');
   const port = Number(envGet(envText, 'PORT') || 8787);
@@ -126,8 +131,26 @@ export function currentConfig(envText) {
     stacks: stacks === 'auto' ? 'auto' : !stacks ? 'none' : stacks.split(',').filter(Boolean),
     composeRoot: envGet(envText, 'COMPOSE_ROOT') || '',
     composeEdit: envGet(envText, 'COMPOSE_EDIT') === 'true',
+    https: envGet(envText, 'HTTPS') === 'true',
     readOnly: envGet(envText, 'READ_ONLY') === 'true',
   };
+}
+
+const HOST_NAME = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$|^[0-9A-Fa-f:.]+$/;
+
+/**
+ * HTTPS_HOSTS with more names added: the address Captain is bound to, when that's one address of
+ * the host, and the one the browser opened Captain at. Junk and loopback names are left out.
+ */
+export function hostsWith(hosts, ...more) {
+  const list = String(hosts || '').split(',').map((h) => h.trim()).filter(Boolean);
+  for (const raw of more) {
+    const h = String(raw || '').trim().replace(/^\[|\]$/g, '').toLowerCase();
+    if (!h || h.length > 253 || !HOST_NAME.test(h) || list.includes(h)) continue;
+    if (h === 'localhost' || h.startsWith('127.') || h === '::1' || h === '0.0.0.0' || h === '::') continue;
+    list.push(h);
+  }
+  return list.join(',');
 }
 
 const folderProblem = (d, what) => {
@@ -174,6 +197,10 @@ export function validConfig(body = {}, current) {
     if (typeof body.composeEdit !== 'boolean') return { error: 'composeEdit must be true or false' };
     c.composeEdit = body.composeEdit;
   }
+  if ('https' in body) {
+    if (typeof body.https !== 'boolean') return { error: 'https must be true or false' };
+    c.https = body.https;
+  }
   return { config: c };
 }
 
@@ -186,7 +213,7 @@ export function validConfig(body = {}, current) {
  * @param o.exists       (dir) => whether the folder is there on the host
  * @returns { envText, composeText, mounts, changes: [{ key, from, to }], addressChanged }
  */
-export function planConfig({ envText, wanted, detected = [], selfDir = '', exists = () => true }) {
+export function planConfig({ envText, wanted, detected = [], selfDir = '', exists = () => true, browserHost = '' }) {
   const before = currentConfig(envText);
   const values = {
     PORT: String(wanted.port),
@@ -194,13 +221,22 @@ export function planConfig({ envText, wanted, detected = [], selfDir = '', exist
     STACKS: wanted.stacks === 'auto' ? 'auto' : wanted.stacks === 'none' ? '' : wanted.stacks.join(','),
     COMPOSE_ROOT: wanted.composeRoot,
     COMPOSE_EDIT: wanted.composeEdit ? 'true' : 'false',
+    HTTPS: wanted.https ? 'true' : 'false',
   };
+  // The certificate covers the address Captain is bound to, as install.sh does, and the one the
+  // browser has it open at: inside its container Captain can't see the host's addresses.
+  const keys = [...CONFIG_KEYS];
+  if (wanted.https) {
+    values.HTTPS_HOSTS = hostsWith(envGet(envText, 'HTTPS_HOSTS'), wanted.bind, browserHost);
+    keys.push('HTTPS_HOSTS');
+  }
   let next = envText;
   const changes = [];
-  for (const key of CONFIG_KEYS) {
+  for (const key of keys) {
     const from = envGet(envText, key);
-    // Unchanged, or missing and wanted empty (install.sh reads a missing key as empty).
-    if ((from ?? '') === values[key]) continue;
+    // Unchanged, or missing and wanted empty or off (install.sh reads a missing key as empty, and
+    // Captain a missing HTTPS as off).
+    if ((from ?? '') === values[key] || (from == null && key === 'HTTPS' && values[key] === 'false')) continue;
     next = envSet(next, key, values[key]);
     changes.push({ key, from: from ?? '', to: values[key] });
   }
@@ -215,7 +251,7 @@ export function planConfig({ envText, wanted, detected = [], selfDir = '', exist
     composeText: installCompose({ bind: wanted.bind, mounts, edit }),
     mounts,
     changes,
-    addressChanged: wanted.port !== before.port || wanted.bind !== before.bind,
+    addressChanged: wanted.port !== before.port || wanted.bind !== before.bind || wanted.https !== before.https,
   };
 }
 
@@ -291,9 +327,10 @@ exit 0
 `;
 
 /** The address to open Captain at after a change, from the page's own host. */
-export function addressFor({ protocol = 'http:', hostname = 'localhost', bind = '', port = 8787 } = {}) {
+export function addressFor({ protocol = 'http:', hostname = 'localhost', bind = '', port = 8787, https = null } = {}) {
   const host = !bind || bind === '0.0.0.0' || bind === '::' ? hostname
     : bind.startsWith('127.') || bind === '::1' ? 'localhost'
       : bind.includes(':') ? `[${bind}]` : bind;
-  return `${protocol}//${host}:${port}`;
+  const scheme = https == null ? protocol : https ? 'https:' : 'http:';
+  return `${scheme}//${host}:${port}`;
 }

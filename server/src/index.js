@@ -3,6 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import { listen } from './http/listen.js';
+import { certificateNames, ensureCertificate, ownCertificate } from './core/tls.js';
 import { parseTrustProxy } from './http/auth.js';
 import { createSettings } from './core/settings.js';
 import { codeLine, createFirstRun } from './core/first-run.js';
@@ -48,6 +50,25 @@ settings.applyToEnv();
 const firstRun = createFirstRun({ dataDir: demo ? null : dataDir });
 
 const backend = demo ? await import('./demo.js') : await import('./docker.js');
+
+// HTTPS=true: Captain serves HTTPS itself, with its own certificate (core/tls.js) or one given in
+// HTTPS_CERT_FILE and HTTPS_KEY_FILE. Plain HTTP to the same port is sent to https://. The demo
+// stays plain HTTP.
+const httpsOn = !demo && process.env.HTTPS === 'true';
+function loadCertificate() {
+  const certFile = process.env.HTTPS_CERT_FILE || '';
+  const keyFile = process.env.HTTPS_KEY_FILE || '';
+  if (certFile || keyFile) return ownCertificate({ certFile, keyFile });
+  return ensureCertificate({
+    dir: path.join(dataDir, 'tls'),
+    names: certificateNames(process.env.HTTPS_HOSTS, process.env.HTTPS_EXTRA_HOSTS),
+  });
+}
+let tls = null;
+if (httpsOn) {
+  try { tls = loadCertificate(); } catch (e) { fail(`HTTPS: ${e.message}`); }
+}
+const tlsInfo = () => (tls ? { on: true, download: Boolean(tls.caPem), ...tls.status } : { on: false });
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 const app = createApp({
@@ -56,18 +77,37 @@ const app = createApp({
   backend,
   demo,
   readOnly: process.env.READ_ONLY === 'true',
-  secureCookie: () => process.env.SECURE_COOKIE === 'true',
+  // Over Captain's own HTTPS the cookie is always secure-only.
+  secureCookie: () => httpsOn || process.env.SECURE_COOKIE === 'true',
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   dataDir,
   settings,
   firstRun,
   webDir: process.env.WEB_DIR || path.resolve(here, '../../web/dist'),
+  tls: { info: tlsInfo, caPem: () => tls?.caPem || null },
 });
 
-app.listen(port, () => {
-  console.log(`captain listening on :${port}${demo ? ' (demo mode)' : ''}${process.env.READ_ONLY === 'true' ? ' (read-only)' : ''}`);
-  // Not set up yet: the code to pick the password with. It's only good until it's used once.
-  if (!demo && !password && !settings.password.isSet()) {
-    console.log(codeLine(firstRun.setupCode()));
-  }
-});
+const listening = await listen({ app, port, tls }).catch((e) => fail(`Can't listen on port ${port}: ${e.message}`));
+console.log(`captain listening on :${port}${httpsOn ? ' (https)' : ''}${demo ? ' (demo mode)' : ''}${process.env.READ_ONLY === 'true' ? ' (read-only)' : ''}`);
+if (tls) {
+  // install.sh prints this, so the browser's first warning can be checked against it.
+  console.log(`HTTPS certificate: ${tls.status.own ? 'your own' : "Captain's own"}, SHA-256 ${tls.status.fingerprint}`);
+  // Renewed a month before it runs out, made again when the names change, and a certificate of
+  // your own is read again (a renewed file is picked up).
+  setInterval(() => {
+    try {
+      const next = loadCertificate();
+      if (next.cert !== tls.cert || next.key !== tls.key) {
+        listening.setCertificate(next);
+        console.log(`HTTPS certificate renewed, valid until ${next.status.validTo}`);
+      }
+      tls = next;
+    } catch (e) {
+      console.error(`HTTPS certificate renewal failed: ${e.message}`);
+    }
+  }, 12 * 3_600_000).unref();
+}
+// Not set up yet: the code to pick the password with. It's only good until it's used once.
+if (!demo && !password && !settings.password.isSet()) {
+  console.log(codeLine(firstRun.setupCode()));
+}

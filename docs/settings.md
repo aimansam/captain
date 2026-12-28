@@ -19,9 +19,9 @@ The **Settings** page (the gear icon, admins only) has five tabs:
 |---|---|
 | **General** | Scans, Trivy database mirrors, release checks, how long Activity is kept, and **Run setup again** |
 | **Patching** | The health check after updates, rebuilds and patch switches, when patched copies need attention, the free disk patching needs, BuildKit |
-| **Access** | The sign-in password, the HTTPS cookie, the reverse proxy, the API tokens |
+| **Access** | The sign-in password, Captain's HTTPS certificate and how to trust it, the HTTPS cookie, the reverse proxy, the API tokens |
 | **Notifications** | The notification webhook and the CI webhook token |
-| **Container** | Captain's own port, address, mounted project folders and stacks folder, and the settings only changed on the host |
+| **Container** | Captain's own port, address, HTTPS, mounted project folders and stacks folder, and the settings only changed on the host |
 
 Each tab has its own address (`#/settings/patching`). Unsaved changes are kept when you switch tabs: a dot marks each tab that has some, and **Save** saves them all.
 
@@ -40,9 +40,9 @@ docker restart captain   # then enter the new setup code from: docker logs capta
 
 ## Captain's container
 
-The **Container** tab changes the port, the address Captain listens on (every address, only this host, or one address), which compose project folders are mounted (every project found, chosen ones, or none), the stacks folder and whether compose files can be edited. These are fixed when Captain's container is made, so they work only for an install made by [`install.sh`](install.md#install-with-the-script), whose files Captain can rewrite the same way.
+The **Container** tab changes the port, the address Captain listens on (every address, only this host, or one address), whether it serves [HTTPS](install.md#https) with its own certificate, which compose project folders are mounted (every project found, chosen ones, or none), the stacks folder and whether compose files can be edited. These are fixed when Captain's container is made, so they work only for an install made by [`install.sh`](install.md#install-with-the-script), whose files Captain can rewrite the same way.
 
-**Review change** shows the `.env` lines and the compose file diff; **Apply** writes both (keeping a copy of each next to them) and recreates Captain through the same helper container as [updates](install.md#updating-captain), which puts both copies back if Captain doesn't come up healthy within 90 seconds. After a new port or address, open Captain at the new address and press **Keep** within 3 minutes; otherwise it goes back to the previous settings by itself. Running `install.sh` again later keeps what you set here.
+**Review change** shows the `.env` lines and the compose file diff; **Apply** writes both (keeping a copy of each next to them) and recreates Captain through the same helper container as [updates](install.md#updating-captain), which puts both copies back if Captain doesn't come up healthy within 90 seconds. After a new port, address or a switch between http and https, open Captain at the new address and press **Keep** within 3 minutes; otherwise it goes back to the previous settings by itself. Running `install.sh` again later keeps what you set here.
 
 ## Configuration reference
 
@@ -62,7 +62,11 @@ docker compose up -d
 |---|---|---|---|
 | `ADMIN_PASSWORD` | none | Access | Sign-in password, at least 8 characters. Without it, Captain prints a one-time setup code in its log and you pick the password on the first visit. A password changed on the Settings page replaces it. |
 | `SESSION_SECRET` | generated | host | Key that signs sessions. Captain makes one on its first start and keeps it in `/data`, so sessions survive restarts. Set it (`openssl rand -hex 32`) only to choose your own. |
-| `SECURE_COOKIE` | `false` | Access | Set `true` when served over HTTPS. |
+| `HTTPS` | `false` (`true` with `install.sh`) | Container | Serve HTTPS on `PORT` with Captain's own certificate; plain http from other machines is redirected. See [HTTPS](install.md#https). |
+| `HTTPS_HOSTS` | none | host | The names and addresses Captain's certificate is made for, comma-separated, besides `localhost` and `127.0.0.1`. `install.sh` writes this host's LAN address and name here on every run. |
+| `HTTPS_EXTRA_HOSTS` | none | host | More names for the certificate, e.g. a DNS name you gave the host (`install.sh --https-host`). |
+| `HTTPS_CERT_FILE`, `HTTPS_KEY_FILE` | none | host | Your own certificate and key (PEM, paths inside the container) instead of Captain's own. Read again twice a day. |
+| `SECURE_COOKIE` | `false` | Access | Set `true` when a reverse proxy or tunnel serves Captain over HTTPS. Not needed with `HTTPS=true`: the cookie is secure anyway. |
 | `TRUST_PROXY` | `false` | Access | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
 | `READ_ONLY` | `false` | host | View-only mode: every action and cleanup is disabled. |
 

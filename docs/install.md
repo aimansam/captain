@@ -1,6 +1,7 @@
 # Install, update and uninstall
 
 - [Install with the script](#install-with-the-script)
+- [HTTPS](#https)
 - [Which folders Captain mounts](#which-folders-captain-mounts)
 - [Install without the script](#install-without-the-script)
 - [Mounting project folders by hand](#mounting-project-folders-by-hand)
@@ -20,7 +21,8 @@ What it does:
 
 - Writes `docker-compose.yml` and a short `.env` to `/opt/captain` (`~/captain` when not root). The `.env` holds only Captain's container settings: port, address, mounted folders. Everything else is set on Captain's [Settings](settings.md) page.
 - Finds your compose projects and mounts their folders (see [below](#which-folders-captain-mounts)), and creates a stacks folder for new projects (`/opt/stacks`, `~/stacks` when not root), so Rebuild and the [Compose tab](compose.md) work straight away.
-- Starts Captain and prints its address and a one-time **setup code**. Open the address, enter the code and pick your password.
+- Turns on [HTTPS](#https) with Captain's own certificate, made for this host's LAN address and name.
+- Starts Captain and prints its address (`https://192.168.1.10:8787`), the certificate's fingerprint and a one-time **setup code**. Open the address, enter the code and pick your password.
 
 If your user can't use Docker, pipe it to `sudo sh` instead. Running the script again upgrades Captain and keeps your settings; run it again after adding a compose project, to mount its folder too.
 
@@ -41,10 +43,31 @@ curl -fsSL https://raw.githubusercontent.com/aimansam/captain/main/scripts/insta
 | `--stacks DIR` | Mount only this folder of compose projects instead of finding them; repeatable. `--stacks auto` goes back to finding them, `--stacks none` mounts none |
 | `--compose-root DIR` | Folder for projects created in the Compose tab (default `/opt/stacks`, `~/stacks` when not root); `--compose-root none` turns it off |
 | `--no-compose-edit` | Mount the project folders read-only: view and Rebuild, but no editing in Captain (`--compose-edit` turns it back on) |
+| `--no-https` | Serve plain http (`--https` turns HTTPS on, also for an install from before 0.15.0) |
+| `--https-host NAME` | Also make the certificate for this name or address, e.g. `captain.home.arpa`; repeatable, `--https-host none` clears them |
 
 Prefer to read a script before running it? Download it first (`curl -fsSLO …/install.sh`), then run `sh install.sh --help`.
 
 The setup code works once, and only someone who can read Captain's log has it. After 5 wrong tries Captain replaces it and prints the new one in its log (`docker logs captain`), so it can't be guessed. That way nobody who reaches the page first can take it over. A short guided setup follows the first sign-in.
+
+## HTTPS
+
+A new install serves HTTPS on its port, so the password and your session never cross the network in the clear. Plain `http://` from another machine is sent on to `https://`; Captain's own health check and `install.sh` still use plain http from inside the container.
+
+There's no certificate to buy or renew: Captain makes its own small certificate authority in its data volume, and with it a certificate for `localhost`, this host's LAN address and its name, which `install.sh` finds again on every run. The certificate is renewed by itself a month before it runs out, and made again when the names change.
+
+**The first visit** shows a browser warning, since the browser doesn't know Captain's authority yet. Either accept it once, after checking that the fingerprint matches the one `install.sh` printed, or trust Captain's authority on the device so there's no warning at all: **Settings → Access → Download Captain's certificate**, with the steps for Windows, macOS, Linux, iPhone and Android beside it. That authority can only vouch for private addresses (`10.x`, `172.16–31.x`, `192.168.x`, `100.64.x`–`100.127.x`, IPv6 ULA) and local names (`localhost`, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, and the names you gave it), so trusting it can't be used to fake any site on the internet. Its key never leaves Captain's data volume.
+
+The fingerprint is in Captain's log too:
+
+```bash
+docker logs captain 2>&1 | grep 'HTTPS certificate'
+```
+
+- **Another name**: reach Captain by a DNS name of your own? Add it with `--https-host captain.home.arpa`. Turning HTTPS on from the Settings page's Container tab adds the address the page is open at.
+- **Your own certificate**: put `HTTPS_CERT_FILE` and `HTTPS_KEY_FILE` (PEM files inside the container; mount them read-only) in `.env` and run `install.sh` again. Captain uses them instead of its own and reads them again twice a day, so a renewed certificate is picked up.
+- **Behind a reverse proxy**: a proxy that already serves HTTPS can keep doing so. Point it at `https://` with certificate checks off (or trusting Captain's authority), or turn Captain's HTTPS off with `--no-https`. A proxy that talks plain http to Captain gets a redirect.
+- **Off**: `--no-https`, or the switch on **Settings → Container**. Installs from before 0.15.0, and `docker run` without `HTTPS=true`, stay on http until you turn it on.
 
 ## Which folders Captain mounts
 

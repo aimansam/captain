@@ -45,7 +45,8 @@ LABEL org.opencontainers.image.title="Captain" \
       org.opencontainers.image.licenses="MIT"
 # Upgrade the base image's packages too, so a rebuild picks up Alpine fixes the base image
 # doesn't have yet.
-RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx
+# openssl makes the certificate Captain serves HTTPS with (HTTPS=true).
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx openssl
 COPY --from=tools /out/trivy /out/copa /usr/local/bin/
 RUN trivy --version && copa --version
 RUN mkdir -p /data

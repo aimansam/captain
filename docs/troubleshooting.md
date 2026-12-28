@@ -4,6 +4,7 @@ Start with the details Captain already has. The affected image's **Debug details
 
 - [Install and update](#install-and-update)
 - [Signing in and the setup code](#signing-in-and-the-setup-code)
+- [HTTPS](#https)
 - [Compose projects and Rebuild](#compose-projects-and-rebuild)
 - [Patching](#patching)
 - [Containers](#containers)
@@ -31,6 +32,15 @@ That's by design: Captain shows newer builds and versions of your images, and wh
 - **Forgot the password**: `docker exec captain node src/reset-password.js`, then `docker restart captain`. Captain then takes `ADMIN_PASSWORD` again if your `.env` has one, or prints a new setup code.
 - **Everyone was signed out**: changing the password signs out every other browser. Sessions otherwise survive restarts, since Captain keeps its session key in `/data`; a new data volume (or a changed `SESSION_SECRET`) signs everyone out.
 - **Locked out behind a reverse proxy**: set `TRUST_PROXY` (see [Settings](settings.md#access-and-sign-in)), or every visitor shares the proxy's address and one person's failed logins block everyone for 15 minutes.
+
+## HTTPS
+
+- **The browser warns "Your connection is not private"**: that's Captain's own certificate, which the browser doesn't know yet. Check its fingerprint against `docker logs captain 2>&1 | grep 'HTTPS certificate'`, then accept it, or trust it on the device: **Settings → Access → Download Captain's certificate**. See [HTTPS](install.md#https).
+- **The warning came back after the host's address changed**: the certificate is made for the address `install.sh` found. Run `install.sh` again: it adds the new address, and Captain makes a new certificate from the same authority, so a device that trusts it needs nothing new.
+- **"The certificate isn't made for this name"** on Settings → Access, or a warning for one name only: add it with `install.sh --https-host NAME`.
+- **A reverse proxy gets a redirect or "Captain is served over HTTPS"**: it talks plain http to Captain. Point it at `https://captain:8787` with certificate checks off, or run `install.sh --no-https`.
+- **`curl` or a script fails**: use `https://`, with `--cacert captain-ca.crt` (from Settings → Access, or `docker cp captain:/data/tls/ca.crt .`), or `-k` to skip the check.
+- **Captain doesn't start with "HTTPS: …"**: with `HTTPS_CERT_FILE`/`HTTPS_KEY_FILE` set, the files must be readable inside the container and the key must belong to the certificate. Remove both to go back to Captain's own.
 
 ## Compose projects and Rebuild
 

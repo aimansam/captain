@@ -161,7 +161,15 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   flag), `captain-config.js` (pure parts of changing Captain's own container settings: install.sh's
   `.env` and compose file, the write and folder scripts), `first-run.js` (the session key kept in
   `/data` when `SESSION_SECRET` isn't set, and the one-time setup code of an install with no
-  password).
+  password), `tls.js` (HTTPS: Captain's own certificate authority in `/data/tls`, name-constrained
+  to private ranges and local suffixes plus the names it was made for, the server certificate it
+  signs and renews, and checking a certificate of the user's own; it runs the `openssl` CLI, which
+  the image has for this).
+- `http/listen.js`: the one listener. With HTTPS it peeks at each connection's first byte and hands
+  TLS to the https server and the rest to an http server that serves loopback (the image's
+  healthcheck, `install.sh`'s probes and the update helper run `fetch('http://127.0.0.1:8787/…')`
+  inside the container, so keep loopback http working) and redirects everyone else with a 308.
+  `setCertificate` swaps a renewed certificate in without a restart.
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
@@ -311,7 +319,16 @@ Web (`web/src/`): React app grouped by feature.
   resetting goes back to it. Secrets are write-only: the API says only whether they are set.
 - `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the SSO settings stay host-only (`HOST_SETTINGS`):
   changing them from the page would undo their point. `SECURE_COOKIE` can only be turned on from a
-  page opened over HTTPS, or nobody could sign in again.
+  page opened over HTTPS, or nobody could sign in again. With `HTTPS=true` the cookie is secure
+  anyway.
+- `HTTPS` is a container setting (`CONFIG_KEYS`): switching it changes Captain's address, so it
+  goes through the reviewed apply and the 3-minute confirm like the port. The certificate's names
+  (`HTTPS_HOSTS`) only ever grow: `install.sh` adds the LAN address, `hostname` and `BIND` on every
+  run, and the Settings page adds `BIND` and the host the browser has Captain open at
+  (`browserHost`), since inside its container Captain can't see the host's addresses. New
+  `install.sh` installs get `HTTPS='true'`; an `.env` without `HTTPS` is http, and must not show up
+  as a change to review. `GET /api/https/ca.crt` is public (it is a certificate, not a secret), so a
+  phone can fetch it before signing in. The CA key never leaves `/data/tls` (0600, folder 0700).
 - A password set on the page is stored hashed; sessions are signed with it, so changing it signs
   out everyone else, and changing it needs the current one (rate limited like sign-in).
 - No `.env` is needed. Without `ADMIN_PASSWORD` and with no password set on the page, Captain is

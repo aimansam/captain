@@ -44,6 +44,12 @@ Options:
   --no-compose-edit Mount the folders read-only: compose files can be viewed and
                     rebuilt but not edited or created in Captain. --compose-edit
                     turns editing back on. (default: editing on)
+  --no-https        Serve plain HTTP. --https turns HTTPS back on. (default: HTTPS
+                    with Captain's own certificate for new installs; installs from
+                    before 0.15.0 keep HTTP until you pass --https)
+  --https-host NAME Also put this name or address in Captain's certificate, e.g.
+                    captain.home.arpa (repeat for more; --https-host none clears
+                    them). This host's LAN address and name are put in it anyway.
   -h, --help        Show this help
 
 Run it again to upgrade or to change an option; options you leave out keep their value.
@@ -86,6 +92,12 @@ build_contexts() { # PROJECT DIR FILES (comma-separated): print the build contex
   ) | sed -n 's/^ *"context": "\(\/[^"\\]*\)",\{0,1\}$/\1/p'
 }
 
+lan_address() { # print this host's LAN address, if it has one
+  a=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+  [ -n "$a" ] || a=$(hostname -I 2>/dev/null | awk '{print $1}')
+  printf %s "$a"
+}
+
 mount_list() { # read folders, one per line; print the ones to mount, comma-separated
   # Folders inside one already listed are covered by it; /, Captain's own folder, folders that
   # aren't there and paths that would break the compose file are skipped.
@@ -100,6 +112,7 @@ mount_list() { # read folders, one per line; print the ones to mount, comma-sepa
 
 main() {
   dir='' port='' bind='' password='' version='' read_only='' compose_edit='' stacks='' stacks_set='' croot=''
+  https='' extra_hosts='' extra_set=''
   while [ $# -gt 0 ]; do
     case $1 in --*=*) opt=${1%%=*} val=${1#*=}; shift; set -- "$opt" "$val" "$@" ;; esac
     case $1 in
@@ -107,7 +120,9 @@ main() {
       --read-only) read_only=true; shift; continue ;;
       --compose-edit) compose_edit=true; shift; continue ;;
       --no-compose-edit) compose_edit=false; shift; continue ;;
-      --dir | --port | --bind | --password | --version | --stacks | --compose-root)
+      --https) https=true; shift; continue ;;
+      --no-https) https=false; shift; continue ;;
+      --dir | --port | --bind | --password | --version | --stacks | --compose-root | --https-host)
         [ $# -ge 2 ] || die "$1 needs a value" ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -119,6 +134,7 @@ main() {
       --version) version=${2#v} ;;
       --stacks) stacks="${stacks:+$stacks,}$2"; stacks_set=1 ;;
       --compose-root) croot=$2 ;;
+      --https-host) extra_hosts="${extra_hosts:+$extra_hosts,}$2"; extra_set=1 ;;
     esac
     shift 2
   done
@@ -142,6 +158,11 @@ main() {
     [ -d "$s" ] || die "--stacks folder not found: $s"
   done
   IFS=$old_ifs
+  case ,$extra_hosts, in
+    ,none,) extra_hosts='' ;;
+    *,none,*) die "--https-host none can't be mixed with names" ;;
+    *[!A-Za-z0-9.:,-]*) die "--https-host takes a host name or an IP address: $extra_hosts" ;;
+  esac
   case $croot in
     '' | none) ;;
     / | */) die "--compose-root needs a folder other than /, without a trailing slash" ;;
@@ -222,6 +243,10 @@ COMPOSE_ROOT='$default_root'
 # (each save is reviewed, checked and can be undone). false: mounted read-only.
 COMPOSE_EDIT='true'
 READ_ONLY='false'
+# true: HTTPS with Captain's own certificate (or yours: HTTPS_CERT_FILE and HTTPS_KEY_FILE).
+# HTTPS_HOSTS: the names it's made for, found again on every run of install.sh;
+# HTTPS_EXTRA_HOSTS: more of them, from --https-host.
+HTTPS='true'
 EOF
   fi
   [ -z "$password" ] || env_set ADMIN_PASSWORD "$password"
@@ -232,6 +257,18 @@ EOF
   [ -z "$compose_edit" ] || env_set COMPOSE_EDIT "$compose_edit"
   [ -z "$stacks_set" ] || env_set STACKS "$stacks"
   case $croot in '') ;; none) env_set COMPOSE_ROOT '' ;; *) env_set COMPOSE_ROOT "$croot" ;; esac
+  [ -z "$https" ] || env_set HTTPS "$https"
+  [ -z "$extra_set" ] || env_set HTTPS_EXTRA_HOSTS "$extra_hosts"
+  # The names Captain's certificate is made for: this host's LAN address and name, and the address
+  # Captain is bound to. Inside its container Captain can't see them. Names found before are kept,
+  # as are the ones Captain's Settings page added.
+  hosts=$(env_get HTTPS_HOSTS)
+  for h in "$(lan_address)" "$(hostname 2>/dev/null || true)" "$(env_get BIND)"; do
+    h=$(printf %s "$h" | tr '[:upper:]' '[:lower:]')
+    case $h in '' | localhost | 127.* | ::1 | 0.0.0.0 | :: | *[!a-z0-9.:-]*) continue ;; esac
+    case ,$hosts, in *,"$h",*) ;; *) hosts="${hosts:+$hosts,}$h" ;; esac
+  done
+  [ "$hosts" = "$(env_get HTTPS_HOSTS)" ] || env_set HTTPS_HOSTS "$hosts"
   echo "Installed by Captain's install.sh. uninstall.sh deletes this folder only when this file is here." >"$dir/$MARKER"
 
   # The compose file is rewritten on every run from .env, so upgrades pick up changes to it.
@@ -269,6 +306,11 @@ services:
       TRIVY_DB_REPOSITORY: \${TRIVY_DB_REPOSITORY:-}
       COPA_BUILDKIT_ADDR: \${COPA_BUILDKIT_ADDR:-}
       # Passed on only when set in .env; when it isn't, Captain uses its default.
+      HTTPS:
+      HTTPS_HOSTS:
+      HTTPS_EXTRA_HOSTS:
+      HTTPS_CERT_FILE:
+      HTTPS_KEY_FILE:
       MIN_FREE_DISK_MB:
       DEPLOY_HEALTH_CHECK:
       DEPLOY_HEALTH_TIMEOUT_SEC:
@@ -324,9 +366,7 @@ EOF
 
   port=$(env_get PORT)
   case $bind in
-    '') host=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-        [ -n "$host" ] || host=$(hostname -I 2>/dev/null | awk '{print $1}')
-        [ -n "$host" ] || host=localhost ;;
+    '') host=$(lan_address); [ -n "$host" ] || host=localhost ;;
     127.* | ::1 | localhost) host=localhost ;;
     *:*) host="[$bind]" ;;
     *) host=$bind ;;
@@ -335,7 +375,19 @@ EOF
 
   echo
   printf '%sCaptain%s%s is running.%s\n\n' "$B" "${running:+ $running}" "" "$R"
-  printf '  Open      http://%s:%s\n' "$host" "$port"
+  if [ "$(env_get HTTPS)" = true ]; then
+    printf '  Open      https://%s:%s\n' "$host" "$port"
+    fp=$(docker logs "$NAME" 2>&1 | sed -n 's/^HTTPS certificate: .*SHA-256 \([0-9A-F:]*\).*/\1/p' | tail -n 1)
+    if docker logs "$NAME" 2>&1 | grep 'HTTPS certificate:' | tail -n 1 | grep -q 'your own'; then
+      printf '  HTTPS     your certificate, SHA-256 %s\n' "${fp:-unknown}"
+    else
+      printf '  HTTPS     Captain'"'"'s own certificate: the browser warns until you trust it. Download\n'
+      printf '            it on Settings > Access; its SHA-256 fingerprint is\n'
+      printf '            %s%s%s\n' "$B" "${fp:-unknown}" "$R"
+    fi
+  else
+    printf '  Open      http://%s:%s\n' "$host" "$port"
+  fi
   # Not set up yet (no password anywhere): Captain printed a setup code in its log.
   code=''
   if [ "$(docker exec "$NAME" node -e "fetch('http://127.0.0.1:8787/api/me').then(r=>r.json()).then(j=>console.log(j.setup?'yes':'no')).catch(()=>console.log('no'))" 2>/dev/null)" = yes ]; then
