@@ -149,7 +149,9 @@ cd web && npm test && npm run lint && npm run build
   compose change and creates a project, so a second run on the same demo fails), look at every
   image before committing, and move the mouse off the rail before a shot so no tooltip shows. The
   demo reports Captain's version as the newest release in `CHANGELOG.md`, so the System screenshot
-  stays current without edits.
+  stays current without edits. `screenshots.py social docs` makes only `social-preview.png` (the
+  website's link preview) from `security-score.png`; GitHub's copy is uploaded by hand in the
+  repository settings.
 - After changing `docs/`, `landing/`, `mkdocs.yml` or `scripts/build-site.sh`, run
   `sh scripts/build-site.sh` (the docs build is `--strict`) and look at the result.
 - If testing the local Docker deployment, rebuild and restart:
