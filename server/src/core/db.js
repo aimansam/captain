@@ -42,6 +42,11 @@ export function getDb(dataDir) {
         ON actions(action_key)
         WHERE action_key IS NOT NULL AND status IN ('queued', 'running');
     `);
+    // It holds the API tokens saved on the Settings page. SQLite gives its -wal and -shm files the
+    // database's mode when it makes them; ones from an older version are changed here.
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { fs.chmodSync(path.join(dir, DB_FILE + suffix), 0o600); } catch { /* not there, or a volume without modes */ }
+    }
     databases.set(dir, db);
     return db;
   } catch (e) {

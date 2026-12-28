@@ -139,8 +139,12 @@ docker compose up -d
 API automation can authenticate with `Authorization: Bearer <token>`, using `CAPTAIN_VIEWER_TOKEN` (read-only), `CAPTAIN_OPERATOR_TOKEN` (actions, no restore and no compose files) or `CAPTAIN_ADMIN_TOKEN` (all). **Generate** on the Access tab makes one. Signing in with the password is always admin.
 
 ```bash
-curl -H "Authorization: Bearer $CAPTAIN_VIEWER_TOKEN" http://captain:8787/api/containers
+curl --cacert captain-ca.crt -H "Authorization: Bearer $CAPTAIN_VIEWER_TOKEN" https://192.168.1.10:8787/api/containers
 ```
+
+`captain-ca.crt` is Captain's certificate, from **Settings → Access**. Use `https://` when Captain serves [HTTPS](install.md#https): it answers `http://` with a redirect, after the token was already sent unencrypted. API paths are exact: lower case, with no slash at the end.
+
+Use long random tokens, as **Generate** makes them. After 10 different wrong tokens within 15 minutes, Captain answers every token from that address with 429 until the 15 minutes are over (signing in with the password still works). A script that keeps sending one old token doesn't trigger it.
 
 Single sign-on through an OIDC proxy (Authelia, oauth2-proxy and the like) works by setting `CAPTAIN_SSO_HEADER` (e.g. `X-Forwarded-User`), `CAPTAIN_SSO_TRUST_PROXY=true`, `TRUST_PROXY` and `CAPTAIN_SSO_ROLE`. The proxy must strip that header from client requests: anyone who can reach Captain without going through it could otherwise sign in as anyone.
 

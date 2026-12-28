@@ -18,8 +18,10 @@ server/src/
   index.js / app.js          entry points, HTTP server
   docker.js                  composition root + public backend namespace
   demo.js                    parallel in-memory backend (demo + tests)
-  http/                      routes.js, auth.js (session sign-in, tokens, the first-run setup),
-                             settings-routes.js (Settings page API)
+  http/                      routes.js, auth.js (session sign-in, the first-run setup),
+                             roles.js (API tokens and what each role may do),
+                             listen.js (HTTP and HTTPS on one port), settings-routes.js
+                             (Settings page API)
   core/                      shared stores/helpers: db (SQLite), actions, backup, locks,
                              notify, jobError, policy, system-info (System page),
                              self-update (pure: update plan, helper scripts, pinned edit),

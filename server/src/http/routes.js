@@ -23,7 +23,8 @@ const containerId = (req) => {
 };
 
 export function createRoutes(d) {
-  const r = Router();
+  // Exact paths only: the role rules (roles.js) are written for them.
+  const r = Router({ caseSensitive: true, strict: true });
 
   r.get('/containers', wrap(async (_q, res) => res.json(await d.listContainers())));
   r.get('/templates', wrap(async (_q, res) => res.json({ templates: TEMPLATES })));

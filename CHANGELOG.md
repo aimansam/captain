@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Security: stricter permission checks** for viewer and operator API tokens and single sign-on roles. If you use either, update now, then make new API and webhook tokens. Installs that only use the password aren't affected.
+- **Wrong API and webhook tokens are limited**: 10 different ones within 15 minutes block tokens from that address until the time is over. Signing in with the password isn't affected.
+- **Captain's database is readable by its owner only** (it can hold API tokens saved on the Settings page).
+- API paths are exact now: `/api/containers/` or `/api/Containers` is a 404.
 - **A website** at https://captain.aimansam.my/: a landing page, with the docs moved under [/docs/](https://captain.aimansam.my/docs/). Old docs links are sent on to their new address.
 
 ## 0.15.2
