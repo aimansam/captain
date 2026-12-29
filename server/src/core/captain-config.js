@@ -90,6 +90,7 @@ export function installCompose({ bind = '', mounts = [], edit = true } = {}) {
     '      HTTPS_EXTRA_HOSTS:',
     '      HTTPS_CERT_FILE:',
     '      HTTPS_KEY_FILE:',
+    '      IMAGE_UPDATE_CHECK_HOURS:',
     '      MIN_FREE_DISK_MB:',
     '      DEPLOY_HEALTH_CHECK:',
     '      DEPLOY_HEALTH_TIMEOUT_SEC:',

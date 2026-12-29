@@ -39,6 +39,7 @@ export function imageExposure(names, containersByName) {
 const n = (x) => Number(x) || 0;
 
 // While an image is scanned again, or when that failed, its last finished scan still stands.
+const OLD_SCAN_MS = 7 * 86_400_000;
 const isScanned = (i) => Boolean(i.counts);
 
 /** How urgent an image's findings are: fixable ones weigh most, and more so when it's reachable. */
@@ -102,7 +103,7 @@ export const hasUpdate = (i) => {
   return Boolean(u?.status === 'done' && u.inRegistry !== false && (u.newerBuild || u.candidates?.patch || u.candidates?.minor));
 };
 
-export function computeScore({ checks = [], daemon = {}, images = [] }) {
+export function computeScore({ checks = [], daemon = {}, images = [], now = Date.now() }) {
   const items = { config: [], vulns: [], upkeep: [], daemon: [] };
 
   for (const c of checks) {
@@ -180,6 +181,8 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
     coverage: {
       images: images.length,
       scanned: images.filter(isScanned).length,
+      // Scanned, but so long ago that newer vulnerabilities are missing.
+      oldScans: images.filter((i) => isScanned(i) && i.scannedAt && now - i.scannedAt > OLD_SCAN_MS).length,
       updatesChecked: images.filter((i) => i.update?.checkedAt).length,
     },
   };

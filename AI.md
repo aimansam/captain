@@ -250,7 +250,9 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   and score. The score (`score.js`) must not move while a scan or update check runs, and
   `SCORE_VERSION` goes up when a change moves scores by itself, so its days aren't compared with
   earlier ones. `gradeLimit` holds the grade at B, not the number, while a critical vulnerability
-  can be reached from the network. `finding-alerts.js` sends new high findings to the webhook, each once.
+  can be reached from the network. `refresh.js` scans and checks for updates again by the
+  age of each image's last look, never by a timer since start: Captain restarts often.
+  `finding-alerts.js` sends new high findings to the webhook, each once.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
   revert/apply, tag helpers.
 - `catalog/`: project catalog/promote/rollback and catalog audit.

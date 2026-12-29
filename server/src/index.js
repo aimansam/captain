@@ -24,9 +24,11 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   fail('PORT must be an integer between 1 and 65535');
 }
 
-if (process.env.SCAN_INTERVAL_HOURS !== undefined && process.env.SCAN_INTERVAL_HOURS !== '') {
-  const hours = Number(process.env.SCAN_INTERVAL_HOURS);
-  if (!Number.isFinite(hours) || hours < 0) fail('SCAN_INTERVAL_HOURS must be a non-negative number');
+for (const key of ['SCAN_INTERVAL_HOURS', 'IMAGE_UPDATE_CHECK_HOURS']) {
+  const raw = process.env[key];
+  if (raw === undefined || raw === '') continue;
+  const hours = Number(raw);
+  if (!Number.isFinite(hours) || hours < 0) fail(`${key} must be a non-negative number`);
 }
 
 const trustProxyRaw = String(process.env.TRUST_PROXY || '').trim();

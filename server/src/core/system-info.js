@@ -13,6 +13,7 @@ export const SHOWN_SETTINGS = [
   { key: 'COMPOSE_EDIT', fallback: 'false', label: 'Compose editing' },
   { key: 'COMPOSE_ROOT', fallback: '', label: 'Stacks folder' },
   { key: 'SCAN_INTERVAL_HOURS', fallback: '0', label: 'Scheduled scans (hours, 0 = off)' },
+  { key: 'IMAGE_UPDATE_CHECK_HOURS', fallback: '24', label: 'Image update checks (hours, 0 = off)' },
   { key: 'PATCH_MAX_AGE_DAYS', fallback: '30', label: 'Patched copies go stale after (days)' },
   { key: 'MIN_FREE_DISK_MB', fallback: '2048', label: 'Free disk needed to patch or rebuild (MB)' },
   { key: 'DEPLOY_HEALTH_CHECK', fallback: 'true', label: 'Health check after a rebuild' },
