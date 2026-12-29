@@ -553,11 +553,13 @@ a.stat:hover .stat-value { color: var(--accent); }
 .g-A, .g-B { background: var(--ok-bg); color: var(--ok); }
 .g-C { background: var(--warn-bg); color: var(--warn); }
 .g-D, .g-F { background: var(--bad-bg); color: var(--bad); }
-.score-hero { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; position: relative; }
+.score-hero { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
 .score-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 .score-text p { margin: 0; }
 .score-title { display: flex; align-items: center; gap: 10px; }
-.score-refresh { position: absolute; top: 14px; right: 14px; }
+.score-refresh { align-self: flex-start; margin-left: auto; }
+/* On a phone the text gets the full width, below the ring and the button. */
+@media (max-width: 640px) { .score-text { flex-basis: 100%; order: 1; } }
 .ring .ring-track { fill: none; stroke: var(--idle-bg); stroke-width: 12; }
 .ring .ring-value { fill: none; stroke-width: 12; stroke-linecap: round; transition: stroke-dasharray .4s ease; }
 .ring.t-ok .ring-value { stroke: var(--ok); }

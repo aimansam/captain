@@ -167,3 +167,23 @@ test('days scored another way are not compared', () => {
   assert.equal(rescoredOn([{ date: '2026-12-30', score: 88, v }]), null);
   assert.equal(rescoredOn([]), null);
 });
+
+test('no A while a critical vulnerability can be reached from the network, fix or no fix', () => {
+  const image = (level, over = {}) => ({
+    imageId: `sha256:${level}`, tags: [`${level}:1`], status: 'done', counts: { critical: 1, high: 0 }, fixableCounts: {}, exposure: { level }, ...over,
+  });
+  for (const level of ['public', 'host']) {
+    const s = computeScore({ images: [image(level), image('internal')] });
+    assert.ok(s.score >= 90, 'the number stays');
+    assert.deepEqual([s.grade, s.gradeLimit], ['B', { grade: 'B', images: [{ imageId: `sha256:${level}`, name: `${level}:1`, critical: 1 }] }]);
+  }
+  assert.equal(computeScore({ images: [image('public', { status: 'scanning' })] }).grade, 'B', 'not lifted by a rescan');
+  for (const images of [[image('local'), image('internal')], [image('public', { counts: { critical: 0, high: 9 } })], [image('public', { counts: null, status: 'never' })]]) {
+    const s = computeScore({ images });
+    assert.deepEqual([s.grade, s.gradeLimit], ['A', null]);
+  }
+  // Already below an A: nothing to hold back, and never raised.
+  const checks = [{ check: 'privileged', title: 'P', severity: 'high', containers: Array.from({ length: 30 }, (_, i) => ({ name: `x${i}` })) }];
+  const low = computeScore({ checks, images: [image('public')] });
+  assert.deepEqual([low.grade, low.gradeLimit], ['C', null]);
+});
