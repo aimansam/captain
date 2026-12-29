@@ -76,7 +76,7 @@ function Captain({ c }) {
         <h2>Captain</h2>
         <span className="muted small">{c.version ? `version ${c.version}` : 'a development build'}</span>
         {admin && <a className="btn-link ghost small-btn" href={href('settings')}>Settings</a>}
-        <a className="ghost small-btn" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
+        <a className="btn-link ghost small-btn" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
       </div>
       <dl className="facts">
         <dt>Scanner</dt><dd>Trivy {c.trivy || <span className="muted">version unknown</span>}</dd>
@@ -250,8 +250,11 @@ function Activity({ readOnly, onUnauthorized, group: linkedGroup }) {
   );
 }
 
-/** Host things: disk and cleanup, Docker, Captain, backup, and every action. Settings have their own page. */
-export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
+/**
+ * Host things, a tab each: Overview (disk and cleanup, Docker), Captain (its version, updating it,
+ * backup) and Activity (every action). Settings have their own page.
+ */
+export default function SystemPage({ tab, readOnly, onUnauthorized, focus, group }) {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
   const [cleanup, setCleanup] = useState(false);
@@ -265,16 +268,31 @@ export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
       else setError(e.message);
     }
   }, [onUnauthorized]);
-  useEffect(() => { load(); }, [load]);
-  // A link such as #/system/updates or #/system/activity/failed scrolls to that panel once it's there.
+  const needsInfo = tab !== 'activity';
+  useEffect(() => { if (needsInfo) load(); }, [load, needsInfo]);
+  // #/system/updates scrolls to that panel once it's there: on a phone it's below the others.
   useEffect(() => {
-    if (info && focus) document.getElementById(`sys-${focus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [info, focus, group]);
+    if (info && focus) document.getElementById(`sys-${focus}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [info, focus]);
 
+  if (tab === 'activity') return <Activity readOnly={readOnly} onUnauthorized={onUnauthorized} group={group} />;
   if (error && !info) return <p className="banner">{error}</p>;
   if (!info) return <p className="muted">Loading…</p>;
   const { docker: d, disk, captain } = info;
 
+  if (tab === 'captain') {
+    return (
+      <div className="sys-grid">
+        <div className="sys-col">
+          <div id="sys-updates" className="sys-anchor"><UpdatePanel onUnauthorized={onUnauthorized} /></div>
+        </div>
+        <div className="sys-col">
+          <Captain c={captain} />
+          <Backup />
+        </div>
+      </div>
+    );
+  }
   return (
     <>
       <section className="panel strip-panel">
@@ -284,21 +302,13 @@ export default function SystemPage({ readOnly, onUnauthorized, focus, group }) {
           { label: 'Images', value: d.images },
           disk && { label: 'Docker disk', value: fmtBytes(disk.used) },
           disk?.free != null && { label: 'Free', value: fmtBytes(disk.free), tone: disk.low ? 'bad' : undefined, hint: disk.low ? 'below MIN_FREE_DISK_MB' : 'for Captain’s data' },
-          { label: 'Captain', value: captain.version || 'dev' },
+          { label: 'Captain', to: href('system', 'captain'), value: captain.version || 'dev' },
         ]} />
       </section>
       <div className="sys-grid">
-        <div className="sys-col">
-          <Disk disk={disk} readOnly={readOnly} onCleanup={() => setCleanup(true)} />
-          <Docker d={d} />
-        </div>
-        <div className="sys-col">
-          <Captain c={captain} />
-          <div id="sys-updates" className="sys-anchor"><UpdatePanel onUnauthorized={onUnauthorized} /></div>
-          <Backup />
-        </div>
+        <div className="sys-col"><Disk disk={disk} readOnly={readOnly} onCleanup={() => setCleanup(true)} /></div>
+        <div className="sys-col"><Docker d={d} /></div>
       </div>
-      <div id="sys-activity" className="sys-anchor"><Activity readOnly={readOnly} onUnauthorized={onUnauthorized} group={group} /></div>
       {cleanup && <CleanupModal onClose={() => { setCleanup(false); load(); }} />}
     </>
   );

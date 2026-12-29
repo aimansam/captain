@@ -109,7 +109,7 @@ docker compose up -d
 
 | Variable | Default | Tab | Description |
 |---|---|---|---|
-| `SCAN_INTERVAL_HOURS` | `0` | General | Scan images again when their last scan is N hours old (`0` = only new images, and when you press Scan). `24` is a good choice: new vulnerabilities come out every day. |
+| `SCAN_INTERVAL_HOURS` | `24` | General | Scan images again when their last scan is N hours old, since new vulnerabilities come out every day. `0` = only new images, and when you press Scan. Before 0.19 the default was `0`, and compose files written then still pass that: see [Scheduled scans](security.md#scheduled-scans). |
 | `IMAGE_UPDATE_CHECK_HOURS` | `24` | General | Ask each image's registry for newer builds and versions when its last check is N hours old. It only looks: nothing is pulled or updated. `0` = only when you press **Check for updates**. |
 | `TRIVY_DB_REPOSITORY` | Trivy default | General | Mirror for the vulnerability database, e.g. `public.ecr.aws/aquasecurity/trivy-db`. |
 | `TRIVY_JAVA_DB_REPOSITORY` | Trivy default | General | Mirror for Trivy's Java database. |

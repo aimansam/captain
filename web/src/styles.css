@@ -695,6 +695,11 @@ a.btn-link:not(.ghost):hover { filter: brightness(1.08); }
 
 /* ---- Compose tab: project list, new project, delete ---- */
 .compose-list-head h2 { margin-right: 0; }
+.tpl-list { list-style: none; margin: 0; padding: 0; }
+.tpl-list li { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tpl-list li:first-child { border-top: 0; }
+.tpl-list .debug-box { flex: 1; min-width: 0; margin: 4px 0; }
+.tpl-list summary b { color: var(--text); }
 .compose-head-actions { margin-left: auto; }
 .cprow { display: grid; grid-template-columns: minmax(11.429rem, 1.3fr) 10.714rem minmax(12.857rem, 1.6fr) minmax(8.571rem, .9fr) 8rem; gap: 14px; align-items: center; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--line); }
 .cprow.busy { opacity: .55; }
@@ -969,10 +974,12 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .attn-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .attn-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attn-list .attn-go { flex: none; font-size: .857rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.busy-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.busy-h { margin: 0 0 6px; font-size: .786rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.dash-grid.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dash-grid.even .panel { margin: 0; }
+.dash-wide { grid-column: 1 / -1; }
+@media (max-width: 760px) { .dash-grid.even { grid-template-columns: minmax(0, 1fr); } }
 .busy-list { list-style: none; margin: 0; padding: 0; }
-.busy-list li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: .929rem; }
+.busy-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(40px, 30%) 5.5rem; align-items: center; gap: 12px; padding: 5px 0; font-size: .929rem; }
 .busy-list a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busy-list a:hover { color: var(--accent); }
 .dash-score { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; }
@@ -993,11 +1000,12 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .recent-dot.run { background: var(--accent); }
 .recent-list .tag { margin-left: 0; }
 .busy-list li > a { min-width: 0; }
-.busy-list .num { flex: none; white-space: nowrap; }
+.busy-list .num { white-space: nowrap; text-align: right; }
+.busy-bar { height: 6px; border-radius: 3px; background: var(--idle-bg); overflow: hidden; }
+.busy-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 @media (max-width: 600px) {
   .dash-strip .strip { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; overflow: visible; }
   .dash-strip .stat:nth-child(3n + 1) { border-left: 0; padding-left: 0; }
-  .busy-cols { grid-template-columns: 1fr; gap: 12px; }
 }
 /* Seven pages don't fit with labels on a narrow phone: icons only (each link keeps its name). */
 @media (max-width: 520px) {
@@ -1005,8 +1013,8 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
   .rail-nav a { justify-content: center; }
   .rail-nav .rail-icon svg { width: 1.5rem; height: 1.5rem; }
 }
-/* Panels a link scrolls to (#/system/updates): clear of the sticky header. */
-.sys-anchor { scroll-margin-top: 90px; }
+/* Panels a link scrolls to (#/system/updates): clear of the sticky header and its tabs. */
+.sys-anchor { scroll-margin-top: 130px; }
 .sys-col > .sys-anchor > .panel { margin: 0; }
 
 /* Settings page */

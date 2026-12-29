@@ -7,12 +7,16 @@ import { validRef } from './scanner.js';
 const HOUR = 3_600_000;
 export const TICK_MS = 10 * 60_000;
 const FIRST_TICK_MS = 2 * 60_000;
+export const DEFAULT_SCAN_HOURS = 24;
 export const DEFAULT_UPDATE_CHECK_HOURS = 24;
 
 const hoursOf = (raw, fallback) => {
   const n = raw === undefined || raw === '' ? fallback : Number(raw);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
+
+/** Hours after which an image is scanned again; 0 when the schedule is off. */
+export const scanHoursOf = (env = process.env) => hoursOf(env.SCAN_INTERVAL_HOURS, DEFAULT_SCAN_HOURS);
 
 /** Whether an image's scan is missing or older than `maxAgeMs`. A failed try counts as a look too. */
 export function scanDue(scan, maxAgeMs, now = Date.now()) {
@@ -29,7 +33,7 @@ export function updateCheckDue(update, ref, maxAgeMs, now = Date.now()) {
 
 export function createRefresh(ctx, { env = process.env, now = Date.now } = {}) {
   async function tick() {
-    const scanHours = hoursOf(env.SCAN_INTERVAL_HOURS, 0);
+    const scanHours = scanHoursOf(env);
     const updateHours = hoursOf(env.IMAGE_UPDATE_CHECK_HOURS, DEFAULT_UPDATE_CHECK_HOURS);
     const queued = { scans: 0, checks: 0 };
     if (!scanHours && !updateHours) return queued;

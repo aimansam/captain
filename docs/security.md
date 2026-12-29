@@ -77,10 +77,16 @@ Each finding is either a **system** package (installed by the base image's packa
 
 Things to know:
 
-- The first scan downloads Trivy's database: about 80 MB to download, **about 1.6 GB on disk**. Nothing is downloaded until you scan. Keep it in a volume at `/data` so it survives restarts.
+- The first scan downloads Trivy's database: about 80 MB to download, **about 1.6 GB on disk**. It starts by itself, a couple of minutes after Captain does or when you first open a page. Keep it in a volume at `/data` so it survives restarts.
 - Trivy adds about 50 MB to the image download (about 170 MB on disk).
 - Scans only read your images; they never change anything, so they still work in `READ_ONLY` mode.
-- Behind a firewall or offline, point `TRIVY_DB_REPOSITORY` at a mirror. Set `SCAN_INTERVAL_HOURS` to scan again automatically. Both are on the Settings page's **General** tab.
+- Behind a firewall or offline, point `TRIVY_DB_REPOSITORY` at a mirror. It's on the Settings page's **General** tab.
+
+### Scheduled scans
+
+Captain scans each image again once its last scan is a day old, because new vulnerabilities are published every day. Change the hours, or set 0 to turn it off, in **Settings → General** (**Scan every image again every**, `SCAN_INTERVAL_HOURS`).
+
+Installs from before 0.19 have the old default, 0, written in their `docker-compose.yml`, and Captain can't tell that from a 0 you chose, so the schedule stays off there. To turn it on, save 24 on the Settings page. With an `install.sh` install, running `install.sh` again does it too.
 
 ![Vulnerabilities](vulnerabilities.png)
 

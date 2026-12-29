@@ -21,7 +21,7 @@ import { pushSample } from './dashboard.js';
 import { portMatches } from './ports.js';
 import { isActive } from './containerState.js';
 import Rail from './components/layout/Rail.jsx';
-import TopBar, { SecurityTabs, SettingsTabs } from './components/layout/TopBar.jsx';
+import TopBar, { DashboardTabs, SecurityTabs, SettingsTabs, SystemTabs } from './components/layout/TopBar.jsx';
 import Login from './components/layout/Login.jsx';
 import SearchPalette, { useSearchShortcut } from './components/layout/SearchPalette.jsx';
 import { Broom, Search } from './components/layout/Icons.jsx';
@@ -185,7 +185,9 @@ function Shell({ onLogout, access, demo, user, account }) {
       <TopBar
         title={pageTitle(page)}
         tabs={(view === 'security' && <SecurityTabs page={page.page} counts={counts} />)
-          || (view === 'settings' && admin && <SettingsTabs tab={page.tab} dirty={settingsDirty} />)}
+          || (view === 'settings' && admin && <SettingsTabs tab={page.tab} dirty={settingsDirty} />)
+          || (view === 'dashboard' && <DashboardTabs tab={page.tab} />)
+          || (view === 'system' && <SystemTabs tab={page.tab} update={update} />)}
         readOnly={access.readOnly}
         demo={demo}
         user={user}
@@ -211,11 +213,11 @@ function Shell({ onLogout, access, demo, user, account }) {
         <ComposeEditor key={page.project} project={page.project} fix={page.fix} image={page.image} onUnauthorized={onLogout} />
       )}
       {view === 'compose' && admin && !page.project && (
-        <ComposeProjects create={page.create} readOnly={readOnly} onUnauthorized={onLogout} />
+        <ComposeProjects create={page.create} template={page.template} readOnly={readOnly} onUnauthorized={onLogout} />
       )}
 
       {view === 'dashboard' && (
-        <DashboardPage containers={containers} stats={stats} system={system} counts={counts} update={update}
+        <DashboardPage tab={page.tab} containers={containers} stats={stats} system={system} counts={counts} update={update}
           series={series} onUnauthorized={onLogout} />
       )}
 
@@ -226,7 +228,7 @@ function Shell({ onLogout, access, demo, user, account }) {
           onSetup={() => setSetup(true)} onChanged={reloadSettings} onDirty={setSettingsDirty} />
       )}
 
-      {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} focus={page.focus} group={page.group} />}
+      {view === 'system' && <SystemPage readOnly={readOnly} onUnauthorized={onLogout} tab={page.tab} focus={page.focus} group={page.group} />}
 
       {view === 'ports' && (
         <PortsView containers={containers} filter={page.filter} onShow={(name) => go('containers', name)} />

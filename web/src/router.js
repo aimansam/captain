@@ -27,6 +27,8 @@ export const PATCH_VIEWS = ['attention', 'patchable', 'progress', 'patched', 'bl
 export const PORT_FILTERS = ['network', 'local', 'conflicts'];
 export const ACTIVITY_GROUP_KEYS = ['deploy', 'patch', 'compose', 'containers', 'cleanup', 'settings', 'failed'];
 export const CONTAINER_TABS = ['overview', 'logs'];
+export const DASHBOARD_PAGES = ['overview', 'resources'];
+export const SYSTEM_PAGES = ['overview', 'captain', 'activity'];
 export const SETTINGS_PAGES = ['general', 'patching', 'access', 'users', 'notifications', 'container'];
 
 /** The page a route shows, with defaults for unknown or partial paths. */
@@ -39,16 +41,17 @@ export function pageOf(route) {
   if (section === 'containers') return { section: 'containers' };
   // #/ports[/conflicts|network|local]: the Ports page, optionally on one filter
   if (section === 'ports') return PORT_FILTERS.includes(sub) ? { section: 'ports', filter: sub } : { section: 'ports' };
-  // #/system[/updates | /activity[/<group>]]: scrolled to that panel, Activity optionally filtered
+  // #/system[/captain | /activity[/<group>]]: one tab of System, Activity optionally filtered.
+  // #/system/updates is the Captain tab, scrolled to its Updates panel.
   if (section === 'system') {
-    if (sub === 'updates') return { section: 'system', focus: 'updates' };
-    if (sub === 'activity') return { section: 'system', focus: 'activity', group: ACTIVITY_GROUP_KEYS.includes(id) ? id : 'all' };
-    return { section: 'system' };
+    if (sub === 'updates') return { section: 'system', tab: 'captain', focus: 'updates' };
+    if (sub === 'activity') return { section: 'system', tab: 'activity', group: ACTIVITY_GROUP_KEYS.includes(id) ? id : 'all' };
+    return { section: 'system', tab: SYSTEM_PAGES.includes(sub) ? sub : 'overview' };
   }
   // #/settings[/patching|access|users|notifications|container]: one tab of Settings, General by default
   if (section === 'settings') return { section: 'settings', tab: SETTINGS_PAGES.includes(sub) ? sub : 'general' };
-  // #/compose (every project) and #/compose/new (create one)
-  if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new' };
+  // #/compose (every project) and #/compose/new[/<template>] (create one, optionally from a starter template)
+  if (section === 'compose') return { section: 'compose', project: null, create: sub === 'new', template: (sub === 'new' && id) || null };
   // #/projects/<name>/compose[/fix/<container>/<check>[/accept] | /image/<from>/<to>]
   if (section === 'projects' && sub && id === 'compose') {
     const [, , , kind, x, y, z] = route;
@@ -70,8 +73,8 @@ export function pageOf(route) {
   if (section === 'security') {
     return { section: 'security', page: SECURITY_PAGES.includes(sub) ? sub : 'overview', imageId: ['vulns', 'updates'].includes(sub) ? id || null : null };
   }
-  // #/ and anything unknown: the Dashboard
-  return { section: 'dashboard' };
+  // #/dashboard[/resources], and #/ and anything unknown: the Dashboard
+  return { section: 'dashboard', tab: section === 'dashboard' && DASHBOARD_PAGES.includes(sub) ? sub : 'overview' };
 }
 
 /** Link to a project's compose editor, optionally with a proposal to review. */

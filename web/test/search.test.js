@@ -38,7 +38,7 @@ test('a port number finds the container that publishes it', () => {
 });
 
 test('pages match by name and keywords; backups are not listed', () => {
-  assert.equal(labels(search(index, 'backup'))[0], 'page:System');
+  assert.equal(labels(search(index, 'backup'))[0], 'page:Captain version and backup');
   assert.ok(!labels(search(index, 'original')).length);
 });
 

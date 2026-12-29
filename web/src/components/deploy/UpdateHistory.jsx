@@ -1,6 +1,5 @@
 import { ago } from '../../api.js';
 import { groupByDay } from '../../days.js';
-import CopyButton from '../layout/CopyButton.jsx';
 
 /**
  * Recent actions (updates, rebuilds, patches, compose edits, cleanup) with their log and rollback.
@@ -18,8 +17,8 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
           latest {all.length}; Captain keeps {actions?.retention?.max ?? 200} for up to {actions?.retention?.maxAgeDays ?? 90} days, all in the export
           {loading && <span className="status-line"> <span className="spinner" />refreshing…</span>}
         </span>
-        <a className="ghost small-btn" href="/api/security/audit" target="_blank" rel="noreferrer">Export JSON</a>
-        <a className="ghost small-btn" href="/api/security/audit.csv" download>Export CSV</a>
+        <a className="btn-link ghost small-btn" href="/api/security/audit" target="_blank" rel="noreferrer">Export JSON</a>
+        <a className="btn-link ghost small-btn" href="/api/security/audit.csv" download>Export CSV</a>
       </div>
       {toolbar}
       {error && (
@@ -80,28 +79,6 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
           ))}
         </div>
       )}
-    </section>
-  );
-}
-
-/** Safe starter compose templates. */
-export function StarterTemplates({ templates }) {
-  if (!templates?.length) return null;
-  return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2>Starter templates</h2>
-        <span className="muted small">safe compose defaults · localhost bindings · healthchecks</span>
-      </div>
-      <div className="action-list">
-        {templates.map((t) => (
-          <details key={t.id} className="debug-box">
-            <summary className="small"><b>{t.name}</b> — {t.description}</summary>
-            <pre className="small">{t.compose}</pre>
-            <CopyButton text={t.compose} label={`Copy ${t.name} compose`} />
-          </details>
-        ))}
-      </div>
     </section>
   );
 }

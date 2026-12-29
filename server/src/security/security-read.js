@@ -1,6 +1,7 @@
 import { patchState } from '../core/policy.js';
 import { appPatchBlockedReason, appPatchOffer, patchPlan } from '../patching/patch.js';
 import { changeOver, computeScore, imageExposure, priorityOf, rescoredOn } from './score.js';
+import { scanHoursOf } from './refresh.js';
 import { updateSummary, patchResultSummary } from './targets.js';
 
 // Read-only security endpoints: scanner status, per-image progress, the image list, and the score.
@@ -76,7 +77,7 @@ export function createSecurityRead(ctx) {
   async function securityScore() {
     const s = await computeCurrentScore();
     const history = ctx.scoreHistory.record(s.score);
-    return { ...s, history: history.slice(-60), change: changeOver(history), rescoredOn: rescoredOn(history.slice(-60)) };
+    return { ...s, rescanHours: scanHoursOf(), history: history.slice(-60), change: changeOver(history), rescoredOn: rescoredOn(history.slice(-60)) };
   }
 
   return { securityStatus, securityProgress, securityImages, computeCurrentScore, securityScore };

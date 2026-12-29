@@ -4,10 +4,10 @@ import { portMatches } from './ports.js';
 
 // [label, link, words, needs an admin]
 export const PAGES = [
-  ['Dashboard', href('dashboard'), 'home overview attention health busiest'],
+  ['Dashboard', href('dashboard'), 'home overview attention health'],
   ['Containers', href('containers'), 'list running stopped'],
   ['Compose projects', href('compose'), 'stacks', true],
-  ['New compose project', href('compose', 'new'), 'create stack', true],
+  ['New compose project', href('compose', 'new'), 'create stack starter template', true],
   ['Ports', href('ports'), 'open published conflicts'],
   ['Security overview', href('security', 'overview'), 'score grade fix first'],
   ['Vulnerabilities', href('security', 'vulns'), 'cve scan trivy images'],
@@ -15,7 +15,10 @@ export const PAGES = [
   ['Config checks', href('security', 'config'), 'settings findings privileged socket'],
   ['Changes', href('security', 'changes'), 'review fixed new'],
   ['Patch', href('patch'), 'copa patched stale'],
-  ['System', href('system'), 'disk docker backup restore activity cleanup version'],
+  ['Resources', href('dashboard', 'resources'), 'cpu memory busiest containers'],
+  ['System', href('system'), 'disk docker cleanup'],
+  ['Captain version and backup', href('system', 'captain'), 'system update version backup restore'],
+  ['Activity', href('system', 'activity'), 'history actions log failed'],
   ['Settings', href('settings'), 'options scan schedule', true],
   ['Users', href('settings', 'users'), 'accounts roles people viewer operator', true],
 ];

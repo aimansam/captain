@@ -251,7 +251,10 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   `SCORE_VERSION` goes up when a change moves scores by itself, so its days aren't compared with
   earlier ones. `gradeLimit` holds the grade at B, not the number, while a critical vulnerability
   can be reached from the network. `refresh.js` scans and checks for updates again by the
-  age of each image's last look, never by a timer since start: Captain restarts often.
+  age of each image's last look, never by a timer since start: Captain restarts often. Both are
+  daily by default; compose files from before 0.19 pass `SCAN_INTERVAL_HOURS=0` on, which counts as
+  the user's choice. A new setting goes in the compose files as a bare `KEY:`, never with a
+  default (`${KEY:-x}`): that default can't be changed later for existing installs.
   `finding-alerts.js` sends new high findings to the webhook, each once.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
   revert/apply, tag helpers.
@@ -262,8 +265,9 @@ Web (`web/src/`): React app grouped by feature.
 - `api.js`: all fetch calls and auth/error handling; errors carry `status` and `line`.
   `router.js`: hash routing; build links with its helpers (`composeHref` for
   `#/projects/<name>/compose[/fix/...|/image/...]`) rather than by hand. A link can open a page on
-  a filter or panel: `#/patch/<view>`, `#/ports/<filter>`, `#/system/updates`,
-  `#/system/activity/<group>`; the page takes it as a prop. Dashboard items link to the most
+  a tab, filter or panel: `#/patch/<view>`, `#/ports/<filter>`, `#/dashboard/resources`,
+  `#/system/captain` (`#/system/updates` is its Updates panel), `#/system/activity/<group>`,
+  `#/compose/new/<template>`; the page takes it as a prop. Dashboard items link to the most
   specific of these.
 - `lineDiff.js`: pure line diff and hunks used to review compose changes.
 - `search.js`: the search palette's index and ranking (pure); `days.js`: grouping by day for timelines.
@@ -284,11 +288,12 @@ Web (`web/src/`): React app grouped by feature.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (stat line, Security tabs in the order of `SECURITY_PAGES`: Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
+- `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (stat line, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
   Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
   the title and the controls, and inside a `panel strip-panel` they become equal columns across
   the full width. Use it rather than adding rows of stat cards.
-- `components/dashboard/`: the Dashboard page. It reuses what the shell already polls (containers,
+- `components/dashboard/`: the Dashboard page: Overview (figures, Needs attention, score, recent
+  activity) and Resources (busiest containers, compose projects). It reuses what the shell already polls (containers,
   stats, security counts, Captain's update status) and fetches only disk space and activity itself;
   the shell keeps the CPU and memory samples for its trend lines. The header stat strip lives here,
   not on Containers.

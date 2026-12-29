@@ -53,24 +53,25 @@ function Attention({ items, loading }) {
   );
 }
 
-function Busiest({ containers, stats }) {
-  const cpu = topBy(containers, stats, 'cpu');
-  const mem = topBy(containers, stats, 'memUsed');
-  const list = (rows, fmt) => (
-    <ol className="busy-list">
-      {rows.map(({ c, value }) => (
-        <li key={c.id}><a href={href('containers', c.name)}>{c.name}</a><span className="num">{fmt(value)}</span></li>
-      ))}
-    </ol>
-  );
+const BUSY = [['cpu', 'CPU', (v) => `${v.toFixed(1)}%`], ['memUsed', 'Memory', fmtBytes]];
+
+/** The containers using the most of one thing, each with a bar against the busiest. */
+function Busiest({ containers, stats, by, title, fmt }) {
+  const rows = topBy(containers, stats, by, 10);
+  const most = rows[0]?.value || 0;
   return (
     <section className="panel">
-      <div className="panel-head"><h2>Busiest containers</h2><span className="muted small">right now</span></div>
-      {!cpu.length ? <p className="muted small">No running containers.</p> : (
-        <div className="busy-cols">
-          <div><h3 className="busy-h">CPU</h3>{list(cpu, (v) => `${v.toFixed(1)}%`)}</div>
-          <div><h3 className="busy-h">Memory</h3>{list(mem, fmtBytes)}</div>
-        </div>
+      <div className="panel-head"><h2>{title}</h2><span className="muted small">busiest containers right now</span></div>
+      {!rows.length ? <p className="muted small">No running containers.</p> : (
+        <ol className="busy-list">
+          {rows.map(({ c, value }) => (
+            <li key={c.id}>
+              <a href={href('containers', c.name)}>{c.name}</a>
+              <span className="busy-bar" aria-hidden="true"><i style={{ width: `${most ? (value / most) * 100 : 0}%` }} /></span>
+              <span className="num">{fmt(value)}</span>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );
@@ -82,7 +83,7 @@ function Score({ counts }) {
     <section className="panel">
       <div className="panel-head">
         <h2>Security score</h2>
-        <a className="ghost small-btn" href={href('security', 'overview')}>Details</a>
+        <a className="btn-link ghost small-btn" href={href('security', 'overview')}>Details</a>
       </div>
       <div className="dash-score">
         <span className={`grade big g-${counts.grade}`}>{counts.grade}</span>
@@ -103,7 +104,7 @@ function Projects({ containers }) {
   if (!projects.length) return null;
   return (
     <section className="panel">
-      <div className="panel-head"><h2>Compose projects</h2>{admin && <a className="ghost small-btn" href={href('compose')}>All projects</a>}</div>
+      <div className="panel-head"><h2>Compose projects</h2>{admin && <a className="btn-link ghost small-btn" href={href('compose')}>All projects</a>}</div>
       <div className="proj-chips">
         {projects.map((p) => (
           <a key={p.name} className={`proj-chip ${p.state}`} href={href(admin ? 'compose' : 'containers')} title={`${p.name}: ${STATE_WORD[p.state]}`}>
@@ -119,7 +120,7 @@ function Projects({ containers }) {
 function Recent({ actions }) {
   return (
     <section className="panel">
-      <div className="panel-head"><h2>Recent activity</h2><a className="ghost small-btn" href={href('system')}>All activity</a></div>
+      <div className="panel-head"><h2>Recent activity</h2><a className="btn-link ghost small-btn" href={href('system', 'activity')}>All activity</a></div>
       {!actions ? <p className="muted small">Loading…</p> : !actions.length ? <p className="muted small">Nothing done yet.</p> : (
         <ul className="recent-list">
           {actions.slice(0, 6).map((a) => (
@@ -137,11 +138,12 @@ function Recent({ actions }) {
 }
 
 /**
- * The landing page: the host's figures with short trends, one ranked list of what needs a person,
- * the busiest containers, the security score, compose projects and recent activity. It reuses what
- * the shell already polls; only disk space and activity are fetched here.
+ * The landing page: the host's figures with short trends over two tabs. Overview is one ranked list
+ * of what needs a person, the security score and recent activity; Resources is the busiest
+ * containers and the compose projects. It reuses what the shell already polls; only disk space and
+ * activity are fetched here.
  */
-export default function DashboardPage({ containers, stats, system, counts, update, series, onUnauthorized }) {
+export default function DashboardPage({ tab, containers, stats, system, counts, update, series, onUnauthorized }) {
   const [info, setInfo] = useState(null);
   const [actions, setActions] = useState(null);
   const fail = useCallback((e) => { if (e instanceof UnauthorizedError) onUnauthorized?.(); }, [onUnauthorized]);
@@ -182,17 +184,22 @@ export default function DashboardPage({ containers, stats, system, counts, updat
           ]} />
         </section>
       )}
-      <div className="dash-grid">
-        <div className="sys-col">
-          <Attention items={items} loading={!actions || !info} />
+      {tab === 'resources' ? (
+        <div className="dash-grid even">
+          {BUSY.map(([by, title, fmt]) => <Busiest key={by} containers={containers} stats={stats} by={by} title={title} fmt={fmt} />)}
+          <div className="dash-wide"><Projects containers={containers} /></div>
         </div>
-        <div className="sys-col">
-          <Busiest containers={containers} stats={stats} />
-          <Projects containers={containers} />
-          <Score counts={counts} />
-          <Recent actions={actions} />
+      ) : (
+        <div className="dash-grid">
+          <div className="sys-col">
+            <Attention items={items} loading={!actions || !info} />
+          </div>
+          <div className="sys-col">
+            <Score counts={counts} />
+            <Recent actions={actions} />
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

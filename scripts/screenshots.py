@@ -142,7 +142,7 @@ def compose_shots(page):
     # A new project from a starter template, left unstarted so the dashboard stays as it was.
     nav(page, "Compose")
     page.wait_for_selector(".ptable-c")
-    page.get_by_role("link", name="New project").click()
+    page.get_by_role("link", name="New project", exact=True).click()
     page.wait_for_selector(".side-drawer .compose-new")
     page.fill(".compose-fields input", "uptime")
     page.select_option(".compose-fields select", "uptime-kuma")
