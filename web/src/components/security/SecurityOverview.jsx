@@ -59,6 +59,19 @@ export function Trend({ history }) {
   );
 }
 
+/** Why the grade is lower than its number says. */
+function GradeLimit({ limit }) {
+  const shown = limit.images.slice(0, 3);
+  const more = limit.images.length - shown.length;
+  return (
+    <p className="small">
+      Held at {limit.grade}: {shown.map((i, k) => (
+        <span key={i.imageId}>{k > 0 && ', '}<a href={href('security', 'vulns', i.imageId)}>{i.name}</a> ({i.critical} critical)</span>
+      ))}{more > 0 && ` and ${more} more`} can be reached from your network.
+    </p>
+  );
+}
+
 function Part({ part }) {
   const [open, setOpen] = useState(false);
   const pct = Math.round((part.lost / part.max) * 100);
@@ -105,6 +118,7 @@ export default function SecurityOverview() {
             <span className={`grade big g-${score.grade}`}>{score.grade}</span>
             <h2>{WORD[score.grade]}</h2>
           </div>
+          {score.gradeLimit && <GradeLimit limit={score.gradeLimit} />}
           {score.change && (
             <p className="small">
               <b className={score.change.delta > 0 ? 'ok-text' : score.change.delta < 0 ? 'bad-text' : ''}>
@@ -166,6 +180,7 @@ export default function SecurityOverview() {
             upkeep, 10 for the daemon), and the first problems in a part cost the most, so one messy area can't zero
             everything. Accepted findings (the ignore label) cost nothing. Vulnerabilities count when a fix exists, and
             weigh more on containers reachable from your network. Grades: A 90+, B 75+, C 60+, D 45+.
+            The grade stays at B while an image with a critical vulnerability, fixable or not, can be reached from your network.
           </p>
         )}
         {score.parts.map((p) => <Part key={p.key} part={p} />)}

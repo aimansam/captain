@@ -87,6 +87,7 @@ function Score({ counts }) {
       <div className="dash-score">
         <span className={`grade big g-${counts.grade}`}>{counts.grade}</span>
         <span className="dash-score-num"><b className={`${TONE[counts.grade]}-text`}>{counts.score}</b><span className="muted"> / 100, {WORD[counts.grade]}</span></span>
+        {counts.gradeLimit && <span className="muted small">held at {counts.gradeLimit.grade} by a critical vulnerability reachable from the network</span>}
         {counts.delta !== 0 && counts.since && (
           <span className="small"><b className={counts.delta > 0 ? 'ok-text' : 'bad-text'}>{counts.delta > 0 ? '+' : ''}{counts.delta}</b><span className="muted"> since {fmtDay(counts.since)}</span></span>
         )}

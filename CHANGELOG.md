@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **No A while a critical vulnerability can be reached from the network.** A critical without a fix costs few points, as there is nothing to install yet, so a setup could be graded A with one exposed. The grade now stays at B until it's gone or the container isn't reachable, and the Overview names the image. The score's number doesn't change.
+- The **Refresh** button on Security → Overview no longer covers the text next to it, and on phones the text gets the full width.
+
 ## 0.18.1
 
 The security score no longer moves when nothing about your setup changed.

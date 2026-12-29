@@ -66,6 +66,21 @@ const PARTS = [
 ];
 
 export const gradeOf = (s) => (s >= 90 ? 'A' : s >= 75 ? 'B' : s >= 60 ? 'C' : s >= 45 ? 'D' : 'F');
+
+/**
+ * An A says there is nothing urgent, which isn't true while a critical vulnerability can be reached
+ * from the network, fix or no fix. The score keeps its number, so the trend stays comparable.
+ * Returns what holds the grade at B, or null when it wouldn't be an A anyway.
+ */
+function gradeLimit(score, images) {
+  if (gradeOf(score) !== 'A') return null;
+  const held = images
+    .filter((i) => isScanned(i) && n(i.counts.critical) > 0 && ['public', 'host'].includes(i.exposure?.level))
+    .map((i) => ({ imageId: i.imageId, name: nameOf(i), critical: n(i.counts.critical) }))
+    .sort((a, b) => b.critical - a.critical || a.name.localeCompare(b.name));
+  return held.length ? { grade: 'B', images: held } : null;
+}
+
 const round1 = (x) => Math.round(x * 10) / 10;
 const nameOf = (i) => i.tags?.[0] || i.ref || i.imageId?.slice(7, 19) || 'image';
 const plural = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
@@ -151,13 +166,15 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
     };
   });
   const score = Math.max(0, Math.round(100 - parts.reduce((s, p) => s + p.lost, 0)));
+  const limit = gradeLimit(score, images);
   const fixFirst = parts
     .flatMap((p) => p.items.map((x) => ({ ...x, part: p.key })))
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 8);
   return {
     score,
-    grade: gradeOf(score),
+    grade: limit?.grade || gradeOf(score),
+    gradeLimit: limit,
     parts: parts.map((p) => ({ ...p, items: p.items.slice(0, 25) })),
     fixFirst,
     coverage: {

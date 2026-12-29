@@ -17,6 +17,7 @@ async function securityCounts() {
     changes: review + scans,
     config: checks.summary.high + checks.summary.medium,
     grade: score.grade,
+    gradeLimit: score.gradeLimit || null,
     score: score.score,
     delta: score.change?.delta || 0,
     since: score.change?.from || null,
