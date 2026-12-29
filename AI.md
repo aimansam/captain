@@ -234,6 +234,9 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   Those two servers never listen themselves, so `listen.js` emits `listening` on them: that starts
   Node's timeouts, without which an unfinished request stays open for good (a test checks it).
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
+  `danglingImages` (cleanup-rules.js) offers only dangling images no container uses; the rest go out
+  as `images.inUse` with their containers. The dialog (`web/src/cleanup.js`) counts one in again when
+  all of its containers are ticked, since the run removes containers before images.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
   Compose tab's project list, create, delete and adopt (`compose-projects.js`; the compose file an

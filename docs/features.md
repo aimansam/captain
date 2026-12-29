@@ -41,7 +41,7 @@ The **Ports** page lists every open port in one table sorted by port number (`53
 
 ![Cleanup preview](cleanup.png)
 
-See stopped containers, unused images, dangling images, build cache, unused networks and unused volumes, then tick exactly what to remove. Open it from the containers toolbar or the System page.
+See stopped containers, unused images, dangling images, build cache, unused networks and unused volumes, then tick exactly what to remove. A dangling image that a container still uses, even a stopped one, is listed with that container: Docker can't delete it until the container is gone. Open it from the containers toolbar or the System page.
 
 - Containers and volumes are grouped by compose project, biggest volumes first, with leftover anonymous volumes in a group of their own.
 - Only containers that are safe to drop are pre-selected: stopped 7+ days, part of a compose project (so compose can recreate them) and holding no data outside a volume. Ones that do hold data are flagged with how much.

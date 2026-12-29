@@ -1,4 +1,4 @@
-import { bySizeDesc, describeVolume, judgeContainer, unusedImages, STALE_DAYS, DATA_WARN_BYTES } from './cleanup-rules.js';
+import { bySizeDesc, describeVolume, judgeContainer, danglingImages, unusedImages, STALE_DAYS, DATA_WARN_BYTES } from './cleanup-rules.js';
 import { explainReason } from '../core/jobError.js';
 import { validImageId } from '../security/scanner.js';
 
@@ -60,13 +60,14 @@ export function createCleanup(ctx) {
 
     const cache = (df.BuildCache || []).filter((b) => !b.InUse);
     const backups = keptForPatches();
+    const { ids: danglingIds, ...danglingInfo } = danglingImages(dangling, images, all);
 
     return {
       staleDays: STALE_DAYS,
       dataWarnBytes: DATA_WARN_BYTES,
       containers: containers.sort((a, b) => (b.ageDays ?? 0) - (a.ageDays ?? 0)),
-      images: { count: dangling.length, size: dangling.reduce((n, i) => n + (i.Size || 0), 0) },
-      unusedImages: unusedImages(images, all, new Set(dangling.map((i) => i.Id)), backups),
+      images: danglingInfo,
+      unusedImages: unusedImages(images, all, danglingIds, backups),
       networks: unusedNetworks,
       volumes,
       buildCache: { count: cache.length, size: cache.reduce((n, b) => n + (b.Size || 0), 0) },
