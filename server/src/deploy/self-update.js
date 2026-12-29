@@ -61,6 +61,10 @@ export function createSelfUpdate({
     checkError: null, newerBuild: false, newerBuildFor: null, running: null, lastResult: null,
     // What the newest releases say; null until a version that keeps them has asked GitHub.
     releases: null,
+    // The version that ran last, to notice an update made outside Captain.
+    seen: null,
+    // Ask GitHub at the next tick: the version that runs isn't among the releases kept.
+    recheck: false,
     ...(doc.read() || {}),
   };
   const save = (patch) => {
@@ -84,7 +88,7 @@ export function createSelfUpdate({
     const binds = (c.Mounts || []).filter((m) => m.Type === 'bind').map((m) => ({ source: m.Source, target: m.Destination, rw: m.RW !== false }));
     return {
       id: c.Id, name: String(c.Name || '').replace(/^\//, ''), ref: c.Config?.Image || '', imageId: c.Image, socket,
-      compose: composeOf(labels), binds,
+      compose: composeOf(labels), binds, createdAt: Date.parse(c.Created) || null,
     };
   }
 
@@ -126,10 +130,10 @@ export function createSelfUpdate({
     if (!force && !checkEnabled()) return;
     if (checking) return checking;
     // Right after updating from a version that didn't keep the release notes, ask once without waiting.
-    const every = force || !state.releases ? FORCE_MIN_MS : CHECK_EVERY_MS;
+    const every = force || !state.releases || state.recheck ? FORCE_MIN_MS : CHECK_EVERY_MS;
     if (now() - (state.lastCheckAt || 0) < every) return;
     checking = (async () => {
-      const patch = { lastCheckAt: now(), checkError: null, releases: state.releases || [] };
+      const patch = { lastCheckAt: now(), checkError: null, recheck: false, releases: state.releases || [] };
       try { Object.assign(patch, await fetchLatest()); } catch (e) { patch.checkError = e.message; }
       const me = await self();
       try {
@@ -296,6 +300,22 @@ export function createSelfUpdate({
   let settingsListener = null;
   const onSettingsResult = (fn) => { settingsListener = fn; };
 
+  // A version that no helper installed (compose or the install script on the host) becomes the last
+  // update too: otherwise the page goes on showing an older one as the latest.
+  async function noteVersion() {
+    const v = current();
+    if (!v || state.seen === v) return;
+    const last = state.lastResult;
+    const patch = { seen: v };
+    if (last?.version !== v && (state.seen || last)) {
+      const at = (await self())?.createdAt || now();
+      patch.lastResult = { status: 'updated', outside: true, detail: '', log: '', at, from: state.seen, to: v, version: v, auto: false };
+    }
+    // Its release notes: ask at the next tick instead of up to 12 hours later.
+    if (!(state.releases || []).some((r) => r.version === v)) patch.recheck = true;
+    save(patch);
+  }
+
   // Reads finished helpers: records the outcome, notifies and removes them. Runs on start (the new
   // Captain, or the previous one after a rollback) and every few seconds. One that can't be removed
   // (read-only mode) is remembered as read, so its result isn't recorded and sent again.
@@ -342,7 +362,8 @@ export function createSelfUpdate({
       if ([...read].join() !== (state.read || []).join()) save({ read: [...read] });
       // A helper that went away without a result: nothing will ever report on it, and until it's
       // recorded every later update and settings change is refused as already running.
-      if (!starting && !list.some((h) => h.Labels?.[HELPER_LABEL] === 'update' && !read.has(h.Id))) {
+      const helping = list.some((h) => h.Labels?.[HELPER_LABEL] === 'update' && !read.has(h.Id));
+      if (!starting && !helping) {
         const lost = (at) => now() - (at || 0) > GONE_MS;
         const run = state.running;
         if (run && lost(run.at)) {
@@ -358,6 +379,8 @@ export function createSelfUpdate({
             actionLog.update(a.id, { status: 'failed', endedAt: now(), error: GONE });
           }
         }
+        // Not while an update may still be rolled back, or before its own result is read.
+        if (!state.running) await noteVersion();
       }
     })().finally(() => { reconciling = null; });
     return reconciling;
@@ -388,6 +411,7 @@ export function createSelfUpdate({
       ...plan,
       notes: notesBetween(state.releases, current(), plan.newVersion),
       ref: me?.ref || null,
+      imageId: me?.imageId || null,
       compose: me?.compose ? { project: me.compose.project, dir: me.compose.dir, service: me.compose.service } : null,
       running,
       lastResult: withNotes(state.lastResult, state.releases),

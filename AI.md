@@ -466,6 +466,12 @@ Web (`web/src/`): React app grouped by feature.
     releases). The status sends only those the update brings (`notes`) or the last one brought
     (`lastResult.notes`). The page draws them as text through `web/src/releaseNotes.js`: never as HTML.
     They're what people read before updating, so write CHANGELOG lines for them.
+  - The confirmation dialogs preview what ships (`WhatShips` in `UpdatePanel.jsx`): they run a fresh
+    check when they open and keep **Update now** off until it's done, so the preview matches what is
+    installed. A rebuild has no notes; it links to its image's comparison under Security → Updates.
+  - `noteVersion()` keeps the version that ran last (`seen`) and records an update made on the host
+    as the last one (`lastResult.outside`). It waits while a helper exists or `state.running` is
+    set: until then the update may be rolled back, or its own result isn't read yet.
   - The automatic update is off by default, runs once a day in its hour, only in `pull` mode (no
     file change), never in `READ_ONLY` mode, and records an action like a manual update.
   - Starting an update, the edit and the settings are admin-only and refused in `READ_ONLY` mode;

@@ -5,6 +5,7 @@ import { ago, api, UnauthorizedError } from '../../api.js';
 import CopyButton from '../layout/CopyButton.jsx';
 import Dialog from '../layout/Dialog.jsx';
 import ReleaseNotes from './ReleaseNotes.jsx';
+import { href } from '../../router.js';
 import { HOURS, notesTitle, resultLine, serverClock, updatePhase, updateSummary } from '../../selfUpdate.js';
 
 // How long the page waits for Captain to answer again before saying something looks wrong.
@@ -25,7 +26,46 @@ function HowItWorks({ s }) {
   );
 }
 
-function ConfirmUpdate({ s, label, onStart, onClose }) {
+/**
+ * Asks GitHub and the registry again when an update's preview opens, so it shows what would be
+ * installed now rather than at the last check, up to 12 hours ago.
+ */
+function useFreshCheck(onStatus) {
+  const [checking, setChecking] = useState(true);
+  useEffect(() => {
+    let on = true;
+    api.updateCheck().then((next) => { if (on) onStatus(next); }, () => {}).finally(() => { if (on) setChecking(false); });
+    return () => { on = false; };
+  }, [onStatus]);
+  return checking;
+}
+
+/** What an update brings: the notes of each version it includes, or what a rebuild is. */
+function WhatShips({ s, checking }) {
+  if (checking) return <p className="muted" role="status"><span className="spinner" aria-hidden="true" /> Checking what this update brings…</p>;
+  return (
+    <div className="upd-notes">
+      {s.newVersion ? (
+        <>
+          <p>Captain {s.current} → <b>{s.newVersion}</b> · <a href={s.releaseUrl} target="_blank" rel="noreferrer">on GitHub</a></p>
+          {s.notes?.length > 0
+            ? <><p className="small muted">{notesTitle(s)}</p><ReleaseNotes notes={s.notes} /></>
+            : <p className="small muted">Captain has no release notes for this version. They are on GitHub.</p>}
+        </>
+      ) : (
+        <>
+          <p>A newer build of <code>{s.ref}</code>{s.checkError || !s.latest ? ', usually' : `. It’s still Captain ${s.current}:`} the daily rebuild with the newest system packages, mostly security fixes. Nothing in Captain itself changes.</p>
+          {s.imageId && <p className="small"><a href={href('security', 'updates', s.imageId)}>See which vulnerabilities it fixes</a></p>}
+        </>
+      )}
+      {s.checkError && <p className="small muted">Couldn’t ask GitHub just now ({s.checkError}), so something newer may be out.</p>}
+    </div>
+  );
+}
+
+function ConfirmUpdate({ s, onStatus, onStart, onClose }) {
+  const checking = useFreshCheck(onStatus);
+  const { action, button } = updateSummary(s);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {
@@ -33,24 +73,30 @@ function ConfirmUpdate({ s, label, onStart, onClose }) {
     try { await onStart(); } catch (e) { setError(e.message); setBusy(false); }
   };
   return (
-    <Dialog label={label} busy={busy} onClose={onClose} foot={<>
+    <Dialog label={button || 'Update Captain'} busy={busy} onClose={onClose} foot={<>
       <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button onClick={go} disabled={busy}>{busy ? 'Starting…' : 'Update now'}</button>
+      <button onClick={go} disabled={busy || checking || action !== 'update'}>{busy ? 'Starting…' : 'Update now'}</button>
     </>}>
-      <p>{s.newVersion ? <>Captain {s.current} → <b>{s.newVersion}</b>. <a href={s.releaseUrl} target="_blank" rel="noreferrer">What’s new</a></> : <>The registry has a newer build of <code>{s.ref}</code>, usually with security fixes from the daily rebuild.</>}</p>
-      <HowItWorks s={s} />
+      {!checking && action !== 'update' ? <p>What can be installed changed since the last check. Close this to see it.</p> : (
+        <>
+          <WhatShips s={s} checking={checking} />
+          <h3 className="upd-sub">How it’s installed</h3>
+          <HowItWorks s={s} />
+        </>
+      )}
       {error && <p className="banner" role="alert">{error}</p>}
     </Dialog>
   );
 }
 
-function ReviewEdit({ s, onStarted, onClose }) {
+function ReviewEdit({ s, onStatus, onStarted, onClose }) {
+  const checking = useFreshCheck(onStatus);
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api.updateEditPreview().then(setEdit, (e) => setError(e.message));
-  }, []);
+    if (!checking) api.updateEditPreview().then(setEdit, (e) => setError(e.message));
+  }, [checking]);
   const go = async () => {
     setBusy(true);
     try {
@@ -58,15 +104,15 @@ function ReviewEdit({ s, onStarted, onClose }) {
     } catch (e) { setError(e.message); setBusy(false); }
   };
   return (
-    <Dialog label={`Update to ${s.newVersion}`} busy={busy} onClose={onClose} foot={<>
+    <Dialog label={s.newVersion ? `Update to ${s.newVersion}` : 'Update Captain'} busy={busy} onClose={onClose} foot={<>
       <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
       <button onClick={go} disabled={busy || !edit}>{busy ? 'Starting…' : 'Change it and update'}</button>
     </>}>
       <p>
         Captain is pinned to <code>{s.ref}</code>, so pulling it again won’t get {s.newVersion}.
-        {' '}<a href={s.releaseUrl} target="_blank" rel="noreferrer">What’s new</a>
       </p>
-      {!edit && !error && <p className="muted">Reading Captain’s compose setup…</p>}
+      <WhatShips s={s} checking={checking} />
+      {!checking && !edit && !error && <p className="muted">Reading Captain’s compose setup…</p>}
       {edit && (
         <>
           <p className="small">It changes one line in <code>{edit.file}</code>, and keeps a copy of the file next to it:</p>
@@ -268,10 +314,10 @@ export default function UpdatePanel({ onUnauthorized }) {
       )}
       <AutoUpdate s={s} blocked={blocked} onChange={take} />
       {dialog === 'update' && (
-        <ConfirmUpdate s={s} label={sum.button} onClose={() => setDialog(null)}
+        <ConfirmUpdate s={s} onStatus={take} onClose={() => setDialog(null)}
           onStart={async () => { await api.updateStart(); started(); }} />
       )}
-      {dialog === 'review' && <ReviewEdit s={s} onClose={() => setDialog(null)} onStarted={started} />}
+      {dialog === 'review' && <ReviewEdit s={s} onStatus={take} onClose={() => setDialog(null)} onStarted={started} />}
     </section>
   );
 }

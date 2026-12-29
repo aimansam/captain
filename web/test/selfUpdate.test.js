@@ -35,5 +35,10 @@ test('hours, the server clock and result lines', () => {
   assert.equal(resultLine({ status: 'rolled-back', from: '0.8.3', to: '0.8.4', auto: true, detail: 'the new version didn’t start' }),
     'Automatic update 0.8.3 → 0.8.4: rolled back, the new version didn’t start');
   assert.equal(resultLine({ status: 'failed', detail: 'pulling failed' }), 'Update: failed, pulling failed');
+  assert.equal(resultLine({ status: 'updated', from: '0.17.1', to: 'the newest build', version: '0.17.1' }), 'Update to the newest build of 0.17.1: done');
+  assert.equal(resultLine({ status: 'updated', from: '0.17.1', to: 'the newest build', version: '0.18.0' }), 'Update 0.17.1 → 0.18.0: done', 'the build turned out to be a release');
+  assert.equal(resultLine({ status: 'failed', from: '0.17.1', to: 'the newest build', version: '0.17.1', detail: 'pulling failed' }), 'Update to the newest build of 0.17.1: failed, pulling failed');
+  assert.equal(resultLine({ status: 'updated', outside: true, from: '0.17.1', to: '0.20.0' }), 'Updated outside Captain: 0.17.1 → 0.20.0');
+  assert.equal(resultLine({ status: 'updated', outside: true, from: null, to: '0.20.0' }), 'Updated outside Captain to 0.20.0');
   assert.equal(resultLine({ status: 'current' }), 'Update: Captain already ran the newest image');
 });
