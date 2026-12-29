@@ -2,23 +2,42 @@
 // findings when the user last pressed "Mark as reviewed" (or when Captain first saw them).
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHECKS } from './security.js';
+import { CHECKS, ITEM_CHECKS } from './security.js';
 
-/** Open (not accepted) findings of a buildReport() result, as `container|check` keys. */
+/**
+ * Findings as `container|check` keys, or `container|check|item` for checks that can find several
+ * things (ports, paths...), so one more open port on a container is a change too.
+ */
+export const findingKeys = (name, findings) => findings.flatMap((f) =>
+  (ITEM_CHECKS.has(f.check) && f.items?.length ? f.items.map((i) => `${name}|${f.check}|${i}`) : [`${name}|${f.check}`]));
+
+/** Open (not accepted) findings of a buildReport() result. A stopped container's count: it is a setting. */
 export const openFindings = (report) => report.checks.flatMap((c) =>
-  c.containers.filter((x) => !x.ignored).map((x) => `${x.name}|${c.check}`));
+  c.containers.filter((x) => !x.ignored).flatMap((x) => findingKeys(x.name, [{ check: c.check, items: x.items }])));
 
-const describe = (key) => {
-  const [name, check] = key.split('|');
-  return { name, check, title: CHECKS[check]?.title || check, severity: CHECKS[check]?.severity || 'low' };
+export const describeKey = (key) => {
+  const [name, check, ...item] = key.split('|');
+  return {
+    name, check, title: CHECKS[check]?.title || check, severity: CHECKS[check]?.severity || 'low', detail: item.join('|'),
+  };
 };
+
+// Before 0.18 a baseline had no items. What is open now stands for them, so the update itself doesn't
+// list every port as new.
+function withItems(before, after) {
+  return before.flatMap((k) => {
+    if (!ITEM_CHECKS.has(k.split('|')[1])) return [k];
+    const items = after.filter((x) => x.startsWith(`${k}|`));
+    return items.length ? items : [k];
+  });
+}
 
 export function diffFindings(before = [], after = []) {
   const a = new Set(before);
   const b = new Set(after);
   return {
-    fixed: before.filter((k) => !b.has(k)).map(describe),
-    added: after.filter((k) => !a.has(k)).map(describe),
+    fixed: before.filter((k) => !b.has(k)).map(describeKey),
+    added: after.filter((k) => !a.has(k)).map(describeKey),
   };
 }
 
@@ -32,8 +51,8 @@ export function createReviewStore({ dataDir = null } = {}) {
       if (Array.isArray(b.open) && Number.isFinite(b.at)) baseline = b;
     } catch { /* first run */ }
   }
-  const save = (open) => {
-    baseline = { at: Date.now(), open: [...open] };
+  const save = (open, at = Date.now()) => {
+    baseline = { at, items: true, open: [...open] };
     if (file) {
       try {
         fs.mkdirSync(dataDir, { recursive: true });
@@ -46,6 +65,7 @@ export function createReviewStore({ dataDir = null } = {}) {
     /** Changes since the baseline. The first call sets the baseline. */
     changes(open) {
       if (!baseline) save(open);
+      else if (!baseline.items) save(withItems(baseline.open, open), baseline.at);
       return { since: baseline.at, ...diffFindings(baseline.open, open) };
     },
     review: (open) => { save(open); return { since: baseline.at }; },

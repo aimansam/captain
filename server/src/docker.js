@@ -9,6 +9,7 @@ import { createBackupStore } from './core/backup.js';
 import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
+import { createFindingAlerts } from './security/finding-alerts.js';
 import { withOwnLabels } from './core/own-labels.js';
 import { createScoreHistory } from './security/score.js';
 import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
@@ -116,6 +117,7 @@ ctx.backupStore = createBackupStore({ dataDir });
 ctx.deployStore = createDeployStore({ dataDir });
 ctx.projectLocks = createProjectLocks();
 ctx.notify = createNotifier();
+ctx.findingAlerts = createFindingAlerts({ dataDir, notify: ctx.notify });
 ctx.scoreHistory = createScoreHistory({ dataDir });
 
 ctx.containers = createContainers(ctx);
@@ -232,6 +234,13 @@ ctx.apply.resumeChecks();
 const SCORE_RECORD_MS = 4 * 3_600_000;
 const recordScoreNow = () => ctx.securityRead.computeCurrentScore().then((s) => ctx.scoreHistory.record(s.score)).catch(() => {});
 setInterval(recordScoreNow, SCORE_RECORD_MS).unref();
+
+// New high config findings go to the notification webhook, also when nobody has Captain open. Without
+// a webhook it still keeps track, so setting one up later doesn't report what was there before.
+const FINDING_ALERT_MS = 5 * 60_000;
+const alertFindings = () => ctx.securityConfig.alertNewFindings().catch(() => {});
+setTimeout(alertFindings, 30_000).unref();
+setInterval(alertFindings, FINDING_ALERT_MS).unref();
 
 // A labelled app-patch image built from a terminal is detected and retagged/recreated even if no
 // browser tab is open. One attempt per image/tag pair; failures stay visible for manual retry.

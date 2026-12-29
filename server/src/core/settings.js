@@ -56,7 +56,7 @@ export const SETTINGS = [
     label: 'Reverse proxy in front of Captain',
     help: '1 for one proxy, loopback, or the proxy’s address or subnet. It decides which address a sign-in comes from. Empty: no proxy.' },
   { key: 'NOTIFY_WEBHOOK_URL', group: 'notifications', type: 'secret', kind: 'url',
-    label: 'Notification webhook', help: 'Gets a JSON POST for failed actions, rollbacks and new Captain versions.' },
+    label: 'Notification webhook', help: 'Gets a JSON POST for failed actions, rollbacks, new high config findings and new Captain versions.' },
   { key: 'CAPTAIN_WEBHOOK_TOKEN', group: 'notifications', type: 'secret', kind: 'token',
     label: 'CI webhook token', help: 'Lets CI call /api/webhooks/ci with the header X-Captain-Token.' },
   { key: 'CAPTAIN_ADMIN_TOKEN', group: 'tokens', type: 'secret', kind: 'token',

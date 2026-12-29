@@ -65,8 +65,8 @@ const plural = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
  * The overall score: 100 minus points lost in four parts, each capped so one part can't sink
  * everything. Every item says where its points went and links to the page that fixes it.
  *
- * @param o.checks  securityChecks().checks: [{ check, title, severity, containers: [{ name, ignored }] }]
- * @param o.daemon  securityChecks().daemon: { findings: [{ title }] }
+ * @param o.checks  securityChecks().checks: [{ check, title, severity, containers: [{ name, ignored, stopped }] }]
+ * @param o.daemon  securityChecks().daemon: { findings: [{ title, severity }] }
  * @param o.images  securityImages() entries, with exposure
  */
 /** Whether copa (system packages) or an app build can patch the image now. */
@@ -82,7 +82,8 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
   const items = { config: [], vulns: [], upkeep: [], daemon: [] };
 
   for (const c of checks) {
-    const open = c.containers.filter((x) => !x.ignored);
+    // Stopped containers are listed on the page but can't be broken into, so they cost nothing.
+    const open = c.containers.filter((x) => !x.ignored && !x.stopped);
     if (!open.length) continue;
     items.config.push({
       label: c.title,
@@ -123,7 +124,7 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
   }
 
   for (const f of daemon.findings || []) {
-    items.daemon.push({ label: f.title, detail: 'Docker daemon', points: 5, to: ['security', 'config'] });
+    items.daemon.push({ label: f.title, detail: 'Docker daemon', points: f.severity === 'high' ? 10 : 5, to: ['security', 'config'] });
   }
 
   const parts = PARTS.map((p) => {

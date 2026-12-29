@@ -127,3 +127,19 @@ test('image lines are repointed however the ref is written', () => {
   assert.match(replaceImage(`services:\n  c:\n    image: \${IMG}\n`, 'x:1', 'x:2').reason, /variable/);
   assert.equal(replaceImage(text, 'redis:7', 'redis:8').ok, false);
 });
+
+test('accepting one port is written as a label that accepts only that port, in both label styles', () => {
+  const inspect = (labels, ports) => ({
+    Name: '/web', Mounts: [],
+    Config: { Image: 'web:1', Labels: { 'com.docker.compose.service': 'web', ...labels } },
+    HostConfig: { PortBindings: Object.fromEntries(ports.map((p) => [`${p}/tcp`, [{ HostIp: '', HostPort: `${p}` }]])) },
+  });
+  const accept = (i) => [configFix('port-all-interfaces', i).accept.change];
+  const none = applyServiceChanges('services:\n  web:\n    image: web:1\n', 'web', accept(inspect({}, [80])));
+  assert.match(none.content, / {4}labels:\n {6}- captain\.security\.ignore=port-all-interfaces:80\n/);
+  const more = inspect({ 'captain.security.ignore': 'port-all-interfaces:80' }, [80, 443]);
+  const list = applyServiceChanges(none.content, 'web', accept(more));
+  assert.match(list.content, /- captain\.security\.ignore=port-all-interfaces:80,port-all-interfaces:443\n/);
+  const map = applyServiceChanges('services:\n  web:\n    labels:\n      captain.security.ignore: "port-all-interfaces:80"\n', 'web', accept(more));
+  assert.match(map.content, /captain\.security\.ignore: "port-all-interfaces:80,port-all-interfaces:443"\n/);
+});

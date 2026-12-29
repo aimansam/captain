@@ -12,7 +12,7 @@ CI builds, tests, scans, signs and publishes immutable images. Captain shows wha
 
 ## Notify Captain from CI
 
-Set `NOTIFY_WEBHOOK_URL` on Captain to receive JSON POST events for `job_failed`, `rollback` and `deploy_healthy`, and for Captain itself `captain_update` (a new release is out), `captain_updated` and `captain_update_failed`.
+Set `NOTIFY_WEBHOOK_URL` on Captain to receive JSON POST events for `job_failed`, `rollback`, `deploy_healthy` and `config_findings` (new high config findings), and for Captain itself `captain_update` (a new release is out), `captain_updated` and `captain_update_failed`.
 
 To let CI trigger Captain directly, set `CAPTAIN_WEBHOOK_TOKEN` and call (timing-safe header check):
 

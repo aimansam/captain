@@ -476,7 +476,7 @@ function inspectOf(c) {
 }
 
 const demoReport = () => buildReport(state.map((c) => ({
-  id: c.id, name: c.name, project: c.project, findings: evaluate(inspectOf(c), { self: c.self }),
+  id: c.id, name: c.name, project: c.project, running: isActive(c.state), findings: evaluate(inspectOf(c), { self: c.self }),
 })));
 
 // `docker info` for the demo host: the Docker daemon line, the score and the System page.
@@ -493,7 +493,7 @@ let reviewBaseline = null;
 const baseline = (open) => {
   reviewBaseline ||= {
     at: Date.now() - 5 * 86_400_000,
-    open: [...open.filter((k) => k !== 'shop-postgres|db-port-exposed'), 'grafana|port-all-interfaces', 'sonarr|port-all-interfaces'],
+    open: [...open.filter((k) => k !== 'shop-postgres|db-port-exposed|5432'), 'grafana|port-all-interfaces|3000', 'sonarr|port-all-interfaces|8989'],
   };
   return reviewBaseline;
 };

@@ -1,26 +1,35 @@
 import { CHECKS, buildReport, daemonReport } from './security.js';
 import { configFix } from './remedy.js';
 import { openFindings } from './review.js';
+import { isActive } from '../containers/states.js';
 
 // Container configuration findings (privileged, no memory limit, latest tag, …) and their review state.
 export function createSecurityConfig(ctx) {
   const { docker, httpError } = ctx;
 
+  // Leaves out a container whose settings couldn't be read, such as one removed a moment ago.
+  async function readContainers() {
+    return (await ctx.containers.listContainers())
+      .map((c) => ({
+        id: c.id, name: c.name, project: c.project, running: isActive(c.state),
+        findings: ctx.inspectCache.get(c.id)?.findings,
+      }))
+      .filter((c) => c.findings);
+  }
+
   async function securityChecks() {
-    const [items, info] = await Promise.all([ctx.containers.listContainers(), docker.info()]);
-    const containers = items.map((c) => ({
-      id: c.id, name: c.name, project: c.project,
-      findings: ctx.inspectCache.get(c.id)?.findings || [],
-    }));
+    const [containers, info] = await Promise.all([readContainers(), docker.info()]);
     const report = buildReport(containers);
     return { ...report, daemon: daemonReport(info), changes: ctx.reviews.changes(openFindings(report)) };
   }
 
   async function securityReview() {
-    const report = buildReport((await ctx.containers.listContainers()).map((c) => ({
-      id: c.id, name: c.name, project: c.project, findings: ctx.inspectCache.get(c.id)?.findings || [],
-    })));
-    return ctx.reviews.review(openFindings(report));
+    return ctx.reviews.review(openFindings(buildReport(await readContainers())));
+  }
+
+  /** Sends high findings that are new to the notification webhook. */
+  async function alertNewFindings() {
+    return ctx.findingAlerts.check(await readContainers());
   }
 
   async function securityFix(id, check) {
@@ -41,5 +50,5 @@ export function createSecurityConfig(ctx) {
     return configFix(check, info, ctxLocal);
   }
 
-  return { securityChecks, securityReview, securityFix };
+  return { securityChecks, securityReview, securityFix, alertNewFindings };
 }

@@ -146,7 +146,7 @@ docker compose up -d
 
 | Variable | Default | Tab | Description |
 |---|---|---|---|
-| `NOTIFY_WEBHOOK_URL` | none | Notifications | Gets a JSON POST for failed actions, rollbacks and new Captain versions. See [Webhooks](#webhooks). |
+| `NOTIFY_WEBHOOK_URL` | none | Notifications | Gets a JSON POST for failed actions, rollbacks, new high config findings and new Captain versions. See [Webhooks](#webhooks). |
 | `CAPTAIN_WEBHOOK_TOKEN` | none | Notifications | Lets CI call `/api/webhooks/ci` with the header `X-Captain-Token`. |
 | `CAPTAIN_ADMIN_TOKEN` | none | Access | API token with every permission. |
 | `CAPTAIN_OPERATOR_TOKEN` | none | Access | API token for actions, but no restore and no compose files. |
@@ -184,5 +184,5 @@ Usernames and passwords keep working when you open Captain directly.
 
 ## Webhooks
 
-- `NOTIFY_WEBHOOK_URL` gets a JSON POST for `job_failed`, `rollback` and `deploy_healthy`, and for Captain itself `captain_update` (a new release is out), `captain_updated` and `captain_update_failed`.
+- `NOTIFY_WEBHOOK_URL` gets a JSON POST for `job_failed`, `rollback`, `deploy_healthy` and `config_findings` (new high [config findings](security.md#config-checks) on running containers: `findings` lists `container`, `check`, `title`, `severity` and `detail`), and for Captain itself `captain_update` (a new release is out), `captain_updated` and `captain_update_failed`.
 - `CAPTAIN_WEBHOOK_TOKEN` lets CI ask Captain to check for image updates or rebuild a project. See [CI/CD](ci-cd.md#notify-captain-from-ci).

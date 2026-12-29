@@ -18,10 +18,10 @@ It helps you find and fix problems; it doesn't guarantee a setup is secure, and 
 
 | Part | Points | What loses points |
 |---|---|---|
-| Container settings | 35 | Config findings: 6 points for a high one, 2 for a medium, ¼ for a low |
+| Container settings | 35 | Config findings on running containers: 6 points for a high one, 2 for a medium, ¼ for a low |
 | Vulnerabilities | 35 | Fixable critical and high findings in the images in use, weighed by how reachable each image's containers are |
 | Updates and coverage | 20 | Base systems at end of life, images with a newer build, images not scanned yet |
-| Docker daemon | 10 | Daemon findings such as seccomp turned off |
+| Docker daemon | 10 | Daemon findings: Docker's API open without encryption, seccomp turned off |
 
 Each part loses points more slowly as problems pile up, so one bad container can't zero a part and a long tail of low findings doesn't outweigh one critical. Accepted findings (see below) don't count, nor do findings with no fix yet, beyond a small amount for unfixed criticals. Grades: A from 90, B from 75, C from 60, D from 45, F below. The overview shows the change since a week ago, a 60-day trend (one point a day, recorded in the background and kept in `/data`), the **Fix first** list and every point lost by part. The grade is also shown in the navigation and in the dashboard header.
 
@@ -35,24 +35,34 @@ The score is a way to see progress and pick what to do next. It isn't an audit o
 
 | Severity | Checks |
 |---|---|
-| High | privileged; host PID/IPC namespace; Docker socket mounted; writable mount of a system path (`/etc`, `/root`...); dangerous capabilities (`SYS_ADMIN`, `NET_ADMIN`...); a database port published on all interfaces |
-| Medium | host network; seccomp/AppArmor disabled; any other port published on all interfaces |
+| High | privileged; host PID/IPC namespace; control of Docker through a mount (the socket, or a folder that holds it such as `/run` or `/`, read-only or not); writable mount of a system path (`/`, `/etc`, `/etc/cron.d`, `/root/.ssh`, `/var/lib/docker`...); raw disk or memory devices; dangerous capabilities (`SYS_ADMIN`, `NET_ADMIN`, `SYS_RAWIO`...); a database port or the Docker API (2375) published on all interfaces |
+| Medium | host network; seccomp, AppArmor or the protected system paths unconfined; a database set to allow no password; any other port published on all interfaces, `docker run -P` included |
 | Low | runs as root; no memory limit; no healthcheck; image not pinned (`latest` or untagged) |
 
-It also checks the Docker daemon (for example, whether seccomp is active). If a finding is intentional, mark it as accepted with a label. It stays visible but stops counting:
+Findings on **stopped containers** are listed in their own section below and don't count in the score or the totals until the container runs.
+
+It also checks the Docker daemon: whether seccomp is active, and whether Docker's API listens on a network address without encryption or without checking who connects.
+
+A folder that holds the Docker socket is flagged only when the container's user could open the socket: one running as root, or with extra groups. A monitoring agent that reads `/` as `nobody` isn't flagged. An app's own folder below a system one, such as `/etc/nginx`, isn't either.
+
+If a finding is intentional, mark it as accepted with a label. It stays visible but stops counting:
 
 ```yaml
 services:
   traefik:
     labels:
-      captain.security.ignore: "docker-sock,root-user"
+      captain.security.ignore: "docker-sock,root-user,port-all-interfaces:80"
 ```
+
+For ports, paths, devices and capabilities, name what you accept: `port-all-interfaces:80` accepts port 80, and a port opened later shows up as a new finding. The check's name alone (`port-all-interfaces`) accepts everything it finds on that container, now and later. **Or accept the risk** in a finding's fix writes the entry for you. The number is the port inside the container.
 
 The label counts only on the container (`labels:` in the compose file, or `docker run --label`). One that comes with the image is ignored, so an image can't accept its own risks.
 
 Captain's own Docker socket mount is accepted automatically. Containers with a high or medium finding get a small badge on the main dashboard.
 
-Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Fixes that replace or edit lines mark the old ones and copy only the added lines, and a note warns when a key like `environment:` may already exist in your service. Copy the change and apply it with `docker compose up -d` or **Rebuild**, or press **Edit in compose** to have Captain make the change in the file for you to review and save (see [Compose projects](compose.md)). The **Changes** tab lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**.
+Press **Show fix** next to a container for the exact change: the lines to remove and add in that service's compose file (or the `docker run` flags for containers started by hand), with notes on when the setting is legitimately needed. Examples: binding a database port to `127.0.0.1`, a `mem_limit` sized from what the container uses now, a healthcheck for well-known images, or a read-only socket proxy instead of the Docker socket. Fixes that replace or edit lines mark the old ones and copy only the added lines, and a note warns when a key like `environment:` may already exist in your service. Copy the change and apply it with `docker compose up -d` or **Rebuild**, or press **Edit in compose** to have Captain make the change in the file for you to review and save (see [Compose projects](compose.md)). The **Changes** tab lists the findings that appeared or disappeared since you last pressed **Mark as reviewed**, one more open port on the same container included.
+
+With a [notification webhook](settings.md#webhooks) set, Captain also reports new high findings on running containers within about five minutes, each one once.
 
 ![Config check fix](security.png)
 
