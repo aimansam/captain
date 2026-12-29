@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
 - **The security score now reacts to what matters.** It used to give each area a fixed number of points, so a privileged container, a published database or even an open Docker API still scored about 95, an A. Now every problem takes a percentage of what is left, depending on how serious it is, how many there are, whether there is a fix and whether the network can reach it. **Your score will probably drop with this update, without anything having got worse**: earlier days are drawn faintly and not compared with.
   - One high config finding means a B at best, three on one container a C at best, and Docker's API open without encryption an F.
