@@ -14,18 +14,26 @@ It helps you find and fix problems; it doesn't guarantee a setup is secure, and 
 
 ## Security score
 
-**Security → Overview** rolls everything Captain knows into one score out of 100:
+**Security → Overview** rolls everything Captain knows into one score out of 100. It starts at 100, and every problem takes a percentage of what is left: one that takes 20% and one that takes 10% leave 100 → 80 → 72. So a single serious problem shows however clean the rest is, nothing is hidden by a limit for its kind, and fixing something always gives something back.
 
-| Part | Points | What loses points |
-|---|---|---|
-| Container settings | 35 | Config findings on running containers: 6 points for a high one, 2 for a medium, ¼ for a low |
-| Vulnerabilities | 35 | Fixable critical and high findings in the images in use, weighed by how reachable each image's containers are |
-| Updates and coverage | 20 | Base systems at end of life, images with a newer build, images not scanned yet |
-| Docker daemon | 10 | Daemon findings: Docker's API open without encryption, seccomp turned off |
+How much a problem takes:
 
-Each part loses points more slowly as problems pile up, so one bad container can't zero a part and a long tail of low findings doesn't outweigh one critical. Accepted findings (see below) don't count, nor do findings with no fix yet, beyond a small amount for unfixed criticals. Grades: A from 90, B from 75, C from 60, D from 45, F below. The grade stays at B, whatever the number, while an image with a critical vulnerability (with a fix or without) is used by a container that can be reached from the network; the overview names the image. The number itself doesn't change. The points next to each item are its share of what its part lost. While an image is scanned again its last finished scan counts, and a note says how many images were last scanned more than a week ago. When an update of Captain changes how the score is worked out, earlier days are drawn faintly and not compared with. The overview shows the change since a week ago, a 60-day trend (one point a day, recorded in the background and kept in `/data`), the **Fix first** list and every point lost by part. The grade is also shown in the navigation and in the dashboard header.
+| Problem | Takes |
+|---|---|
+| A high config finding | 15%, or 20% on a container reachable from the network |
+| A medium config finding | 3%, or 4% when reachable |
+| Low config findings | At most 10% for all of them together |
+| Vulnerabilities in an image | Up to 50% for one reachable from the network, 35% from this host only, 25% from other containers only. One critical with a fix takes 25%, 13% and 6%; those without a fix take much less |
+| A base system at end of life | 5%, or 11% when reachable |
+| Images not scanned | 40% when none are, less by the share that is: 1 of 10 takes 4% |
+| A newer build waiting | 1% |
+| Docker's API open without encryption | 60%; other daemon findings 10% |
 
-Reachability is read from the containers using an image: **network** (a port published on all interfaces), **host network**, **this host only** (ports bound to `127.0.0.1`) or internal. A critical finding in an image whose container is open to the network counts 2.5 times as much as the same finding in an image that only talks to other containers.
+More of the same problem takes more, but each one less than the one before: of one kind of finding, or of images with vulnerabilities, the worst counts in full, the second for 1/√2, the third for 1/√3 and so on. An image with a critical vulnerability that can be reached from the network takes at least 11%, with a fix or without, so there is no A while there is one. Accepted findings (see below) and stopped containers cost nothing. Healthy containers don't make up for a bad one.
+
+Grades: A from 90, B from 75, C from 60, D from 45, F below. The percentages next to the items multiply out to the part's, and the parts to the score. While an image is scanned again its last finished scan counts, and a note says how many images were last scanned more than a week ago. When an update of Captain changes how the score is worked out, earlier days are drawn faintly and not compared with. The overview shows the change since a week ago, a 60-day trend (one point a day, recorded in the background and kept in `/data`), the **Fix first** list and everything that lowers the score by part. The grade is also shown in the navigation and in the dashboard header.
+
+Reachability is read from the containers using an image: **network** (a port published on all interfaces), **host network**, **this host only** (ports bound to `127.0.0.1`) or internal.
 
 The score is a way to see progress and pick what to do next. It isn't an audit or a certification, and it only knows what Captain checks: a 100 doesn't mean nothing is wrong.
 

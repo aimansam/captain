@@ -8,7 +8,7 @@ const TONE = { A: 'ok', B: 'ok', C: 'warn', D: 'bad', F: 'bad' };
 const WORD = { A: 'Strong', B: 'Good', C: 'Fair', D: 'Weak', F: 'Poor' };
 const PART_HINT = {
   config: 'Risky container settings: published databases, privileged mode, the Docker socket, running as root.',
-  vulns: 'Fixable vulnerabilities in the images in use, weighted by how reachable their containers are.',
+  vulns: 'Vulnerabilities in the images in use: most for critical ones with a fix that can be reached from the network.',
   upkeep: 'Newer builds waiting, end-of-life base systems, and images not scanned yet.',
   daemon: 'Settings of the Docker daemon itself.',
 };
@@ -60,29 +60,15 @@ export function Trend({ history }) {
   );
 }
 
-/** Why the grade is lower than its number says. */
-function GradeLimit({ limit }) {
-  const shown = limit.images.slice(0, 3);
-  const more = limit.images.length - shown.length;
-  return (
-    <p className="small">
-      Held at {limit.grade}: {shown.map((i, k) => (
-        <span key={i.imageId}>{k > 0 && ', '}<a href={href('security', 'vulns', i.imageId)}>{i.name}</a> ({i.critical} critical)</span>
-      ))}{more > 0 && ` and ${more} more`} can be reached from your network.
-    </p>
-  );
-}
-
 function Part({ part }) {
   const [open, setOpen] = useState(false);
-  const pct = Math.round((part.lost / part.max) * 100);
   return (
     <div className="part">
       <button className="part-head" onClick={() => setOpen(!open)} disabled={!part.items.length} aria-expanded={open}>
         <Chevron open={open} />
         <span className="part-name">{part.label}</span>
-        <span className="part-bar"><span style={{ width: `${100 - pct}%` }} className={pct > 50 ? 'bad' : pct > 20 ? 'warn' : 'ok'} /></span>
-        <span className="part-pts">{part.lost ? `−${part.lost}` : 'full marks'}<span className="muted"> / {part.max}</span></span>
+        <span className="part-bar"><span style={{ width: `${100 - part.risk}%` }} className={part.risk > 25 ? 'bad' : part.risk > 10 ? 'warn' : 'ok'} /></span>
+        <span className="part-pts">{part.risk ? `−${part.risk}%` : 'nothing'}</span>
       </button>
       {open && (
         <div className="part-body">
@@ -92,7 +78,7 @@ function Part({ part }) {
               <li key={`${i.label}|${i.detail}`}>
                 <a href={href(...i.to)}>{i.label}</a>
                 <span className="muted small">{i.detail}</span>
-                <span className="pts">−{i.points}</span>
+                <span className="pts">−{i.risk}%</span>
               </li>
             ))}
           </ul>
@@ -120,7 +106,6 @@ export default function SecurityOverview() {
             <span className={`grade big g-${score.grade}`}>{score.grade}</span>
             <h2>{WORD[score.grade]}</h2>
           </div>
-          {score.gradeLimit && <GradeLimit limit={score.gradeLimit} />}
           {score.change && (
             <p className="small">
               <b className={score.change.delta > 0 ? 'ok-text' : score.change.delta < 0 ? 'bad-text' : ''}>
@@ -160,7 +145,7 @@ export default function SecurityOverview() {
         <section className="panel">
           <div className="panel-head">
             <h2>Fix first</h2>
-            <span className="muted small">most urgent first, with what each costs now</span>
+            <span className="muted small">what takes the most off your score</span>
           </div>
           <ol className="fix-first">
             {score.fixFirst.map((i) => (
@@ -170,8 +155,8 @@ export default function SecurityOverview() {
                   <b>{i.label}</b>
                   <span className="muted small">{i.detail}</span>
                 </span>
-                <span className="pts">−{i.points}</span>
-                <a className="ff-go" href={href(...i.to)}>Fix →</a>
+                <span className="pts">−{i.risk}%</span>
+                <a className="ff-go" href={href(...i.to)}>{i.noFix ? 'Review' : 'Fix'} →</a>
               </li>
             ))}
           </ol>
@@ -180,16 +165,16 @@ export default function SecurityOverview() {
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Where the points go</h2>
+          <h2>What lowers the score</h2>
           <button className="link small" onClick={() => setHow(!how)}>{how ? 'Hide' : 'How the score works'}</button>
         </div>
         {how && (
           <p className="muted small how">
-            The score starts at 100. Each part can lose at most its share (35 for settings, 35 for vulnerabilities, 20 for
-            upkeep, 10 for the daemon), and the first problems in a part cost the most, so one messy area can't zero
-            everything. Accepted findings (the ignore label) cost nothing. Vulnerabilities count when a fix exists, and
-            weigh more on containers reachable from your network. Grades: A 90+, B 75+, C 60+, D 45+.
-            The grade stays at B while an image with a critical vulnerability, fixable or not, can be reached from your network.
+            The score starts at 100, and every problem takes a percentage of what is left: 20% and then 10% leave 72. How much
+            depends on how serious it is, how many there are, whether a fix exists and whether the container can be reached
+            from your network. More of the same problem takes more, but each one less than the last. Accepted findings (the
+            ignore label) and stopped containers cost nothing. Clean containers don't make up for a bad one. Grades: A 90+,
+            B 75+, C 60+, D 45+.
           </p>
         )}
         {score.parts.map((p) => <Part key={p.key} part={p} />)}

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  canPatch, changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, hasUpdate, imageExposure, priorityOf, rescoredOn, SCORE_VERSION,
+  canPatch, changeOver, computeScore, containerExposure, createScoreHistory, hasUpdate, imageExposure, priorityOf, rescoredOn, SCORE_VERSION,
 } from '../src/security/score.js';
 
 const port = (host, bind = 'all', proto = 'tcp') => ({ host, hostEnd: host, container: host, containerEnd: host, proto, bind });
@@ -35,14 +35,51 @@ test('priority: fixable and reachable first', () => {
   assert.equal(priorityOf({ status: 'never' }), 0);
 });
 
-test('score: a clean setup is an A, problems cost points with diminishing returns', () => {
-  assert.deepEqual(computeScore({}).score, 100);
-  assert.equal(gradeOf(100), 'A');
-  const one = computeScore({ checks: [{ title: 'Privileged', severity: 'high', containers: [{ name: 'x' }] }] });
-  const many = computeScore({ checks: [{ title: 'Privileged', severity: 'high', containers: Array.from({ length: 40 }, (_, i) => ({ name: `x${i}` })) }] });
-  assert.ok(one.score < 100 && one.score > 90);
-  assert.ok(many.score >= 65, 'one part alone never takes more than its max');
-  assert.equal(many.parts.find((p) => p.key === 'config').lost <= 35, true);
+const high = (names, over = {}) => ({ check: 'privileged', title: 'Privileged', severity: 'high', containers: names.map((name) => ({ name })), ...over });
+const many = (k) => Array.from({ length: k }, (_, i) => `x${i}`);
+
+test('score: a clean setup is a full 100, and one serious problem is no A', () => {
+  assert.deepEqual([computeScore({}).score, computeScore({}).grade], [100, 'A']);
+  const of = (o) => computeScore(o);
+  assert.deepEqual([of({ checks: [high(['x'])] }).score, of({ checks: [high(['x'])] }).grade], [85, 'B']);
+  const three = of({ checks: ['a', 'b', 'c'].map((check) => high(['x'], { check })) });
+  assert.deepEqual([three.score, three.grade], [61, 'C']);
+  const api = of({ daemon: { findings: [{ title: 'Docker API open', severity: 'high' }] } });
+  assert.deepEqual([api.score, api.grade], [40, 'F']);
+});
+
+test('score: one more problem always costs something, but each of a kind less than the last', () => {
+  const at = [0, 1, 2, 3, 10, 40].map((k) => computeScore({ checks: k ? [high(many(k))] : [] }).score);
+  for (let i = 1; i < at.length; i += 1) assert.ok(at[i] < at[i - 1], at.join());
+  assert.ok(at[0] - at[1] > at[1] - at[2]);
+  // Whatever the mix, adding a small problem never raises the score.
+  const img = (critical) => ({ imageId: `sha256:${critical}`, tags: ['i:1'], counts: { critical, high: 0 }, fixableCounts: { critical }, exposure: { level: 'internal' } });
+  assert.ok(computeScore({ images: [img(50), img(1)] }).score < computeScore({ images: [img(50), img(0)] }).score);
+  // Advice adds up to a tenth at most, and healthy containers don't hide a bad one.
+  const lows = computeScore({ checks: [high(many(500), { severity: 'low' })] });
+  assert.equal(lows.score, 90);
+  const clean = Array.from({ length: 50 }, () => img(0));
+  assert.equal(computeScore({ checks: [high(['x'])], images: clean }).score, 85);
+});
+
+test('score: what can be reached from the network costs more, and so does what can be fixed', () => {
+  const port = [{ host: 80, hostEnd: 80, proto: 'tcp', bind: 'all' }];
+  const setting = (ports) => computeScore({ checks: [high(['x'])], containers: [{ name: 'x', ports }] });
+  assert.deepEqual([setting([]).score, setting(port).score], [85, 80]);
+  assert.match(setting(port).fixFirst[0].detail, /reachable from the network/);
+  const vuln = (level, fixable, critical = 5) => computeScore({
+    images: [{ imageId: 'sha256:a', tags: ['a:1'], counts: { critical, high: 0 }, fixableCounts: { critical: fixable ? critical : 0 }, exposure: { level } }],
+  });
+  assert.ok(vuln('public', true).score < vuln('local', true).score && vuln('local', true).score < vuln('internal', true).score);
+  assert.ok(vuln('public', true).score < vuln('public', false).score);
+  assert.ok(vuln('public', true, 50).score < vuln('public', true, 5).score, '50 are worse than 5');
+  assert.deepEqual([vuln('public', false).fixFirst[0].noFix, vuln('public', true).fixFirst[0].noFix], [true, false]);
+  assert.match(vuln('public', false).fixFirst[0].detail, /5 critical without a fix, reachable from the network/);
+});
+
+test('score: not scanning costs by the share of images', () => {
+  const images = (k) => Array.from({ length: 10 }, (_, i) => ({ imageId: `sha256:${i}`, tags: [`i:${i}`], ...(i < k ? {} : { counts: { critical: 0 } }) }));
+  assert.deepEqual([0, 1, 3, 10].map((k) => computeScore({ images: images(k) }).score), [100, 96, 88, 60]);
 });
 
 test('score: accepted findings are free; items say where points went and link to the fix', () => {
@@ -54,12 +91,12 @@ test('score: accepted findings are free; items say where points went and link to
       { imageId: 'sha256:b', tags: ['app:1'], status: 'never', update: { status: 'done', newerBuild: true } },
     ],
   });
-  assert.equal(s.parts.find((p) => p.key === 'config').lost, 0);
+  assert.equal(s.parts.find((p) => p.key === 'config').risk, 0);
   const v = s.parts.find((p) => p.key === 'vulns').items[0];
   assert.match(v.detail, /1 critical, 3 high fixable, reachable from the network/);
   assert.deepEqual(v.to, ['security', 'vulns', 'sha256:a']);
   const upkeep = s.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail);
-  assert.deepEqual(upkeep.sort(), ['a newer build is waiting', 'alpine 3.18 is end of life', 'not scanned']);
+  assert.deepEqual(upkeep.sort(), ['a newer build is waiting', 'alpine 3.18 is end of life', 'not scanned, 1 of 2']);
   assert.equal(s.fixFirst[0].part, 'vulns');
   assert.deepEqual(s.coverage, { images: 2, scanned: 1, oldScans: 0, updatesChecked: 0 });
 });
@@ -137,23 +174,24 @@ test('scanning or checking an image again does not lift the score', () => {
   }
   assert.equal(computeScore({ images: [scannedImage({ update: { status: 'checking', newerBuild: true, checkedAt: 1 } })] }).score, before.score);
   const first = computeScore({ images: [{ imageId: 'sha256:b', tags: ['x:1'], status: 'scanning' }] });
-  assert.deepEqual(first.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail), ['not scanned']);
+  assert.deepEqual(first.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail), ['not scanned, 1 of 1']);
 });
 
-test('the items of a part add up to what it lost; fix first goes by urgency', () => {
+test('the items multiply out to their part, and the parts to the score; fix first goes by urgency', () => {
   const s = computeScore({
     checks: [
-      { check: 'privileged', title: 'Privileged', severity: 'high', containers: [{ name: 'a' }] },
+      high(['a']),
       { check: 'port', title: 'Port', severity: 'medium', containers: [{ name: 'a' }, { name: 'b' }] },
       { check: 'root-user', title: 'Root', severity: 'low', containers: Array.from({ length: 20 }, (_, i) => ({ name: `c${i}` })) },
     ],
     images: Array.from({ length: 15 }, (_, i) => scannedImage({ imageId: `sha256:${i}`, tags: [`i:${i}`], update: null })),
   });
-  for (const p of s.parts) {
-    const sum = p.items.reduce((t, i) => t + i.points, 0);
-    assert.ok(Math.abs(sum - p.lost) <= 0.05 * p.items.length + 0.05, `${p.key}: ${sum} and ${p.lost}`);
-  }
+  const left = (list) => list.reduce((k, x) => k * (1 - x.risk / 100), 100);
+  for (const p of s.parts) assert.ok(Math.abs(left(p.items) - (100 - p.risk)) < 0.6, `${p.key}: ${left(p.items)} and ${p.risk}`);
+  assert.ok(Math.abs(left(s.parts) - s.score) < 0.6);
   assert.equal(s.fixFirst[0].part, 'vulns', 'a crowded part does not push its urgent items down');
+  const risks = s.fixFirst.map((i) => i.risk);
+  assert.deepEqual(risks, [...risks].sort((a, b) => b - a));
 });
 
 test('days scored another way are not compared', () => {
@@ -172,20 +210,13 @@ test('no A while a critical vulnerability can be reached from the network, fix o
   const image = (level, over = {}) => ({
     imageId: `sha256:${level}`, tags: [`${level}:1`], status: 'done', counts: { critical: 1, high: 0 }, fixableCounts: {}, exposure: { level }, ...over,
   });
-  for (const level of ['public', 'host']) {
-    const s = computeScore({ images: [image(level), image('internal')] });
-    assert.ok(s.score >= 90, 'the number stays');
-    assert.deepEqual([s.grade, s.gradeLimit], ['B', { grade: 'B', images: [{ imageId: `sha256:${level}`, name: `${level}:1`, critical: 1 }] }]);
-  }
+  for (const level of ['public', 'host']) assert.equal(computeScore({ images: [image(level), image('internal')] }).grade, 'B');
   assert.equal(computeScore({ images: [image('public', { status: 'scanning' })] }).grade, 'B', 'not lifted by a rescan');
-  for (const images of [[image('local'), image('internal')], [image('public', { counts: { critical: 0, high: 9 } })], [image('public', { counts: null, status: 'never' })]]) {
-    const s = computeScore({ images });
-    assert.deepEqual([s.grade, s.gradeLimit], ['A', null]);
+  for (const images of [[image('local'), image('internal')], [image('public', { counts: { critical: 0, high: 9 } })]]) {
+    assert.equal(computeScore({ images }).grade, 'A');
   }
-  // Already below an A: nothing to hold back, and never raised.
-  const checks = [{ check: 'privileged', title: 'P', severity: 'high', containers: Array.from({ length: 30 }, (_, i) => ({ name: `x${i}` })) }];
-  const low = computeScore({ checks, images: [image('public')] });
-  assert.deepEqual([low.grade, low.gradeLimit], ['C', null]);
+  const old = image('public', { counts: { critical: 0 }, os: { family: 'debian', name: '9', eosl: true } });
+  assert.equal(computeScore({ images: [old] }).grade, 'B', 'nor with a reachable base that gets no fixes');
 });
 
 test('scans older than a week are counted, also while such an image is scanned again', () => {

@@ -70,8 +70,10 @@ export function createSecurityRead(ctx) {
   }
 
   async function computeCurrentScore() {
-    const [checks, images] = await Promise.all([ctx.securityConfig.securityChecks(), securityImages()]);
-    return computeScore({ checks: checks.checks, daemon: checks.daemon, images });
+    const [checks, images, containers] = await Promise.all([
+      ctx.securityConfig.securityChecks(), securityImages(), ctx.containers.listContainers(),
+    ]);
+    return computeScore({ checks: checks.checks, daemon: checks.daemon, images, containers });
   }
 
   async function securityScore() {
