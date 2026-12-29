@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.1
 
 The security score no longer moves when nothing about your setup changed.
 
