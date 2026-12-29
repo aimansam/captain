@@ -101,6 +101,8 @@ export function createPatch(ctx) {
   }
 
   function writeAppPatchDockerfile(plan, baseRef, commands) {
+    // One command, one line: a line break would let it add instructions of its own.
+    if (commands.some((c) => /[\r\n]/.test(c))) throw httpError(409, 'an upgrade command for this image has a line break in it');
     plan.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-app-patch-'));
     const user = String(plan.user || '');
     const safeUser = /^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(user) ? user : '';

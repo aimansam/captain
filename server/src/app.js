@@ -26,9 +26,16 @@ export function sameOrigin(req) {
   return host === expected;
 }
 
+// Everything the web app loads comes from Captain itself, so a script or style from anywhere else,
+// or written into the page, doesn't run.
+const CSP = [
+  "default-src 'self'", "img-src 'self' data:", "font-src 'self' data:", "form-action 'self'",
+  "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'",
+].join('; ');
+
 const securityHeaders = (_req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+  res.setHeader('Content-Security-Policy', CSP);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
@@ -80,7 +87,10 @@ export function createApp({
   app.get('/healthz', async (_req, res) => {
     const health = await (backend.health ? backend.health() : Promise.resolve({ ok: true }))
       .catch(() => ({ ok: false }));
-    res.status(health.ok ? 200 : 503).json(health);
+    // Anyone can ask, so only whether it works: versions tell an attacker what to look for.
+    res.status(health.ok ? 200 : 503).json({
+      ok: Boolean(health.ok), docker: Boolean(health.docker ?? health.ok), scanner: { available: Boolean(health.scanner?.available) },
+    });
   });
   const sso = createSso(app);
   // Wrong API and webhook tokens are counted per address, like wrong passwords.

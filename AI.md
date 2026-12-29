@@ -36,6 +36,10 @@ expose the same backend namespace and behavior.
   from Captain's image: its `dc` runs compose under `env -i`, because the image's
   `CAPTAIN_VERSION` would otherwise beat the tag in install.sh's `.env` and pin every update to the
   running version.
+- The Content-Security-Policy (`app.js`) allows scripts and styles from Captain itself only: no
+  inline `<script>` or `<style>` in `web/index.html` (what runs before the first paint is
+  `web/public/theme.js`), and nothing loaded from another site.
+- `/healthz` is public: only whether Captain, Docker and the scanner work, no versions.
 - Keep the demo backend in sync. Add or change API behavior in the real backend and mirror it in
   `server/src/demo.js` when the demo/tests should support it.
 - Put shared logic in pure modules (`security/remedy.js`, `security/score.js`, `security/engines.js`, `security/scanner.js`
@@ -179,7 +183,10 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `http/auth.js`: signing in, always with a username and password, and sessions. A cookie is
   `expiry.id.signature`, signed with a key made from that account's password hash, so a new password
   ends only that person's sessions. The account is looked up on every request, so a role change,
-  turning it off or removing it works at once.
+  turning it off or removing it works at once. Signing out keeps the session's hash in the
+  `signed-out` state doc until it would have run out. Wrong passwords are counted per address with
+  the (hashed) username tried; signing in takes back only that username's. Never clear them all, or
+  anyone with an account can guess another's password without end.
 - `http/routes.js`: HTTP routes and request validation. Errors with a
   `line` (compose validation) pass it through to the client. `http/settings-routes.js`: the
   Settings page's API (`/api/settings…`), admin-only through `http/roles.js`; users are `/api/settings/users`. Changing one's own password is
@@ -194,6 +201,13 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `core/actor.js`: who asked, in an `AsyncLocalStorage`: `actionLog.add` stores `currentActor()` as
   `by`. `null` is Captain itself: wrap what Captain starts by itself inside someone's request
   (automatic rollbacks, timers) in `asActor(null, …)`, and queued work in the actor who queued it.
+- `core/own-labels.js`: Docker copies an image's labels onto its containers. `docker.js` wraps its
+  client with `withOwnLabels`, so every `listContainers` and container `inspect` leaves out
+  `captain.*` and `com.docker.compose.*` labels that only came with the image (else an image could
+  accept its own risks or point a project at its own compose file). Images Compose *builds* carry
+  the project and service labels, so those stay when the container has a `config-hash` or `image`
+  label of its own. Always use that client, never a second bare one; an image's labels are read
+  from the image.
 - `core/`: shared stores and helpers: `db.js` (SQLite), `actions.js` (history/jobs), `backup.js`,
   locks, notifications, policy, job errors (`jobError.js`: the line a failed job's summary quotes is
   the last that matches its error patterns, so keep them whole words: build output such as pip's
@@ -213,6 +227,8 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   healthcheck, `install.sh`'s probes and the update helper run `fetch('http://127.0.0.1:8787/…')`
   inside the container, so keep loopback http working) and redirects everyone else with a 308.
   `setCertificate` swaps a renewed certificate in without a restart.
+  Those two servers never listen themselves, so `listen.js` emits `listening` on them: that starts
+  Node's timeouts, without which an unfinished request stays open for good (a test checks it).
 - `containers/`: container listing/actions, ports, cleanup rules and cleanup execution.
 - `deploy/`: deployment records, deploy/rebuild, compose paths, jobs, environments, templates,
   the compose editor (`compose-editor.js`), its pure text edits (`compose-text.js`), and the
@@ -311,6 +327,9 @@ Web (`web/src/`): React app grouped by feature.
   stored in scan results and also used to build `<tag>-patched` images.
 - If you change command generation/format, update tests and bump `SCAN_VERSION` in
   `security/scanner.js`; otherwise existing scan caches keep issuing old commands.
+- Package names, versions and folders come from files inside the image, and a command becomes a
+  Dockerfile line: `appUpgrade` returns a note and no command unless they match `SAFE_NAME`,
+  `SAFE_VERSION` and `SAFE_DIR`. Saved scans get their commands written again when they are loaded.
 - npm patch commands must handle direct dependencies and existing `overrides` safely: to avoid
   npm `EOVERRIDE`, use `"$pkg"` for direct dependencies and remove stale overrides otherwise.
 - npm patch commands add `--omit=dev` (worked out in the image by a `node -e` check) when the app has
@@ -356,8 +375,8 @@ Web (`web/src/`): React app grouped by feature.
   its last result) is not part of backups.
 - Neither are `users` (names, roles and password hashes), `settings` (values saved on the Settings page, tokens among them), `auth-password`
   (the scrypt hash from before accounts, kept so that going back to 0.15 still works) and `captain-config` (a container settings change in
-  progress or waiting for its confirm), nor `onboarding`, `session-secret` (the kept session key)
-  and `setup-code`. Keep secrets out of backups.
+  progress or waiting for its confirm), nor `onboarding`, `session-secret` (the kept session key),
+  `setup-code` and `signed-out`. Keep secrets out of backups.
 
 ### Settings
 

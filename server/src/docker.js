@@ -9,6 +9,7 @@ import { createBackupStore } from './core/backup.js';
 import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
+import { withOwnLabels } from './core/own-labels.js';
 import { createScoreHistory } from './security/score.js';
 import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
 import { createComposeEdits, createFsComposeIo } from './deploy/compose-editor.js';
@@ -33,7 +34,8 @@ import { createCaptainConfig } from './deploy/captain-config.js';
 
 export { detectSelfId };
 
-const docker = new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/docker.sock' });
+// Containers are seen with their own labels: what an image says about itself decides nothing here.
+const docker = withOwnLabels(new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/docker.sock' }));
 const dataDir = process.env.DATA_DIR || '/data';
 const PROJECT_LABEL = 'com.docker.compose.project';
 

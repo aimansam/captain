@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Security fixes. Update soon, above all if other people have an account on your Captain.
+
+- **Guessing passwords is limited for people with an account too.** Signing in cleared every wrong password counted for that address, so someone with any account could guess an admin's password without end. It now clears only the wrong ones for the username that signed in.
+- **An image can't speak for you any more.** Docker copies an image's labels onto its containers, so an image could mark its own risks as accepted, or pose as one of your Compose projects and have **Rebuild** start its compose file. Captain now ignores its own and Compose's labels when they only came with the image. If you set `captain.security.ignore` in a Dockerfile, set it on the container instead (`labels:` in the compose file): until then those findings count as open again.
+- **Patching is safe with oddly named folders.** A folder name inside an image could add commands to the build that patches it. Captain writes no upgrade command for such names now, and says so.
+- **Unfinished connections are closed after 30 seconds** when Captain serves HTTPS. They stayed open for good, so enough of them could stop Captain from answering.
+- **Signing out ends the session on the server**, so a copy of the cookie is no use afterwards.
+- Pages run scripts from Captain itself only, cells in the Activity CSV can't act as spreadsheet formulas, and `/healthz` no longer shows the Docker and Trivy versions.
+
 ## 0.17.0
 
 - **See what an update is about before you press Update**: the System page's Updates panel shows the release notes of the new version, and of any versions you skipped. After an update, also an automatic one, **What changed** under its result shows what it brought.

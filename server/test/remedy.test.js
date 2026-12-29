@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, configFix, diffScans, memLimitFor, packageFixes, vulnKey } from '../src/security/remedy.js';
+import { appUpgrade, compareVersions, configFix, diffScans, memLimitFor, packageFixes, vulnKey } from '../src/security/remedy.js';
 
 const MB = 1024 ** 2;
 const compose = (service, extra = {}) => ({
@@ -199,4 +199,22 @@ test('the healthcheck probes the web port people use, over HTTPS when that is al
   assert.match(f.note, /port 8443 answers over HTTPS/);
   const plain = configFix('no-healthcheck', container({ Config: { Image: 'app', ExposedPorts: { '9100/tcp': {}, '8080/tcp': {} } } }));
   assert.match(plain.changes[0].add[0], /http:\/\/127\.0\.0\.1:8080\//);
+});
+
+test('names from inside an image can’t add commands or Dockerfile lines', () => {
+  const lib = { type: 'node-pkg', pkg: 'lodash', fixedIn: '4.17.21', target: 'app/node_modules/lodash/package.json' };
+  assert.ok(appUpgrade(lib).command);
+  for (const bad of [
+    { target: 'app;id;#/node_modules/lodash/package.json' },
+    { target: 'app\nCOPY --from=private / /loot\nRUN true #/node_modules/lodash/package.json' },
+    { target: 'a$(id)/node_modules/x/node_modules/lodash/package.json' },
+    { target: 'my app/package-lock.json' },
+    { pkg: 'x;id' }, { pkg: '--prefix=/etc' }, { fixedIn: '1 && id' },
+    { type: 'composer-vendor', target: 'app\nUSER root/vendor/composer/installed.json' },
+    { type: 'python-pkg', pkg: 'x`id`' }, { type: 'gemspec', pkg: 'x|id' }, { type: 'yarn', pkg: 'x\nid' },
+  ]) {
+    const u = appUpgrade({ ...lib, ...bad });
+    assert.equal(u.command, null, JSON.stringify(bad));
+    assert.match(u.note, /unusual characters/);
+  }
 });

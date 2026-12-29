@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { createStateDoc } from '../core/db.js';
-import { diffScans, packageFixes, vulnKey } from './remedy.js';
+import { appUpgrade, diffScans, packageFixes, vulnKey } from './remedy.js';
 import { satisfies } from './engines.js';
 
 const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
@@ -276,6 +276,18 @@ const scanEnv = (dataDir) => ({
   ...(process.env.TRIVY_JAVA_DB_REPOSITORY ? { TRIVY_JAVA_DB_REPOSITORY: process.env.TRIVY_JAVA_DB_REPOSITORY } : {}),
 });
 
+// A saved scan keeps the upgrade commands of the version that made it. They are written again, so a
+// command this version refuses to write isn't run from an old scan or a restored backup.
+function withCurrentCommands(result) {
+  for (const p of Array.isArray(result.packages) ? result.packages : []) {
+    if (p?.kind !== 'app') continue;
+    const had = Boolean(p.upgrade?.command);
+    p.upgrade = appUpgrade(p);
+    if (had && !p.upgrade?.command) p.actionable = false;
+  }
+  return result;
+}
+
 export function createScanner({
   bin = 'trivy',
   buildArgs = defaultArgs,
@@ -305,7 +317,7 @@ export function createScanner({
     const saved = resultsStore.read();
     if (Array.isArray(saved)) {
       for (const r of saved) {
-        if (validImageId(r.imageId) && r.scanVersion === SCAN_VERSION) results.set(r.imageId, r);
+        if (validImageId(r.imageId) && r.scanVersion === SCAN_VERSION) results.set(r.imageId, withCurrentCommands(r));
       }
     }
   } catch { /* no saved results yet */ }
