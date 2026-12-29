@@ -920,6 +920,18 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .upd-progress p { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .upd-progress .banner { display: block; }
 .upd-log { min-height: 0; max-height: 220px; margin: 6px 0 0; }
+.upd-notes { margin: 0 0 12px; }
+.upd-notes > p { margin: 0 0 6px; }
+.rel-notes { max-height: 20rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.rel-notes details { padding: 8px 0; }
+.rel-notes details + details { border-top: 1px solid var(--line); }
+.rel-notes summary { cursor: pointer; }
+.rel-notes ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.rel-notes p { margin: 6px 0 0; }
+.rel-notes a { color: var(--accent); }
+.upd-changed { margin-top: 4px; }
+.upd-changed > summary { cursor: pointer; }
+.upd-changed .rel-notes { margin-top: 6px; }
 .upd-last { margin-top: 10px; }
 .upd-last p { margin: 0; }
 .upd-auto { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }

@@ -4,7 +4,8 @@ import { usePolling } from '../../hooks/usePolling.js';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import CopyButton from '../layout/CopyButton.jsx';
 import Dialog from '../layout/Dialog.jsx';
-import { HOURS, resultLine, serverClock, updatePhase, updateSummary } from '../../selfUpdate.js';
+import ReleaseNotes from './ReleaseNotes.jsx';
+import { HOURS, notesTitle, resultLine, serverClock, updatePhase, updateSummary } from '../../selfUpdate.js';
 
 // How long the page waits for Captain to answer again before saying something looks wrong.
 const GIVE_UP_MS = 5 * 60_000;
@@ -232,8 +233,14 @@ export default function UpdatePanel({ onUnauthorized }) {
         <>
           <p className={`upd-head ${sum.tone}`}>
             {sum.headline.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}
-            {s.newVersion && <> · <a href={s.releaseUrl} target="_blank" rel="noreferrer">what’s new</a></>}
+            {s.newVersion && <> · <a href={s.releaseUrl} target="_blank" rel="noreferrer">{s.notes?.length ? 'on GitHub' : 'what’s new'}</a></>}
           </p>
+          {s.newVersion && s.notes?.length > 0 && (
+            <div className="upd-notes">
+              <p className="small muted">{notesTitle(s)}</p>
+              <ReleaseNotes notes={s.notes} />
+            </div>
+          )}
           {s.checkError && <p className="muted small">Couldn’t ask GitHub: {s.checkError}.</p>}
           {sum.action === 'update' && (
             <button onClick={() => setDialog('update')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
@@ -248,6 +255,9 @@ export default function UpdatePanel({ onUnauthorized }) {
               <p className={`small ${['updated', 'current'].includes(s.lastResult.status) ? 'ok-text' : 'bad-text'}`}>
                 {resultLine(s.lastResult)} <span className="muted">· {ago(s.lastResult.at)}</span>
               </p>
+              {s.lastResult.notes?.length > 0 && (
+                <details className="small upd-changed"><summary>What changed</summary><ReleaseNotes notes={s.lastResult.notes} /></details>
+              )}
               {s.lastResult.log && !['updated', 'current'].includes(s.lastResult.status) && (
                 <details className="small"><summary>Helper log</summary><pre className="log-text upd-log">{s.lastResult.log}</pre></details>
               )}

@@ -421,6 +421,10 @@ Web (`web/src/`): React app grouped by feature.
     one changed line (never the whole file: it may be a `.env` with passwords), refused on a stale
     hash, with a copy kept next to the file. Files are read and written by short `read`/`edit`
     helper runs, since Captain's own compose folder isn't mounted into Captain.
+  - The release notes come with the release check (`releases` in the state doc, from GitHub's list of
+    releases). The status sends only those the update brings (`notes`) or the last one brought
+    (`lastResult.notes`). The page draws them as text through `web/src/releaseNotes.js`: never as HTML.
+    They're what people read before updating, so write CHANGELOG lines for them.
   - The automatic update is off by default, runs once a day in its hour, only in `pull` mode (no
     file change), never in `READ_ONLY` mode, and records an action like a manual update.
   - Starting an update, the edit and the settings are admin-only and refused in `READ_ONLY` mode;

@@ -50,6 +50,10 @@ export function updatePhase(status, startedAt) {
   return 'waiting';
 }
 
+/** What stands above the release notes: how many versions the update brings. */
+export const notesTitle = (s) =>
+  (s?.notes?.length > 1 ? `What the update changes, over ${s.notes.length} versions since ${s.current}:` : 'What the update changes:');
+
 /** A finished update's line for the panel. */
 export function resultLine(r) {
   if (!r) return '';
