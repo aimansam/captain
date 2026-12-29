@@ -7,7 +7,7 @@ import { normalizeRef, replaceImage, splitLines } from '../deploy/compose-text.j
 // `docker compose pull` and `up -d` for Captain's project, waits for the new container to be
 // healthy, and puts the previous image back if it isn't.
 
-export const RELEASES_API = 'https://api.github.com/repos/aimansam/captain/releases/latest';
+export const RELEASES_API = 'https://api.github.com/repos/aimansam/captain/releases?per_page=30';
 export const RELEASES_URL = 'https://github.com/aimansam/captain/releases';
 export const HELPER_LABEL = 'captain.self-update';
 export const HELPER_NAME = 'captain-self-update';
@@ -28,6 +28,40 @@ export function compareVersions(a, b) {
   for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return 0;
 }
+
+// Kept in Captain's data: what the newest releases say, so many and at most this long each.
+const NOTES_KEPT = 15;
+const NOTES_MAX = 8000;
+
+/**
+ * GitHub's list of releases -> [{ version, url, at, text }], newest version first. Drafts,
+ * pre-releases and tags that aren't a version are left out; `text` is the release's Markdown.
+ */
+export function readReleases(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((r) => r && !r.draft && !r.prerelease && parseVersion(r.tag_name))
+    .map((r) => {
+      const text = String(r.body || '').replace(/\r\n?/g, '\n').trim();
+      return {
+        version: String(r.tag_name).trim().replace(/^v/, ''),
+        url: typeof r.html_url === 'string' && r.html_url.startsWith('https://github.com/') ? r.html_url : RELEASES_URL,
+        at: Date.parse(r.published_at) || null,
+        text: text.length > NOTES_MAX ? `${text.slice(0, text.lastIndexOf('\n', NOTES_MAX) + 1 || NOTES_MAX).trim()}\n\n…` : text,
+      };
+    })
+    .sort((a, b) => compareVersions(b.version, a.version))
+    .slice(0, NOTES_KEPT);
+}
+
+/** The releases an update from `from` to `to` brings, newest first: also the ones skipped. */
+export function notesBetween(releases, from, to) {
+  if (!parseVersion(from) || !parseVersion(to)) return [];
+  return (releases || []).filter((r) => compareVersions(r.version, from) > 0 && compareVersions(r.version, to) <= 0);
+}
+
+/** A finished update with what it brought in `notes`; nothing for a failed one or a rebuild. */
+export const withNotes = (result, releases) =>
+  result && { ...result, notes: result.status === 'updated' ? notesBetween(releases, result.from, result.version || result.to) : [] };
 
 /**
  * What kind of reference Captain runs on, which decides what pulling it again gets:

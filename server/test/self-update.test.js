@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   autoDue, backupPath, compareVersions, composeOf, dayOf, editCommand, helperCommand, helperMounts, helperResult,
-  parseRead, parseVersion, planUpdate, proposeImageEdit, READ_SCRIPT, refKind, tagCovers, tagFor, validSettings,
+  parseRead, parseVersion, notesBetween, planUpdate, proposeImageEdit, READ_SCRIPT, readReleases, refKind, tagCovers, tagFor, validSettings, withNotes,
 } from '../src/core/self-update.js';
 
 const compose = { project: 'captain', dir: '/opt/captain', files: ['/opt/captain/docker-compose.yml'], service: 'captain' };
@@ -321,4 +321,28 @@ esac
   assert.match(r.detail, /previous settings are back/);
   for (const f of files) assert.equal(fs.readFileSync(f, 'utf8'), 'old\n');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('readReleases keeps real releases, newest version first, with their notes cut to size', () => {
+  const r = (tag_name, over = {}) => ({ tag_name, body: `- ${tag_name}`, html_url: `https://github.com/x/${tag_name}`, published_at: '2026-12-28T21:41:22Z', ...over });
+  const list = readReleases([r('v0.9.0'), r('v0.10.0', { body: 'a\r\nb  ' }), r('v1.0.0', { draft: true }), r('v1.0.1', { prerelease: true }), r('nightly'), null, r('v0.8.0', { html_url: 'javascript:alert(1)', body: null })]);
+  assert.deepEqual(list.map((x) => [x.version, x.text]), [['0.10.0', 'a\nb'], ['0.9.0', '- v0.9.0'], ['0.8.0', '']]);
+  assert.equal(list[0].at, Date.UTC(2026, 11, 28, 21, 41, 22));
+  assert.match(list[2].url, /^https:\/\/github\.com\/aimansam/);
+  assert.deepEqual(readReleases({ message: 'rate limited' }), []);
+  const long = readReleases([r('v1.0.0', { body: Array(500).fill(`- ${'x'.repeat(50)}`).join('\n') })])[0].text;
+  assert.ok(long.length <= 8010 && long.endsWith(`${'x'.repeat(50)}\n\n…`), 'cut at the end of a line');
+  assert.ok(readReleases([r('v1.0.0', { body: 'y'.repeat(20_000) })])[0].text.length <= 8010);
+  assert.equal(readReleases(Array.from({ length: 30 }, (_, i) => r(`v0.0.${i}`))).length, 15);
+});
+
+test('notesBetween gives what an update brings, and nothing without two versions', () => {
+  const rel = ['0.9.1', '0.9.0', '0.8.9'].map((version) => ({ version }));
+  assert.deepEqual(notesBetween(rel, '0.8.9', '0.9.0').map((x) => x.version), ['0.9.0']);
+  assert.deepEqual(notesBetween(rel, '', '0.9.0'), []);
+  assert.deepEqual(notesBetween(rel, '0.8.9', null), []);
+  assert.deepEqual(notesBetween(null, '0.8.9', '0.9.0'), []);
+  assert.equal(withNotes(null, rel), null);
+  assert.deepEqual(withNotes({ status: 'failed', from: '0.8.9', to: '0.9.0' }, rel).notes, []);
+  assert.deepEqual(withNotes({ status: 'updated', from: '0.9.0', to: '0.9.0' }, rel).notes, [], 'a rebuild of the same version');
 });

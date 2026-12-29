@@ -164,7 +164,9 @@ Replace `OLD_VOLUME` with your current volume (`docker volume ls`; often `<folde
 
 ## Updating Captain
 
-Captain asks GitHub about twice a day whether a new release is out (`UPDATE_CHECK=false` turns that off; **Check now** still works), and Docker whether the registry has a newer build of the tag Captain runs, which the daily rebuild produces with fresh security fixes. When a new version is out, the System icon gets a **new** badge, the System page's **Updates** panel says so, and a `captain_update` event goes to `NOTIFY_WEBHOOK_URL` once per version.
+Captain asks GitHub about twice a day whether a new release is out (`UPDATE_CHECK=false` turns that off; **Check now** still works), and Docker whether the registry has a newer build of the tag Captain runs, which the daily rebuild produces with fresh security fixes. When a new version is out, the System icon gets a **new** badge, the System page's **Updates** panel says so and shows what it changes, and a `captain_update` event goes to `NOTIFY_WEBHOOK_URL` once per version.
+
+**What an update is about**: the panel shows the release notes of the new version, and of every version in between if you skipped some. After an update, also an automatic one, **What changed** under its result keeps them. They are the notes of the [GitHub releases](https://github.com/aimansam/captain/releases), read in the same check (up to the newest 15). A newer build of the version you already run has none: it only brings fresh system packages.
 
 **Update to X** (admins only, refused in read-only mode) shows what will happen and then:
 

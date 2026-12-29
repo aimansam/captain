@@ -3,8 +3,8 @@ import { createStateDoc } from '../core/db.js';
 import { splitLines } from './compose-text.js';
 import {
   HELPER_LABEL, HELPER_NAME, READ_SCRIPT, RELEASES_API, RELEASES_URL, autoDue, backupPath, composeOf, dayOf,
-  editCommand, helperCommand, helperMounts, helperResult, parseRead, parseVersion, planUpdate, proposeImageEdit,
-  refKind, validSettings,
+  editCommand, helperCommand, helperMounts, helperResult, notesBetween, parseRead, planUpdate, proposeImageEdit,
+  readReleases, refKind, validSettings, withNotes,
 } from '../core/self-update.js';
 
 // Updating Captain itself (the pure parts are in core/self-update.js). Captain asks GitHub for the
@@ -59,6 +59,8 @@ export function createSelfUpdate({
   let state = {
     auto: false, hour: 4, lastAutoDay: null, notifiedVersion: null, latest: null, releaseUrl: null, lastCheckAt: 0,
     checkError: null, newerBuild: false, newerBuildFor: null, running: null, lastResult: null,
+    // What the newest releases say; null until a version that keeps them has asked GitHub.
+    releases: null,
     ...(doc.read() || {}),
   };
   const save = (patch) => {
@@ -102,11 +104,9 @@ export function createSelfUpdate({
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-    const body = await res.json();
-    const tag = String(body?.tag_name || '');
-    if (!parseVersion(tag)) throw new Error('the newest GitHub release has no version tag');
-    const url = typeof body.html_url === 'string' && body.html_url.startsWith('https://github.com/') ? body.html_url : RELEASES_URL;
-    return { latest: tag.replace(/^v/, ''), releaseUrl: url };
+    const releases = readReleases(await res.json());
+    if (!releases.length) throw new Error('GitHub lists no release with a version tag');
+    return { latest: releases[0].version, releaseUrl: releases[0].url, releases };
   }
 
   // Whether the registry's image for Captain's tag differs from the one Captain runs. Asks the
@@ -125,9 +125,11 @@ export function createSelfUpdate({
   async function check({ force = false } = {}) {
     if (!force && !checkEnabled()) return;
     if (checking) return checking;
-    if (now() - (state.lastCheckAt || 0) < (force ? FORCE_MIN_MS : CHECK_EVERY_MS)) return;
+    // Right after updating from a version that didn't keep the release notes, ask once without waiting.
+    const every = force || !state.releases ? FORCE_MIN_MS : CHECK_EVERY_MS;
+    if (now() - (state.lastCheckAt || 0) < every) return;
     checking = (async () => {
-      const patch = { lastCheckAt: now(), checkError: null };
+      const patch = { lastCheckAt: now(), checkError: null, releases: state.releases || [] };
       try { Object.assign(patch, await fetchLatest()); } catch (e) { patch.checkError = e.message; }
       const me = await self();
       try {
@@ -375,10 +377,11 @@ export function createSelfUpdate({
       checkError: state.checkError,
       checkEnabled: checkEnabled(),
       ...plan,
+      notes: notesBetween(state.releases, current(), plan.newVersion),
       ref: me?.ref || null,
       compose: me?.compose ? { project: me.compose.project, dir: me.compose.dir, service: me.compose.service } : null,
       running,
-      lastResult: state.lastResult,
+      lastResult: withNotes(state.lastResult, state.releases),
       settings: { auto: state.auto, hour: state.hour },
       serverTime: { hour: d.getHours(), minute: d.getMinutes(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || null },
       readOnly,

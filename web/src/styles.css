@@ -351,7 +351,7 @@ button.link:hover:not(:disabled) { color: var(--accent); text-decoration: underl
 .sd-h { margin: 20px 0 8px; font-size: .857rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .facts { display: grid; grid-template-columns: 8.571rem minmax(0, 1fr); gap: 10px 14px; margin: 0; align-items: center; }
 .facts dt { color: var(--muted); font-size: .929rem; }
-.facts dd { margin: 0; min-width: 0; }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .facts a { color: var(--accent); }
 .facts .boot { display: flex; align-items: center; gap: 10px; }
 .facts .risk { margin-left: 0; }
@@ -411,7 +411,7 @@ button.link.small { font-size: .857rem; font-weight: 500; color: var(--accent); 
 .review .panel-head h2 { margin-right: 0; }
 .review .panel-head button { margin-left: auto; }
 .review-none { margin: 0 0 6px; }
-.review-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(21.429rem, 1fr)); gap: 6px 24px; padding-bottom: 4px; }
+.review-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(21.429rem, 100%), 1fr)); gap: 6px 24px; padding-bottom: 4px; }
 .review-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: .929rem; }
 
 .delta { display: inline-flex; gap: 4px; }
@@ -900,7 +900,8 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 }
 .day-head { margin: 14px 0 4px; font-size: .857rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .day-group:first-of-type .day-head { margin-top: 2px; }
-.irow.urow { grid-template-columns: minmax(14.286rem, 1.6fr) minmax(14.286rem, 1.6fr) minmax(10.714rem, 1fr) 6rem; }
+/* On a phone it stacks like every other .irow. */
+@media (min-width: 861px) { .irow.urow { grid-template-columns: minmax(14.286rem, 1.6fr) minmax(14.286rem, 1.6fr) minmax(10.714rem, 1fr) 6rem; } }
 .urow .actions { display: flex; justify-content: flex-end; }
 .side-drawer .upd-detail { margin: 0; padding: 0; }
 .side-drawer .upd-row { grid-template-columns: 1fr; gap: 6px; padding: 12px 0; }
@@ -920,6 +921,18 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .upd-progress p { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .upd-progress .banner { display: block; }
 .upd-log { min-height: 0; max-height: 220px; margin: 6px 0 0; }
+.upd-notes { margin: 0 0 12px; }
+.upd-notes > p { margin: 0 0 6px; }
+.rel-notes { max-height: 20rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.rel-notes details { padding: 8px 0; }
+.rel-notes details + details { border-top: 1px solid var(--line); }
+.rel-notes summary { cursor: pointer; }
+.rel-notes ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.rel-notes p { margin: 6px 0 0; }
+.rel-notes a { color: var(--accent); }
+.upd-changed { margin-top: 4px; }
+.upd-changed > summary { cursor: pointer; }
+.upd-changed .rel-notes { margin-top: 6px; }
 .upd-last { margin-top: 10px; }
 .upd-last p { margin: 0; }
 .upd-auto { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -1023,7 +1036,7 @@ input.wide { width: 100%; max-width: 420px; }
 .cfg-field { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .cfg-field > span:first-child { font-weight: 600; }
 .cfg-field > span .small { font-weight: 400; }
-.cfg-field select { padding: 6px 8px; border-radius: 8px; }
+.cfg-field select { max-width: 100%; padding: 6px 8px; border-radius: 8px; }
 .cfg-projects .seg { margin: 2px 0; }
 .cfg-list { display: flex; flex-direction: column; gap: 4px; }
 .cfg-check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1094,3 +1107,10 @@ button.who:hover:not(:disabled) { background: var(--panel-2); filter: none; }
 .trust-steps { display: grid; gap: 6px; margin-top: 8px; }
 .trust-steps summary { cursor: pointer; font-weight: 600; }
 .trust-steps ol { margin: 6px 0 4px; padding-left: 22px; line-height: 1.6; }
+
+/* Narrow phones (360px): let the last few rigid rows give way instead of the page scrolling sideways. */
+@media (max-width: 380px) {
+  .seg { max-width: 100%; }
+  .seg button { padding-left: 8px; padding-right: 8px; }
+  .set-row > span:last-child { white-space: normal; text-align: right; overflow-wrap: anywhere; }
+}

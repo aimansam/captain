@@ -16,7 +16,7 @@ import { patchState } from './core/policy.js';
 import { buildSystemInfo, latestRelease } from './core/system-info.js';
 import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
-import { RELEASES_URL, planUpdate, validSettings } from './core/self-update.js';
+import { RELEASES_URL, notesBetween, planUpdate, validSettings, withNotes } from './core/self-update.js';
 import { currentConfig, planConfig, validConfig } from './core/captain-config.js';
 import { isActive } from './containers/states.js';
 const GB = 1024 ** 3;
@@ -164,6 +164,12 @@ export async function systemInfo() {
 // few seconds, so the System page's update panel can be tried.
 const demoUpdate = { version: null, settings: { auto: false, hour: 4 }, running: null, lastResult: null, checkedAt: Date.now() - 2 * 3_600_000 };
 const DEMO_SELF = { ref: 'ghcr.io/aimansam/captain:latest', compose: { project: 'captain', dir: '/opt/captain', files: ['/opt/captain/docker-compose.yml'], service: 'captain' } };
+const demoNotes = (version) => [{
+  version, url: RELEASES_URL, at: Date.now() - 5 * 3_600_000,
+  text: '- **An example release**: the demo always has a next version. In your own Captain this lists what every release you don’t have yet changes.\n'
+    + '- **Fixed: containers with a long name** no longer push their buttons off the row.\n'
+    + '- Scans start sooner after Captain restarts. More in the [docs](https://captain.aimansam.my/docs/).',
+}];
 const nextPatch = (v) => (/^\d+\.\d+\.\d+$/.test(v) ? v.replace(/\d+$/, (n) => String(Number(n) + 1)) : '0.1.0');
 const DEMO_UPDATE_STEPS = [
   '[captain-update] pulling captain', ' captain Pulled', '[captain-update] recreating captain',
@@ -192,10 +198,11 @@ export async function updateStatus() {
     current, latest, releaseUrl: RELEASES_URL, checkedAt: demoUpdate.checkedAt, checkError: null,
     checkEnabled: process.env.UPDATE_CHECK !== 'false',
     ...plan,
+    notes: notesBetween(demoNotes(latest), current, plan.newVersion),
     ref: DEMO_SELF.ref,
     compose: { project: 'captain', dir: '/opt/captain', service: 'captain' },
     running: r ? { since: r.since, to: r.to, log: DEMO_UPDATE_STEPS.slice(0, Math.floor((Date.now() - r.since) / 1500) + 1).join('\n') } : null,
-    lastResult: demoUpdate.lastResult,
+    lastResult: withNotes(demoUpdate.lastResult, demoNotes(latest)),
     settings: { ...demoUpdate.settings },
     serverTime: { hour: d.getHours(), minute: d.getMinutes(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || null },
     readOnly: process.env.READ_ONLY === 'true',

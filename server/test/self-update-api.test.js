@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { start } from './helpers.js';
 import { createSelfUpdate, demux } from '../src/deploy/self-update.js';
 import { createActionLog } from '../src/core/actions.js';
+import { closeDb, createStateDoc } from '../src/core/db.js';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const OLD = `sha256:${'a'.repeat(64)}`;
@@ -72,7 +76,9 @@ function fakeDocker({ ref = 'ghcr.io/aimansam/captain:latest', remote = 'sha256:
   return docker;
 }
 
-const release = (tag) => async () => ({ ok: true, json: async () => ({ tag_name: tag, html_url: `https://github.com/aimansam/captain/releases/tag/${tag}` }) });
+const release = (...tags) => async () => ({
+  ok: true, json: async () => tags.map((tag) => ({ tag_name: tag, html_url: `https://github.com/aimansam/captain/releases/tag/${tag}`, body: `- **What ${tag} is about**` })),
+});
 
 function setup({ env = {}, docker = fakeDocker(), fetchImpl = release('v0.8.4'), notes = [], now = Date.now } = {}) {
   const actionLog = createActionLog({ dataDir: null, now });
@@ -122,6 +128,55 @@ test('a new release is found, announced once and installed through the helper', 
   assert.equal(docker.containers.size, 0);
   assert.equal(actionLog.list()[0].status, 'done');
   assert.equal(notes.at(-1).type, 'captain_updated');
+});
+
+test('the status says what an update is about, skipped versions included, and what the last one brought', async () => {
+  const docker = fakeDocker();
+  const { su } = setup({ docker, fetchImpl: release('v0.8.2', 'v0.9.1', 'v0.8.4', 'v0.8.3') });
+  assert.deepEqual((await su.status()).notes, [], 'not asked yet');
+  let s = await su.check();
+  assert.equal(s.latest, '0.9.1', 'the highest version, whatever the order');
+  assert.deepEqual(s.notes.map((n) => [n.version, n.text]), [['0.9.1', '- **What v0.9.1 is about**'], ['0.8.4', '- **What v0.8.4 is about**']]);
+  assert.match(s.notes[1].url, /\/tag\/v0\.8\.4$/);
+  assert.equal(s.releases, undefined, 'only the ones that matter are sent');
+
+  const none = setup({ fetchImpl: release('v0.8.3') });
+  s = await none.su.check();
+  assert.deepEqual([s.newVersion, s.notes], [null, []]);
+});
+
+test('after updating from a version that kept no notes, they are asked for at once, once', async () => {
+  let t = Date.UTC(2026, 11, 29);
+  let asked = 0;
+  const { su } = setup({ now: () => t, fetchImpl: async () => { asked += 1; return { ok: false, status: 500 }; } });
+  await su.tick();
+  t += 60 * 60_000;
+  await su.tick();
+  assert.equal(asked, 1, 'a failure waits for the next regular check');
+  t += 12 * 3_600_000;
+  await su.tick();
+  assert.equal(asked, 2);
+});
+
+test('the notes kept from before an update say what it brought', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-upd-'));
+  const t = Date.UTC(2026, 11, 29);
+  // As 0.16.1 left it: checked an hour ago, updated since, no notes kept.
+  createStateDoc(dir, 'self-update', { migrate: false }).write({
+    lastCheckAt: t - 3_600_000, latest: '0.8.4', lastResult: { status: 'updated', from: '0.8.2', to: '0.8.3', version: '0.8.4', at: t - 60_000 },
+  });
+  try {
+    const make = (fetchImpl) => createSelfUpdate({
+      docker: fakeDocker(), dataDir: dir, selfId: 'self', actionLog: createActionLog({}), httpError, env: { CAPTAIN_VERSION: '0.8.4' }, fetchImpl, now: () => t,
+    });
+    const su = make(release('v0.8.4', 'v0.8.3', 'v0.8.2'));
+    await su.tick();
+    const s = await su.status();
+    assert.deepEqual(s.lastResult.notes.map((n) => n.version), ['0.8.4', '0.8.3'], 'up to the version that runs now');
+    assert.deepEqual(s.notes, []);
+    const later = make(async () => { throw new Error('not asked again'); });
+    assert.equal((await later.status()).lastResult.notes.length, 2, 'kept across a restart');
+  } finally { closeDb(dir); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a rolled-back update is recorded as failed', async () => {
