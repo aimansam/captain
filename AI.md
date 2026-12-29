@@ -549,6 +549,9 @@ Releases are cut by maintainers from `main`: rename `## Unreleased` in
 `ghcr.io/aimansam/captain` and publishes release notes from that CHANGELOG section; check that it
 passed before announcing the release.
 
+`main` is protected on GitHub: nobody, admins included, can force-push or delete it. Pushing the
+release commit straight to it still works. Undo something already pushed with `git revert`.
+
 The same workflow runs every day at 03:17 UTC (and by hand): it rebuilds the newest release from its tag with
 no layer cache and pushes it under the same tags (`X.Y.Z`, `X.Y`, `latest`), so a version tag can
 point to a newer build of the same code. It then scans the image and warns when a newer Trivy or
