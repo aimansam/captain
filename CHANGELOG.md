@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.1
 
 - **Read-only mode only reads from Docker.** With `READ_ONLY=true`, actions were refused, but Captain still did a few things by itself. All of them are off now, and Captain's Docker connection refuses anything but reads in that mode:
   - At startup it could add `-original` backup tags to images it had patched before. They are added at the next start without read-only mode.
