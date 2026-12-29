@@ -61,7 +61,7 @@ test('score: accepted findings are free; items say where points went and link to
   const upkeep = s.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail);
   assert.deepEqual(upkeep.sort(), ['a newer build is waiting', 'alpine 3.18 is end of life', 'not scanned']);
   assert.equal(s.fixFirst[0].part, 'vulns');
-  assert.deepEqual(s.coverage, { images: 2, scanned: 1, updatesChecked: 0 });
+  assert.deepEqual(s.coverage, { images: 2, scanned: 1, oldScans: 0, updatesChecked: 0 });
 });
 
 test('history: one entry per day, persisted; change over a week', () => {
@@ -186,4 +186,11 @@ test('no A while a critical vulnerability can be reached from the network, fix o
   const checks = [{ check: 'privileged', title: 'P', severity: 'high', containers: Array.from({ length: 30 }, (_, i) => ({ name: `x${i}` })) }];
   const low = computeScore({ checks, images: [image('public')] });
   assert.deepEqual([low.grade, low.gradeLimit], ['C', null]);
+});
+
+test('scans older than a week are counted, also while such an image is scanned again', () => {
+  const now = Date.parse('2026-12-30T00:00:00Z');
+  const at = (days, over) => scannedImage({ scannedAt: now - days * 86_400_000, ...over });
+  const { coverage } = computeScore({ now, images: [at(1), at(6.9), at(7.1), at(20, { status: 'scanning' }), { imageId: 'x', status: 'never' }] });
+  assert.deepEqual([coverage.scanned, coverage.oldScans], [4, 2]);
 });

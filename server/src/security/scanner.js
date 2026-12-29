@@ -381,7 +381,9 @@ export function createScanner({
 
   const finish = (job, entry, { report, error }) => {
     entry.phase = null;
-    entry.scannedAt = Date.now();
+    // `scannedAt` is how old the findings are, so a failed try leaves that of the last good scan.
+    entry.triedAt = Date.now();
+    if (!error || !entry.counts) entry.scannedAt = entry.triedAt;
     if (error && TRANSIENT_SCAN_ERROR.test(error) && (job.retries || 0) < 2) {
       job.retries = (job.retries || 0) + 1;
       Object.assign(entry, { status: 'queued', phase: null, error: null });

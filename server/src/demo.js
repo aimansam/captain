@@ -19,6 +19,7 @@ import { createActionLog } from './core/actions.js';
 import { RELEASES_URL, notesBetween, planUpdate, validSettings, withNotes } from './core/self-update.js';
 import { currentConfig, planConfig, validConfig } from './core/captain-config.js';
 import { isActive } from './containers/states.js';
+import { scanDue } from './security/refresh.js';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Date.now();
@@ -543,6 +544,8 @@ const OS = {
   'acme/shop-api:2.4.1': { family: 'debian', name: '12.6', eosl: false },
 };
 const osOf = (image) => OS[image] || { family: 'alpine', name: '3.20.3', eosl: false };
+// Not scanned for more than a week, for the note on the Overview.
+const OLD_SCANS = new Set(['prom/prometheus:v2.54', 'prom/node-exporter:v1.8']);
 const PKGS = ['openssl', 'libssl3', 'zlib', 'busybox', 'glibc', 'curl', 'libxml2', 'nghttp2', 'sqlite-libs', 'expat', 'libcrypto3', 'musl'];
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 // App libraries in images that ship a compiled or packaged app; the rest of their findings are OS packages.
@@ -637,7 +640,7 @@ function scanState(image) {
     if (v.fixed) { fixableCounts[v.severity.toLowerCase()] += 1; byKind[v.kind].fixable += 1; }
   }
   const done = {
-    status: 'done', phase: null, scannedAt: Date.now() - 3 * 3_600_000, counts: counts && sum(counts),
+    status: 'done', phase: null, scannedAt: Date.now() - (OLD_SCANS.has(image) ? 9 * 86_400_000 : 3 * 3_600_000), counts: counts && sum(counts),
     total: counts?.reduce((a, b) => a + b, 0), fixable: counts && vulns.filter((v) => v.fixed).length,
     fixableCounts, byKind, os: osOf(image), changes: demoChanges(image),
   };
@@ -806,7 +809,7 @@ export async function securityImage(id) {
 export async function securityScan({ imageId: id, all = false } = {}) {
   const targets = demoTargets();
   const chosen = all
-    ? targets.filter((t) => scanState(t.image).status !== 'done')
+    ? targets.filter((t) => scanDue(scanState(t.image), 24 * 3_600_000))
     : targets.filter((t) => t.imageId === id);
   if (!all && !chosen.length) throw err(404, 'image is not used by any container');
   for (const t of chosen) {

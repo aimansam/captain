@@ -106,7 +106,7 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
           {mayScan && (
             <button disabled={!available || scanning} onClick={async () => {
               const r = await scan({ all: true });
-              if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use is already scanned.');
+              if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use was scanned in the last day. Rescan on an image scans it anyway.');
             }}>
               {scanning ? 'Scanning…' : 'Scan all'}
             </button>

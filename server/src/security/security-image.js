@@ -1,3 +1,4 @@
+import { scanDue } from './refresh.js';
 import { validImageId, validRef } from './scanner.js';
 import { diffScans, packageFixes } from './remedy.js';
 import { parseRef } from './updates.js';
@@ -5,6 +6,9 @@ import { patchState } from '../core/policy.js';
 import { updateSummary } from './targets.js';
 
 // Per-image security endpoints: full detail, scan, update checks, and registry compare.
+// New vulnerabilities come out daily: a scan older than this is worth doing again on Scan all.
+export const SCAN_ALL_MAX_AGE_MS = 24 * 3_600_000;
+
 export function createSecurityImage(ctx) {
   const { docker, httpError } = ctx;
 
@@ -80,8 +84,11 @@ export function createSecurityImage(ctx) {
     const targets = await ctx.targets.imageTargets();
     let chosen;
     if (all) {
-      // Skip images already scanned; Rescan on one image forces a fresh scan.
-      chosen = targets.filter((t) => ctx.scanner.summary(t.imageId).status !== 'done');
+      // Skip images scanned in the last day; Rescan on one image forces a fresh scan.
+      chosen = targets.filter((t) => {
+        const s = ctx.scanner.summary(t.imageId);
+        return s.status === 'error' || scanDue(s, SCAN_ALL_MAX_AGE_MS);
+      });
     } else {
       if (!validImageId(imageId)) throw httpError(400, 'bad image id');
       chosen = targets.filter((t) => t.imageId === imageId);

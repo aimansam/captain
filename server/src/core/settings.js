@@ -31,7 +31,9 @@ export const GROUPS = [
 
 export const SETTINGS = [
   { key: 'SCAN_INTERVAL_HOURS', group: 'scanning', type: 'int', min: 0, max: 720, fallback: '0', unit: 'hours',
-    label: 'Scan every image again every', help: '0 scans only when you press Scan.' },
+    label: 'Scan every image again every', help: 'Finds vulnerabilities published since the last scan. 0 scans only new images and when you press Scan.' },
+  { key: 'IMAGE_UPDATE_CHECK_HOURS', group: 'scanning', type: 'int', min: 0, max: 720, fallback: '24', unit: 'hours',
+    label: 'Check images for updates every', help: 'Asks each image’s registry for newer builds and versions. It never updates anything. 0 checks only when you press Check for updates.' },
   { key: 'TRIVY_DB_REPOSITORY', group: 'scanning', type: 'text', pattern: IMAGE_REPO, fallback: '',
     label: 'Vulnerability database mirror', help: 'For example public.ecr.aws/aquasecurity/trivy-db. Empty uses Trivy’s own.' },
   { key: 'TRIVY_JAVA_DB_REPOSITORY', group: 'scanning', type: 'text', pattern: IMAGE_REPO, fallback: '',

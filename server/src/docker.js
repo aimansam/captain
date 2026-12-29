@@ -10,6 +10,7 @@ import { createDeployStore } from './deploy/deploys.js';
 import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
 import { createFindingAlerts } from './security/finding-alerts.js';
+import { createRefresh } from './security/refresh.js';
 import { withOwnLabels } from './core/own-labels.js';
 import { createScoreHistory } from './security/score.js';
 import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
@@ -272,18 +273,9 @@ const appPatchWatch = setInterval(async () => {
 }, 10_000);
 appPatchWatch.unref();
 
-// Scheduled scans, set up again when SCAN_INTERVAL_HOURS changes on the Settings page.
-let scanTimer = null;
-function scheduleScans() {
-  if (scanTimer) clearInterval(scanTimer);
-  scanTimer = null;
-  const hours = Number(process.env.SCAN_INTERVAL_HOURS) || 0;
-  if (hours > 0) {
-    scanTimer = setInterval(() => ctx.securityImage.securityScan({ all: true }).catch(() => {}), hours * 3_600_000);
-    scanTimer.unref();
-  }
-}
-scheduleScans();
+// Scans and update checks that are due, by the hours set on the Settings page.
+ctx.refresh = createRefresh(ctx);
+ctx.refresh.start();
 
 /** Whether this looks like a new install: nothing has been done in it yet (for the setup wizard). */
 export function freshInstall() {
@@ -306,7 +298,7 @@ export function recordUser(name, detail) {
 
 /** Settings changed on the Settings page (already in process.env): redo what was set up from them. */
 export function settingsChanged(keys = []) {
-  if (keys.includes('SCAN_INTERVAL_HOURS')) scheduleScans();
+  if (keys.includes('SCAN_INTERVAL_HOURS') || keys.includes('IMAGE_UPDATE_CHECK_HOURS')) ctx.refresh.run();
   if (keys.includes('COPA_BUILDKIT_ADDR')) ctx.patches.forgetCopaStatus();
 }
 

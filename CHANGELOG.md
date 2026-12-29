@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Scheduled scans scan again.** With **Scan every image again every** set, Captain skipped every image that had a result, so nothing was ever scanned twice. It now scans each image again once its last scan is that old, also when Captain restarted in between.
+- **Scan all** scans images again when their last scan is more than a day old. It used to skip them for good.
+- **Images are checked for updates once a day.** Captain asks each image's registry for newer builds and versions; it never pulls or updates anything. Change the hours in Settings → General, or set 0 to turn it off (`IMAGE_UPDATE_CHECK_HOURS`).
+- **The Overview says when scans are old**: how many images were last scanned more than a week ago, so newer vulnerabilities aren't counted. A failed scan no longer makes old findings look new.
+
 ## 0.18.2
 
 - **No A while a critical vulnerability can be reached from the network.** A critical without a fix costs few points, as there is nothing to install yet, so a setup could be graded A with one exposed. The grade now stays at B until it's gone or the container isn't reachable, and the Overview names the image. The score's number doesn't change.

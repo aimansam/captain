@@ -137,6 +137,12 @@ export default function SecurityOverview() {
               <a href={href('security', 'vulns')}>Scan them</a>
             </p>
           )}
+          {score.coverage.oldScans > 0 && (
+            <p className="small muted">
+              {score.coverage.oldScans} of {score.coverage.images} images {score.coverage.oldScans === 1 ? 'was' : 'were'} last scanned more than a week ago, so vulnerabilities found since aren’t counted.{' '}
+              <a href={href('security', 'vulns')}>Scan them again</a>
+            </p>
+          )}
           {unchecked > 0 && (
             <p className="small muted">
               {unchecked} of {score.coverage.images} images {unchecked === 1 ? "isn't" : "aren't"} checked for updates yet, so a newer build isn't counted.{' '}
