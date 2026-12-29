@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.1
 
 Security fixes. Update soon, above all if other people have an account on your Captain.
 
