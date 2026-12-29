@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+The security score no longer moves when nothing about your setup changed.
+
+- **Scanning an image again doesn't lift the score any more.** Its findings weren't counted until the scan was done, so **Scan all** could show close to 100 for a while, and save that in the trend. The last finished scan now counts until then, also when the new one fails.
+- **Captain remembers the newer builds it found.** The results of **Check for updates** were lost when Captain restarted, and their points came back. The Overview also says when images haven't been checked yet, instead of giving full marks without a word.
+- **An update of Captain doesn't look like progress.** 0.18.0 stopped counting stopped containers, which could show as "+69 since last week". Days scored another way are no longer compared, and the trend draws them faintly.
+- **The points of each item add up to what its part lost.** They were shown before the part's limit was applied, so they came to more.
+
 ## 0.18.0
 
 Better config checks. After this update you may see new high findings: the risks were there before, Captain just didn't see them.

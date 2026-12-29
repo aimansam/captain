@@ -21,7 +21,7 @@ async function securityCounts() {
     delta: score.change?.delta || 0,
     since: score.change?.from || null,
     // For the Dashboard: images with fixable critical findings, images not scanned, the score trend.
-    critical: images.filter((i) => i.status === 'done' && i.fixableCounts?.critical > 0).length,
+    critical: images.filter((i) => i.fixableCounts?.critical > 0).length,
     unscanned: score.coverage ? score.coverage.images - score.coverage.scanned : 0,
     history: score.history || [],
     ...(({ attention, patchable }) => ({ patchAttention: attention.length, patchable: patchable.length }))(patchGroups(images)),

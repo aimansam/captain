@@ -45,12 +45,15 @@ export function Trend({ history }) {
   const hi = Math.max(...history.map((d) => d.score)) + 3;
   const x = (i) => (i / (history.length - 1)) * w;
   const y = (s) => h - ((s - lo) / Math.max(1, hi - lo)) * h;
-  const pts = history.map((d, i) => `${x(i).toFixed(1)},${y(d.score).toFixed(1)}`).join(' ');
+  const pts = history.map((d, i) => `${x(i).toFixed(1)},${y(d.score).toFixed(1)}`);
   const last = history[history.length - 1];
+  // Days scored another way are drawn faintly, up to where today's way starts.
+  const start = Math.max(0, history.findIndex((d) => (d.v || 1) === (last.v || 1)));
   return (
     <svg className="trend" width={w} height={h + 4} viewBox={`0 -2 ${w} ${h + 4}`} role="img"
       aria-label={`Score over the last ${history.length} days, from ${history[0].score} to ${last.score}`}>
-      <polyline points={pts} />
+      {start > 1 && <polyline className="before" points={pts.slice(0, start).join(' ')} />}
+      <polyline points={pts.slice(start).join(' ')} />
       <circle cx={x(history.length - 1)} cy={y(last.score)} r="3" />
     </svg>
   );
@@ -91,6 +94,7 @@ export default function SecurityOverview() {
   if (error) return <p className="banner">{error}</p>;
   if (!score) return <p className="muted">Working out the score…</p>;
   const unscanned = score.coverage.images - score.coverage.scanned;
+  const unchecked = score.coverage.images - score.coverage.updatesChecked;
 
   return (
     <>
@@ -110,10 +114,19 @@ export default function SecurityOverview() {
             </p>
           )}
           <Trend history={score.history} />
+          {score.rescoredOn && (
+            <p className="small muted">Captain works out the score differently since {fmtDate(score.rescoredOn)}, so earlier days (the faint line) don’t compare.</p>
+          )}
           {unscanned > 0 && (
             <p className="small muted">
               {unscanned} of {score.coverage.images} images {unscanned === 1 ? "isn't" : "aren't"} scanned yet, so their vulnerabilities aren't counted.{' '}
               <a href={href('security', 'vulns')}>Scan them</a>
+            </p>
+          )}
+          {unchecked > 0 && (
+            <p className="small muted">
+              {unchecked} of {score.coverage.images} images {unchecked === 1 ? "isn't" : "aren't"} checked for updates yet, so a newer build isn't counted.{' '}
+              <a href={href('security', 'updates')}>Check them</a>
             </p>
           )}
         </div>
@@ -124,7 +137,7 @@ export default function SecurityOverview() {
         <section className="panel">
           <div className="panel-head">
             <h2>Fix first</h2>
-            <span className="muted small">what costs the most points</span>
+            <span className="muted small">most urgent first, with what each costs now</span>
           </div>
           <ol className="fix-first">
             {score.fixFirst.map((i) => (

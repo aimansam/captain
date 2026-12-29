@@ -567,6 +567,7 @@ a.stat:hover .stat-value { color: var(--accent); }
 .ring .ring-of { text-anchor: middle; font-size: .786rem; fill: var(--muted); }
 .trend { max-width: 100%; height: auto; overflow: visible; }
 .trend polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend polyline.before { stroke: var(--muted); opacity: .5; stroke-dasharray: 3 4; }
 .trend circle { fill: var(--accent); }
 .fix-first { list-style: none; margin: 0; padding: 0; counter-reset: ff; }
 .fix-first li { display: grid; grid-template-columns: .857rem minmax(0, 1fr) 4rem auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
