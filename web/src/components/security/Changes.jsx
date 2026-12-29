@@ -128,7 +128,7 @@ export default function Changes({ onOpenImage }) {
         ))}
       </section>
 
-      <p className="muted small">Updates, rebuilds, patches and rollbacks are listed under <a href={href('system')}>System → Activity</a>.</p>
+      <p className="muted small">Updates, rebuilds, patches and rollbacks are listed under <a href={href('system', 'activity')}>System → Activity</a>.</p>
     </>
   );
 }

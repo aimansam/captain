@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { composeHref, pageOf, href, SECURITY_PAGES, SETTINGS_PAGES } from '../src/router.js';
+import { composeHref, DASHBOARD_PAGES, pageOf, href, SECURITY_PAGES, SETTINGS_PAGES, SYSTEM_PAGES } from '../src/router.js';
 import { SETTINGS_TABS } from '../src/settings.js';
 
 test('pageOf defaults to the dashboard', () => {
-  assert.deepEqual(pageOf([]), { section: 'dashboard' });
-  assert.deepEqual(pageOf(['dashboard']), { section: 'dashboard' });
-  assert.deepEqual(pageOf(['bogus']), { section: 'dashboard' });
+  assert.deepEqual(pageOf([]), { section: 'dashboard', tab: 'overview' });
+  assert.deepEqual(pageOf(['dashboard']), { section: 'dashboard', tab: 'overview' });
+  assert.deepEqual(pageOf(['bogus']), { section: 'dashboard', tab: 'overview' });
 });
 
 test('pageOf routes the ports section', () => {
@@ -47,7 +47,7 @@ test('SECURITY_PAGES lists the five pages', () => {
 test('compose editor routes carry an optional proposal and round-trip through composeHref', () => {
   const parse = (h) => h.replace(/^#\//, '').split('/').map(decodeURIComponent);
   assert.deepEqual(pageOf(['projects', 'shop', 'compose']), { section: 'compose', project: 'shop', fix: null, image: null });
-  assert.deepEqual(pageOf(['projects', 'shop']), { section: 'dashboard' });
+  assert.deepEqual(pageOf(['projects', 'shop']), { section: 'dashboard', tab: 'overview' });
   const fix = { container: 'abc123', check: 'db-port-exposed', accept: true };
   assert.deepEqual(pageOf(parse(composeHref('shop', { fix }))).fix, fix);
   assert.equal(pageOf(parse(composeHref('shop', { fix: { ...fix, accept: false } }))).fix.accept, false);
@@ -57,9 +57,9 @@ test('compose editor routes carry an optional proposal and round-trip through co
 });
 
 test('the Compose tab lists projects and has a page for a new one', () => {
-  assert.deepEqual(pageOf(['compose']), { section: 'compose', project: null, create: false });
-  assert.deepEqual(pageOf(['compose', 'new']), { section: 'compose', project: null, create: true });
-  assert.deepEqual(pageOf(['compose', 'whatever']), { section: 'compose', project: null, create: false });
+  assert.deepEqual(pageOf(['compose']), { section: 'compose', project: null, create: false, template: null });
+  assert.deepEqual(pageOf(['compose', 'new']), { section: 'compose', project: null, create: true, template: null });
+  assert.deepEqual(pageOf(['compose', 'whatever']), { section: 'compose', project: null, create: false, template: null });
 });
 
 test('a container opens in the drawer, with an overview default tab', () => {
@@ -77,9 +77,16 @@ test('a config check, and one container fix for it, have their own links', () =>
   });
 });
 
+test('the Dashboard and System tabs, and a new project from a template', () => {
+  assert.deepEqual(DASHBOARD_PAGES.map((t) => pageOf(['dashboard', t]).tab), DASHBOARD_PAGES);
+  assert.deepEqual(SYSTEM_PAGES.map((t) => pageOf(['system', t]).tab), SYSTEM_PAGES);
+  assert.equal(pageOf(['dashboard', 'nope']).tab, 'overview');
+  assert.equal(pageOf(['compose', 'new', 'postgres']).template, 'postgres');
+});
+
 test('the System page', () => {
-  assert.deepEqual(pageOf(['system']), { section: 'system' });
-  assert.deepEqual(pageOf(['system', 'anything']), { section: 'system' });
+  assert.deepEqual(pageOf(['system']), { section: 'system', tab: 'overview' });
+  assert.deepEqual(pageOf(['system', 'anything']), { section: 'system', tab: 'overview' });
 });
 
 test('the Patch page, with one image open', () => {
@@ -92,10 +99,10 @@ test('pageOf opens pages on a filter or panel, for links from the Dashboard', ()
   assert.deepEqual(pageOf(['patch', 'sha256:abc']), { section: 'patch', imageId: 'sha256:abc' });
   assert.deepEqual(pageOf(['ports', 'conflicts']), { section: 'ports', filter: 'conflicts' });
   assert.deepEqual(pageOf(['ports', 'nope']), { section: 'ports' });
-  assert.deepEqual(pageOf(['system', 'updates']), { section: 'system', focus: 'updates' });
-  assert.deepEqual(pageOf(['system', 'activity', 'failed']), { section: 'system', focus: 'activity', group: 'failed' });
-  assert.deepEqual(pageOf(['system', 'activity', 'bogus']), { section: 'system', focus: 'activity', group: 'all' });
-  assert.deepEqual(pageOf(['system']), { section: 'system' });
+  assert.deepEqual(pageOf(['system', 'updates']), { section: 'system', tab: 'captain', focus: 'updates' });
+  assert.deepEqual(pageOf(['system', 'activity', 'failed']), { section: 'system', tab: 'activity', group: 'failed' });
+  assert.deepEqual(pageOf(['system', 'activity', 'bogus']), { section: 'system', tab: 'activity', group: 'all' });
+  assert.deepEqual(pageOf(['system']), { section: 'system', tab: 'overview' });
 });
 
 test('pageOf routes the Settings tabs, General by default', () => {

@@ -14,7 +14,7 @@ A page-by-page tour of Captain. Security, patching, compose projects and setting
 
 ![Dashboard](dashboard-dark.png)
 
-The page Captain opens on. The host's figures (running containers, CPU and memory with a 10-minute trend, free disk, security score, updates) sit above one **Needs attention** list of everything that needs you, worst first: unhealthy, restarting or crashed containers, low disk, risky settings, fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions, a new Captain version, images to patch, update, scan or review. Each line links straight to its fix. Beside it: the busiest containers by CPU and memory, compose projects at a glance, the score trend and recent activity.
+The page Captain opens on. The host's figures (running containers, CPU and memory with a 10-minute trend, free disk, security score, updates) sit above one **Needs attention** list of everything that needs you, worst first: unhealthy, restarting or crashed containers, low disk, risky settings, fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions, a new Captain version, images to patch, update, scan or review. Each line links straight to its fix. Beside it: the score trend and recent activity. The **Resources** tab lists the ten busiest containers by CPU and by memory, and compose projects at a glance.
 
 ## Containers
 
@@ -53,11 +53,21 @@ See stopped containers, unused images, dangling images, build cache, unused netw
 
 ![System](system.png)
 
+Three tabs.
+
+**Overview**
+
 - What Docker's disk use is made of (images, volumes, build cache, containers) and the free space Captain needs to patch or rebuild.
 - The Docker host: version, kernel, seccomp, AppArmor, rootless, storage driver.
+
+**Captain**
+
 - Captain's own version and those of Trivy and copa, with **Updates**: Captain [updates itself](install.md#updating-captain), on request or automatically at an hour you pick.
 - **Download backup** and **Restore** with a preview. See [Backup and restore](backup.md).
-- **Activity**: every update, rebuild, patch, switch, revert, rollback, container start and stop, compose edit, cleanup and settings change, with who did it, status, timing, errors and log links. Chips filter it by kind or to the failed ones, and **Export JSON** / **Export CSV** download the full history. It is kept in `/data/captain.db`, for `ACTION_HISTORY_MAX` actions (default 200) and `ACTION_HISTORY_DAYS` days (default 90).
+
+**Activity**
+
+- Every update, rebuild, patch, switch, revert, rollback, container start and stop, compose edit, cleanup and settings change, with who did it, status, timing, errors and log links. Chips filter it by kind or to the failed ones, and **Export JSON** / **Export CSV** download the full history. It is kept in `/data/captain.db`, for `ACTION_HISTORY_MAX` actions (default 200) and `ACTION_HISTORY_DAYS` days (default 90).
 
 ## Around the app
 

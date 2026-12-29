@@ -88,16 +88,19 @@ web/src/
                              Vulnerabilities, ImageRow, SeverityTally, ImageBits,
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              AppliedNote, Remedy, Changes
-    dashboard/               DashboardPage (landing page: figures, needs attention,
-                             busiest, projects, score trend, recent activity)
+    dashboard/               DashboardPage (landing page, two tabs: Overview with
+                             figures, needs attention, score trend and recent
+                             activity; Resources with busiest and projects)
     patch/                   PatchPage, PatchDrawer
-    system/                  SystemPage (disk, Docker, Captain, backup, activity),
+    system/                  SystemPage (tabs: Overview with disk and Docker,
+                             Captain with updates and backup, Activity),
                              UpdatePanel (updating Captain itself, automatic switch)
     deploy/                  Updates (advisory update list), UpdateHistory
-                             (RecentActions for Changes, StarterTemplates)
+                             (RecentActions for System → Activity)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
     compose/                 ComposeProjects (Compose tab: list, new project, delete),
-                             ComposeEditor (view, edit, review diff, history/restore)
+                             ComposeEditor (view, edit, review diff, history/restore),
+                             StarterTemplates
     settings/                SettingsPage (tabs), LiveSettings, UsersPanel, ContainerPanel,
                              ConfirmBanner (keep a new address), Onboarding (first setup)
 ```

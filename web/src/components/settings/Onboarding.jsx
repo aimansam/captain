@@ -10,7 +10,7 @@ const STEPS = [
   ['access', 'Access'],
   ['review', 'Finish'],
 ];
-const SCAN_CHOICES = [['0', 'Only when I press Scan'], ['6', 'Every 6 hours'], ['12', 'Every 12 hours'], ['24', 'Once a day'], ['168', 'Once a week']];
+const SCAN_CHOICES = [['0', 'Only new images, and when I press Scan'], ['6', 'Every 6 hours'], ['12', 'Every 12 hours'], ['24', 'Once a day'], ['168', 'Once a week']];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /**
@@ -27,7 +27,7 @@ export default function Onboarding({ data, onClose }) {
   const [info, setInfo] = useState(null);
   const [form, setForm] = useState(null);
   const item = (k) => data.items.find((i) => i.key === k);
-  const [scan, setScan] = useState(String(item('SCAN_INTERVAL_HOURS')?.value ?? '0'));
+  const [scan, setScan] = useState(String(item('SCAN_INTERVAL_HOURS')?.value ?? '24'));
   const [check, setCheck] = useState(item('UPDATE_CHECK')?.value !== 'false');
   const [auto, setAuto] = useState({ auto: false, hour: 4 });
   const [autoWas, setAutoWas] = useState(null);
@@ -56,7 +56,7 @@ export default function Onboarding({ data, onClose }) {
     try {
       if (done) {
         const changes = {};
-        if (scan !== String(item('SCAN_INTERVAL_HOURS')?.value ?? '0')) changes.SCAN_INTERVAL_HOURS = Number(scan);
+        if (scan !== String(item('SCAN_INTERVAL_HOURS')?.value ?? '24')) changes.SCAN_INTERVAL_HOURS = Number(scan);
         if (check !== (item('UPDATE_CHECK')?.value !== 'false')) changes.UPDATE_CHECK = check;
         if (proxy.trim() !== String(item('TRUST_PROXY')?.value ?? '')) changes.TRUST_PROXY = proxy.trim();
         if (data.https && !ownHttps && secure !== (item('SECURE_COOKIE')?.value === 'true')) changes.SECURE_COOKIE = secure;

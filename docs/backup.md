@@ -10,7 +10,7 @@ Captain keeps its state in `/data`, the volume mounted there: `captain_captain-d
 
 ## From the System page
 
-**System → Backup → Download backup** saves the same JSON file as the API below. **Restore…** reads a backup file, shows what it holds (its date and each kind of record with how many entries) and replaces Captain's records only after you confirm; it offers to download the current state first. Restoring needs an admin and is refused in read-only mode, and Captain needs a restart afterwards. Containers, images and compose files are never touched by a restore.
+**System → Captain → Backup → Download backup** saves the same JSON file as the API below. **Restore…** reads a backup file, shows what it holds (its date and each kind of record with how many entries) and replaces Captain's records only after you confirm; it offers to download the current state first. Restoring needs an admin and is refused in read-only mode, and Captain needs a restart afterwards. Containers, images and compose files are never touched by a restore.
 
 ## API export/import
 

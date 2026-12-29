@@ -39,10 +39,10 @@ test('a scheduled scan does scan again what was scanned before', async () => {
   assert.deepEqual(calls.scan, [['a', ['a']], ['c', ['c']], ['untagged', ['u']]]);
 });
 
-test('by default updates are checked daily and nothing is scanned', async () => {
-  const { calls, refresh } = setup({}, { updates: { a: { status: 'done', ref: 'a:1', checkedAt: NOW - HOUR }, b: { status: 'error', ref: 'b:1', checkedAt: NOW - 25 * HOUR } } });
+test('by default images are scanned and checked for updates once a day', async () => {
+  const { calls, refresh } = setup({}, { scans: { a: { status: 'done', scannedAt: NOW - HOUR }, b: { status: 'done', scannedAt: NOW - 25 * HOUR } }, updates: { a: { status: 'done', ref: 'a:1', checkedAt: NOW - HOUR }, b: { status: 'error', ref: 'b:1', checkedAt: NOW - 25 * HOUR } } });
   await refresh.tick();
-  assert.deepEqual([calls.scan, calls.check], [[], [['b', 'b:1'], ['c', 'c:1']]]);
+  assert.deepEqual([calls.scan.map(([id]) => id), calls.check], [['b', 'c', 'untagged'], [['b', 'b:1'], ['c', 'c:1']]]);
 });
 
 test('0 turns both off, and without the scanner only updates are checked', async () => {

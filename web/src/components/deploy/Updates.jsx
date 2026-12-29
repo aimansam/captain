@@ -4,7 +4,6 @@ import { go } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
 import Drawer from '../layout/Drawer.jsx';
 import { UpdateSection, useImageDetail } from '../security/ImageFix.jsx';
-import { StarterTemplates } from './UpdateHistory.jsx';
 import { Counts, imageName } from '../security/Vulnerabilities.jsx';
 
 // Which group an image falls in, from its update check.
@@ -94,17 +93,15 @@ export default function Updates({ onOpenImage, openId = null }) {
   const [images, setImages] = useState(null);
   const [available, setAvailable] = useState(true);
   const [error, setError] = useState('');
-  const [templates, setTemplates] = useState([]);
 
   const { scan } = useAccess();
   const load = useCallback(async () => {
-    const [iR, sR, tplR] = await Promise.allSettled([
-      api.securityImages(), api.securityStatus(), api.templates(),
+    const [iR, sR] = await Promise.allSettled([
+      api.securityImages(), api.securityStatus(),
     ]);
     if (iR.status === 'fulfilled') setImages(iR.value);
     if (sR.status === 'fulfilled') setAvailable(sR.value.available !== false);
-    if (tplR.status === 'fulfilled') setTemplates(tplR.value.templates || []);
-    const errors = [iR, sR, tplR].filter((r) => r.status === 'rejected').map((r) => r.reason?.message || 'request failed');
+    const errors = [iR, sR].filter((r) => r.status === 'rejected').map((r) => r.reason?.message || 'request failed');
     setError(errors[0] || '');
   }, []);
 
@@ -182,8 +179,6 @@ export default function Updates({ onOpenImage, openId = null }) {
               )}
         </p>
       </section>
-
-      <StarterTemplates templates={templates} />
 
       {GROUPS.map(([g, title, hint]) => {
         const items = by(g);

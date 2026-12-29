@@ -9,6 +9,7 @@ import RowMenu from '../layout/RowMenu.jsx';
 import { Warn } from '../layout/Icons.jsx';
 import CopyButton from '../layout/CopyButton.jsx';
 import { CodeArea, goToLine, KIND } from './ComposeEditor.jsx';
+import StarterTemplates from './StarterTemplates.jsx';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const BLANK = `services:
@@ -22,7 +23,7 @@ const BLANK = `services:
 const STATE_BADGE = { running: 'running', stopped: 'exited', 'partly running': 'paused', 'not started': '' };
 
 /** Every compose project on the host: state, whether it can be edited, and what to do with it. */
-export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
+export default function ComposeProjects({ create, template, readOnly, onUnauthorized }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -32,6 +33,9 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
   const [remove, setRemove] = useState(null);
   const [adopt, setAdopt] = useState(null);
   const [mount, setMount] = useState(null);
+  // null until they're there: a link to one of them has to wait.
+  const [templates, setTemplates] = useState(null);
+  useEffect(() => { api.templates().then((r) => setTemplates(r.templates || []), () => setTemplates([])); }, []);
 
   const fail = useCallback((e) => {
     if (e instanceof UnauthorizedError) onUnauthorized?.();
@@ -136,7 +140,9 @@ export default function ComposeProjects({ create, readOnly, onUnauthorized }) {
         )}
       </section>
 
-      {create && <NewProject data={data} onCreated={created} onUnauthorized={onUnauthorized} />}
+      <StarterTemplates templates={templates || []} canCreate={data.canCreate} />
+
+      {create && templates && <NewProject key={template || 'blank'} data={data} templates={templates} from={template} onCreated={created} onUnauthorized={onUnauthorized} />}
       {mount && <MountHelp p={mount} onClose={() => setMount(null)} onAdopt={() => { setMount(null); setAdopt(mount.name); }} />}
       {adopt && <AdoptProject name={adopt} onClose={() => setAdopt(null)} onAdopted={adopted} onUnauthorized={onUnauthorized} />}
       {rebuild && <RebuildModal project={rebuild} onClose={() => { setRebuild(null); load(); }} />}
@@ -208,19 +214,17 @@ function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete,
 }
 
 /** A new project in the stacks folder: a name, a compose file (blank or a starter), an optional .env. */
-function NewProject({ data, onCreated, onUnauthorized }) {
-  const [templates, setTemplates] = useState([]);
+function NewProject({ data, templates, from, onCreated, onUnauthorized }) {
+  const start = templates.find((t) => t.id === from);
   const [name, setName] = useState('');
-  const [template, setTemplate] = useState('blank');
-  const [content, setContent] = useState(BLANK);
+  const [template, setTemplate] = useState(start?.id || 'blank');
+  const [content, setContent] = useState(start?.compose || BLANK);
   const [env, setEnv] = useState('');
   const [check, setCheck] = useState(null);
   const [busy, setBusy] = useState(false);
   const area = useRef(null);
 
-  useEffect(() => { api.templates().then((r) => setTemplates(r.templates || []), () => {}); }, []);
-
-  const dirty = content !== BLANK || env !== '' || name !== '';
+  const dirty = content !== (start?.compose || BLANK) || env !== '' || name !== '';
   useEffect(() => {
     if (!dirty) return undefined;
     const warn = (e) => { e.preventDefault(); e.returnValue = ''; };

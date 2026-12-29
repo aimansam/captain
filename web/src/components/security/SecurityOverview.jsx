@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
+import { useAccess } from '../../hooks/useAccess.js';
 import { href } from '../../router.js';
 import { Chevron } from '../layout/Icons.jsx';
 
@@ -103,6 +104,7 @@ function Part({ part }) {
 
 export default function SecurityOverview() {
   const { score, error, load } = useScore();
+  const { admin } = useAccess();
   const [how, setHow] = useState(false);
   if (error) return <p className="banner">{error}</p>;
   if (!score) return <p className="muted">Working out the score…</p>;
@@ -141,6 +143,7 @@ export default function SecurityOverview() {
             <p className="small muted">
               {score.coverage.oldScans} of {score.coverage.images} images {score.coverage.oldScans === 1 ? 'was' : 'were'} last scanned more than a week ago, so vulnerabilities found since aren’t counted.{' '}
               <a href={href('security', 'vulns')}>Scan them again</a>
+              {score.rescanHours === 0 && admin && <>, or <a href={href('settings')}>have Captain do it every day</a></>}
             </p>
           )}
           {unchecked > 0 && (
