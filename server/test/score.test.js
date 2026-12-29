@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  canPatch, changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, hasUpdate, imageExposure, priorityOf,
+  canPatch, changeOver, computeScore, containerExposure, createScoreHistory, gradeOf, hasUpdate, imageExposure, priorityOf, rescoredOn, SCORE_VERSION,
 } from '../src/security/score.js';
 
 const port = (host, bind = 'all', proto = 'tcp') => ({ host, hostEnd: host, container: host, containerEnd: host, proto, bind });
@@ -61,7 +61,7 @@ test('score: accepted findings are free; items say where points went and link to
   const upkeep = s.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail);
   assert.deepEqual(upkeep.sort(), ['a newer build is waiting', 'alpine 3.18 is end of life', 'not scanned']);
   assert.equal(s.fixFirst[0].part, 'vulns');
-  assert.deepEqual(s.coverage, { scanned: 1, images: 2 });
+  assert.deepEqual(s.coverage, { images: 2, scanned: 1, updatesChecked: 0 });
 });
 
 test('history: one entry per day, persisted; change over a week', () => {
@@ -72,7 +72,7 @@ test('history: one entry per day, persisted; change over a week', () => {
   h.record(62);
   t += 8 * 86_400_000;
   const days = h.record(70);
-  assert.deepEqual(days, [{ date: '2026-12-01', score: 62 }, { date: '2026-12-09', score: 70 }]);
+  assert.deepEqual(days, [{ date: '2026-12-01', score: 62, v: SCORE_VERSION }, { date: '2026-12-09', score: 70, v: SCORE_VERSION }]);
   assert.deepEqual(changeOver(days, 7, t), { from: '2026-12-01', delta: 8 });
   const again = createScoreHistory({ dataDir: dir, now: () => t }).record(70);
   assert.equal(again.length, 2);
@@ -120,4 +120,50 @@ test('stopped containers cost nothing; an open Docker API costs more than other 
   assert.ok(computeScore({ checks: check(false) }).score < 100);
   const d = (severity) => computeScore({ daemon: { findings: [{ title: 't', severity }] } }).score;
   assert.ok(d('high') < d('medium'));
+});
+
+const scannedImage = (over = {}) => ({
+  imageId: 'sha256:a', tags: ['redis:7'], status: 'done', counts: { critical: 2, high: 5 }, fixableCounts: { critical: 2, high: 5 },
+  exposure: { level: 'public' }, update: { status: 'done', newerBuild: true, checkedAt: 1 }, ...over,
+});
+
+test('scanning or checking an image again does not lift the score', () => {
+  const before = computeScore({ images: [scannedImage()] });
+  assert.ok(before.score < 100);
+  for (const status of ['queued', 'scanning', 'error']) {
+    const s = computeScore({ images: [scannedImage({ status })] });
+    assert.deepEqual([s.score, s.coverage.scanned], [before.score, 1], status);
+    assert.ok(priorityOf(scannedImage({ status })) > 0, status);
+  }
+  assert.equal(computeScore({ images: [scannedImage({ update: { status: 'checking', newerBuild: true, checkedAt: 1 } })] }).score, before.score);
+  const first = computeScore({ images: [{ imageId: 'sha256:b', tags: ['x:1'], status: 'scanning' }] });
+  assert.deepEqual(first.parts.find((p) => p.key === 'upkeep').items.map((i) => i.detail), ['not scanned']);
+});
+
+test('the items of a part add up to what it lost; fix first goes by urgency', () => {
+  const s = computeScore({
+    checks: [
+      { check: 'privileged', title: 'Privileged', severity: 'high', containers: [{ name: 'a' }] },
+      { check: 'port', title: 'Port', severity: 'medium', containers: [{ name: 'a' }, { name: 'b' }] },
+      { check: 'root-user', title: 'Root', severity: 'low', containers: Array.from({ length: 20 }, (_, i) => ({ name: `c${i}` })) },
+    ],
+    images: Array.from({ length: 15 }, (_, i) => scannedImage({ imageId: `sha256:${i}`, tags: [`i:${i}`], update: null })),
+  });
+  for (const p of s.parts) {
+    const sum = p.items.reduce((t, i) => t + i.points, 0);
+    assert.ok(Math.abs(sum - p.lost) <= 0.05 * p.items.length + 0.05, `${p.key}: ${sum} and ${p.lost}`);
+  }
+  assert.equal(s.fixFirst[0].part, 'vulns', 'a crowded part does not push its urgent items down');
+});
+
+test('days scored another way are not compared', () => {
+  const now = Date.parse('2026-12-31T10:00:00Z');
+  const old = [{ date: '2026-12-22', score: 21 }, { date: '2026-12-29', score: 90 }];
+  const v = SCORE_VERSION;
+  const day1 = [...old, { date: '2026-12-30', score: 88, v }];
+  assert.equal(changeOver(day1, 7, now), null);
+  assert.equal(rescoredOn(day1), '2026-12-30');
+  assert.deepEqual(changeOver([...day1, { date: '2026-12-31', score: 91, v }], 7, now), { from: '2026-12-30', delta: 3 });
+  assert.equal(rescoredOn([{ date: '2026-12-30', score: 88, v }]), null);
+  assert.equal(rescoredOn([]), null);
 });

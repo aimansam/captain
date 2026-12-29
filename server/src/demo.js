@@ -6,7 +6,7 @@ import { CHECKS, buildReport, daemonReport, evaluate, riskOf } from './security/
 import { configFix, diffScans, packageFixes, vulnKey } from './security/remedy.js';
 import { diffFindings, openFindings } from './security/review.js';
 import { appPatchOffer, appPatchPackages, copaArgs, createPatcher, patchPlan } from './patching/patch.js';
-import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf } from './security/score.js';
+import { changeOver, computeScore, createScoreHistory, imageExposure, priorityOf, rescoredOn } from './security/score.js';
 import { summarizeInternal, summarizePorts } from './containers/ports.js';
 import { DATA_WARN_BYTES, STALE_DAYS, bySizeDesc, judgeContainer } from './containers/cleanup-rules.js';
 import { createComposeEdits } from './deploy/compose-editor.js';
@@ -754,7 +754,7 @@ export async function securityScore() {
     })));
   }
   const history = scoreHistory.record(s.score);
-  return { ...s, history: history.slice(-60), change: changeOver(history) };
+  return { ...s, history: history.slice(-60), change: changeOver(history), rescoredOn: rescoredOn(history.slice(-60)) };
 }
 
 export async function securityImage(id) {

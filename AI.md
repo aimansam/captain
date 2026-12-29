@@ -247,7 +247,9 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   `captain.security.ignore`) and the Changes tab don't cover the next; a fix in `remedy.js` must
   remove the risk, never only the finding; paths are chosen to leave out an app's own folders, so
   add a test for both what is caught and what isn't. Only running containers count in the summary
-  and score. `finding-alerts.js` sends new high findings to the webhook, each once.
+  and score. The score (`score.js`) must not move while a scan or update check runs, and
+  `SCORE_VERSION` goes up when a change moves scores by itself, so its days aren't compared with
+  earlier ones. `finding-alerts.js` sends new high findings to the webhook, each once.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
   revert/apply, tag helpers.
 - `catalog/`: project catalog/promote/rollback and catalog audit.

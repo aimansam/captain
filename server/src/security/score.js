@@ -38,15 +38,24 @@ export function imageExposure(names, containersByName) {
 
 const n = (x) => Number(x) || 0;
 
+// While an image is scanned again, or when that failed, its last finished scan still stands.
+const isScanned = (i) => Boolean(i.counts);
+
 /** How urgent an image's findings are: fixable ones weigh most, and more so when it's reachable. */
 export function priorityOf(image) {
-  if (image.status !== 'done' || !image.counts) return 0;
+  if (!isScanned(image)) return 0;
   const f = image.fixableCounts || {};
   const c = image.counts;
   const fixable = n(f.critical) * 10 + n(f.high) * 4 + n(f.medium) + n(f.low) * 0.1;
   const unfixed = (n(c.critical) - n(f.critical)) * 1 + (n(c.high) - n(f.high)) * 0.3;
   return Math.round(WEIGHT[image.exposure?.level || 'internal'] * (fixable + unfixed) * 10) / 10;
 }
+
+/**
+ * Raise this when a change here, or in what the checks count, moves scores by itself: days scored
+ * another way are never compared, so an update doesn't look like progress. 1: until 0.18.0.
+ */
+export const SCORE_VERSION = 2;
 
 const CONFIG_POINTS = { high: 6, medium: 2, low: 0.25 };
 const PARTS = [
@@ -97,7 +106,7 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
 
   for (const i of images) {
     const name = nameOf(i);
-    if (i.status === 'done' && i.counts) {
+    if (isScanned(i)) {
       const f = i.fixableCounts || {};
       const w = WEIGHT[i.exposure?.level || 'internal'];
       const raw = w * (n(f.critical) * 3 + n(f.high) + n(f.medium) * 0.15 + (n(i.counts.critical) - n(f.critical)) * 0.5);
@@ -115,10 +124,11 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
       if (i.os?.eosl) {
         items.upkeep.push({ label: name, detail: `${i.os.family} ${i.os.name} is end of life`, points: 5, to: ['security', 'vulns', i.imageId] });
       }
-    } else if (i.status === 'never' || i.status === 'error') {
+    } else {
       items.upkeep.push({ label: name, detail: 'not scanned', points: 1, to: ['security', 'vulns'] });
     }
-    if (i.update?.status === 'done' && i.update.newerBuild) {
+    // Known from the last finished check, also while it is checked again.
+    if (i.update?.newerBuild) {
       items.upkeep.push({ label: name, detail: 'a newer build is waiting', points: 1.5, to: ['security', 'updates'] });
     }
   }
@@ -132,21 +142,29 @@ export function computeScore({ checks = [], daemon = {}, images = [] }) {
     // Diminishing: the first problems in a part cost the most, and a part never takes more than
     // its max, so one messy area can't zero the score on its own.
     const raw = list.reduce((s, x) => s + x.points, 0);
-    const lost = round1(p.max * (1 - Math.exp(-raw / (p.max * 1.25))));
-    return { ...p, lost, items: list };
+    const lost = p.max * (1 - Math.exp(-raw / (p.max * 1.25)));
+    // `weight` says how urgent an item is, compared with any other; `points` is its share of what
+    // the part really lost, so the items add up to the part.
+    return {
+      ...p, lost: round1(lost),
+      items: list.map((x) => ({ ...x, weight: x.points, points: Math.max(0.1, round1((x.points / raw) * lost)) })),
+    };
   });
   const score = Math.max(0, Math.round(100 - parts.reduce((s, p) => s + p.lost, 0)));
   const fixFirst = parts
     .flatMap((p) => p.items.map((x) => ({ ...x, part: p.key })))
-    .sort((a, b) => b.points - a.points)
+    .sort((a, b) => b.weight - a.weight)
     .slice(0, 8);
-  const scanned = images.filter((i) => i.status === 'done').length;
   return {
     score,
     grade: gradeOf(score),
     parts: parts.map((p) => ({ ...p, items: p.items.slice(0, 25) })),
     fixFirst,
-    coverage: { scanned, images: images.length },
+    coverage: {
+      images: images.length,
+      scanned: images.filter(isScanned).length,
+      updatesChecked: images.filter((i) => i.update?.checkedAt).length,
+    },
   };
 }
 
@@ -173,20 +191,33 @@ export function createScoreHistory({ dataDir, now = Date.now }) {
       const date = new Date(now()).toISOString().slice(0, 10);
       const last = days[days.length - 1];
       if (last?.date === date) {
-        if (last.score !== score) { last.score = score; save(); }
+        if (last.score !== score || last.v !== SCORE_VERSION) { Object.assign(last, { score, v: SCORE_VERSION }); save(); }
       } else {
-        days.push({ date, score });
+        days.push({ date, score, v: SCORE_VERSION });
         days = days.slice(-120);
         save();
       }
       return days.slice();
     },
-    seed(list) { days = list.slice(-120); },
+    seed(list) { days = list.slice(-120).map((d) => ({ ...d, v: SCORE_VERSION })); },
   };
 }
 
-/** The score a week ago (or the oldest one kept), to say "+6 since last week". */
-export function changeOver(history, days = 7, now = Date.now()) {
+const versionOf = (d) => d.v || 1;
+
+/** The first day scored the way today is, when earlier days were scored another way; else null. */
+export function rescoredOn(history) {
+  const v = history.length && versionOf(history[history.length - 1]);
+  const first = history.findIndex((d) => versionOf(d) === v);
+  return first > 0 ? history[first].date : null;
+}
+
+/**
+ * The score a week ago (or the oldest one kept), to say "+6 since last week". Only days scored the
+ * same way as today count.
+ */
+export function changeOver(all, days = 7, now = Date.now()) {
+  const history = all.filter((d) => versionOf(d) === versionOf(all[all.length - 1]));
   if (history.length < 2) return null;
   const cutoff = new Date(now - days * 86_400_000).toISOString().slice(0, 10);
   const then = [...history].reverse().find((d) => d.date <= cutoff) || history[0];

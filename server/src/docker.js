@@ -109,6 +109,7 @@ ctx.patchState = createPatchState({ dataDir });
 ctx.scanner = createScanner();
 ctx.reviews = createReviewStore({ dataDir });
 ctx.updates = createUpdateChecker({
+  dataDir,
   // Asks the registry through Docker for the tag's current digest; nothing is pulled.
   remoteDigest: async (ref) => (await docker.getImage(ref).distribution()).Descriptor.digest,
 });

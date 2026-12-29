@@ -1,5 +1,6 @@
 // Image update checks: is there a newer build of the same tag, or a newer version tag?
 // The registry client only reads public metadata (tags) with anonymous tokens.
+import { createStateDoc } from '../core/db.js';
 
 const DOCKER_HUB = 'registry-1.docker.io';
 
@@ -115,8 +116,14 @@ export async function listTags({ registry, repo }, { fetchImpl = fetch, maxPages
  * @param remoteDigest async (ref) => digest of the tag in its registry; rejects with
  *                     statusCode 401/403/404 when the image isn't in a registry it can read.
  */
-export function createUpdateChecker({ remoteDigest, tagLister = listTags, ttlMs = 6 * 3_600_000, concurrency = 4 } = {}) {
-  const results = new Map(); // imageId -> entry
+export function createUpdateChecker({ dataDir = null, remoteDigest, tagLister = listTags, ttlMs = 6 * 3_600_000, concurrency = 4 } = {}) {
+  // Kept across restarts: otherwise a restart of Captain would forget the newer builds it knows of.
+  const store = createStateDoc(dataDir, 'update-checks', { fallback: null, migrate: false });
+  const saved = store.read();
+  const results = new Map(Array.isArray(saved) ? saved.filter((r) => Array.isArray(r) && r[1]?.checkedAt) : []); // imageId -> entry
+  // An unfinished check is saved as its last result, or not at all when there is none.
+  const persist = () => store.write([...results].filter(([, r]) => r.checkedAt)
+    .map(([id, r]) => [id, r.status === 'checking' ? { ...r, status: 'done' } : r]));
   const queue = [];
   let active = 0;
 
@@ -150,6 +157,7 @@ export function createUpdateChecker({ remoteDigest, tagLister = listTags, ttlMs 
     } catch (e) {
       Object.assign(entry, { status: 'error', error: e.message, checkedAt: Date.now() });
     }
+    persist();
   }
 
   const pump = () => {
@@ -166,7 +174,8 @@ export function createUpdateChecker({ remoteDigest, tagLister = listTags, ttlMs 
       const cur = results.get(imageId);
       if (cur?.status === 'checking') return false;
       if (!force && cur?.status === 'done' && Date.now() - cur.checkedAt < ttlMs && cur.ref === target.ref) return false;
-      results.set(imageId, { status: 'checking', ref: target.ref, tag: parseRef(target.ref).tag });
+      // What the last check found stands until this one is done.
+      results.set(imageId, { ...(cur?.ref === target.ref ? cur : {}), error: null, status: 'checking', ref: target.ref, tag: parseRef(target.ref).tag });
       queue.push({ imageId, ...target });
       pump();
       return true;
@@ -181,7 +190,9 @@ export function createUpdateChecker({ remoteDigest, tagLister = listTags, ttlMs 
     busy: () => active > 0 || queue.length > 0,
     idle: async () => { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
     forget(validIds) {
-      for (const id of results.keys()) if (!validIds.has(id)) results.delete(id);
+      let gone = false;
+      for (const id of results.keys()) if (!validIds.has(id)) gone = results.delete(id) || gone;
+      if (gone) persist();
     },
   };
 }

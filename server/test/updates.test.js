@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createUpdateChecker, listTags, parseRef, parseVersion, pickCandidates } from '../src/security/updates.js';
 
 test('image references are split into registry, repository, tag and digest', () => {
@@ -113,4 +116,31 @@ test('registry outages become an error, not a crash', async () => {
   checker.check('x', { ref: 'nginx:1', localDigests: [] });
   await checker.idle();
   assert.deepEqual([checker.get('x').status, checker.get('x').error], ['error', 'connect ETIMEDOUT']);
+});
+
+test('results survive a restart, and stand while a check runs again or fails', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-updates-'));
+  let remoteDigest = async () => 'sha256:new';
+  const make = () => createUpdateChecker({ dataDir: dir, remoteDigest: (r) => remoteDigest(r), tagLister: async () => [] });
+  const target = { ref: 'nginx:1', localDigests: ['sha256:old'] };
+  const first = make();
+  first.check('a', target);
+  first.check('b', target);
+  await first.idle();
+
+  const again = make();
+  assert.deepEqual([again.get('a').status, again.get('a').newerBuild], ['done', true]);
+  remoteDigest = async () => { throw new Error('offline'); };
+  again.check('a', target, { force: true });
+  assert.deepEqual([again.get('a').status, again.get('a').newerBuild], ['checking', true]);
+  // Captain stopping in the middle of a check: the last result is what is kept.
+  again.forget(new Set(['a']));
+  assert.deepEqual([make().get('a').status, make().get('b')], ['done', null]);
+  await again.idle();
+  assert.deepEqual([again.get('a').status, again.get('a').newerBuild, again.get('a').error], ['error', true, 'offline']);
+
+  // Another tag of the image is another question.
+  again.check('a', { ref: 'nginx:2', localDigests: ['sha256:old'] }, { force: true });
+  assert.equal(again.get('a').newerBuild, undefined);
+  await again.idle();
 });
