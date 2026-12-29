@@ -131,6 +131,9 @@ cd server && npm test && npm run lint
 cd web && npm test && npm run lint && npm run build
 ```
 
+A server test that imports `src/docker.js` imports `./temp-data.js` first: that module opens its data
+folder on load, which is the machine's own `/data` otherwise.
+
 - Server tests use `node:test` against `demo.js` and pure modules. Add regression tests for every
   bug fix and new API behavior. Tests must pass without a Docker daemon.
 - Web tests use `node:test` for pure browser helpers; UI changes should still be tested through
