@@ -68,6 +68,8 @@ const iso = (t) => new Date(t).toISOString();
 
 let junk = {
   images: { count: 5, size: 1.4 * GB },
+  // Its tag moved to a newer build since; the stopped container still uses it.
+  heldImage: { id: `sha256:${'7c1d'.repeat(16)}`, size: 187 * MB, by: 'test-nginx' },
   unusedImages: [
     { id: fakeId('python:3.11'), tags: ['python:3.11'], size: 1.02 * GB, created: days(70), local: false },
     { id: fakeId('mysql:8.0'), tags: ['mysql:8.0'], size: 590 * MB, created: days(95), local: false },
@@ -302,6 +304,11 @@ export async function logs(id, tail = 200) {
   return `${lines.join('\n')}\n`;
 }
 
+function demoHeld() {
+  const c = junk.heldImage && state.find((x) => x.name === junk.heldImage.by);
+  return c ? [{ id: junk.heldImage.id, size: junk.heldImage.size, containers: [{ id: c.id, name: c.name, running: isActive(c.state) }] }] : [];
+}
+
 export async function cleanupPreview() {
   const stopped = state.filter((c) => !isActive(c.state) && !c.self);
   return {
@@ -315,7 +322,7 @@ export async function cleanupPreview() {
         ...judgeContainer({ ageDays, project: c.project, size: c.size }),
       };
     }).sort((a, b) => b.ageDays - a.ageDays),
-    images: junk.images,
+    images: { ...junk.images, inUse: demoHeld() },
     unusedImages: [...junk.unusedImages].sort(bySizeDesc),
     networks: junk.networks,
     volumes: [...junk.volumes].sort(bySizeDesc),
@@ -344,6 +351,10 @@ export async function cleanupRun(body = {}) {
     junk.unusedImages = junk.unusedImages.filter((x) => x.id !== id);
     removed.unusedImages += 1;
     freed.images += im.size;
+  }
+  if (junk.heldImage && !demoHeld().length) {
+    junk.images = { count: junk.images.count + 1, size: junk.images.size + junk.heldImage.size };
+    junk.heldImage = null;
   }
   if (body.images === true && junk.images.count) {
     removed.images = junk.images.count;

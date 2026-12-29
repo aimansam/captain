@@ -221,6 +221,16 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
 .cl-size { flex: none; min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
 .cl-big { color: var(--warn); font-weight: 600; }
 .cl-item .chip { flex: none; }
+.cl-held { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; overflow-wrap: anywhere; }
+/* Narrow screens: the whole name on its own line, its details below it. */
+@media (max-width: 640px) {
+  .cl-item { flex-wrap: wrap; gap: 2px 10px; }
+  .cl-item .cl-name { flex: 1 0 calc(100% - 30px); white-space: normal; overflow-wrap: anywhere; }
+  .cl-item .chip { margin-left: 30px; }
+  .cl-item .cl-meta { min-width: 0; margin-left: 30px; }
+  .cl-item .cl-meta:empty, .cl-item .cl-size:empty { display: none; }
+  .cl-item .cl-size { margin-left: auto; }
+}
 .cl-failed { margin: 6px 0 0; padding-left: 18px; color: var(--bad); }
 .ok-banner { background: var(--ok-bg); color: var(--ok); margin-top: 12px; }
 

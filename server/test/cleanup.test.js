@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeContainer, unusedImages, describeVolume, DATA_WARN_BYTES, STALE_DAYS } from '../src/containers/cleanup-rules.js';
+import { danglingImages, judgeContainer, unusedImages, describeVolume, DATA_WARN_BYTES, STALE_DAYS } from '../src/containers/cleanup-rules.js';
 import { start } from './helpers.js';
 
 const MB = 1024 ** 2;
@@ -37,6 +37,40 @@ test('unused images skip used and dangling ones and sort biggest first', () => {
   assert.equal(out[1].created, 100_000);
   const withBackup = unusedImages(images, [{ ImageID: 'sha256:c' }], new Set(['sha256:d']), new Set(['sha256:b']));
   assert.deepEqual(withBackup.map((i) => i.id), ['sha256:a'], 'patch backups kept for revert are not offered');
+});
+
+test('dangling images a container uses are listed with it, and tagged ones are not dangling', () => {
+  const dangling = [
+    { Id: 'sha256:free', Size: 5 },
+    { Id: 'sha256:held', Size: 70 },
+    { Id: 'sha256:live', Size: 90 },
+    { Id: 'sha256:tagged', Size: 40 }, // containerd's untagged record of an image that has a tag
+  ];
+  const images = [...dangling.slice(0, 3).map((i) => ({ ...i, RepoTags: [] })), { Id: 'sha256:tagged', RepoTags: ['postgres:16-alpine-patched'], Size: 40 }];
+  const containers = [
+    { Id: 'c1', Names: ['/flag-1'], ImageID: 'sha256:held', State: 'exited' },
+    { Id: 'c2', Names: ['/flag-2'], ImageID: 'sha256:held', State: 'created' },
+    { Id: 'c3', Names: ['/web'], ImageID: 'sha256:live', State: 'running' },
+  ];
+  const d = danglingImages(dangling, images, containers);
+  assert.deepEqual([d.count, d.size], [1, 5], 'only what Docker can delete');
+  assert.deepEqual(d.inUse, [
+    { id: 'sha256:live', size: 90, containers: [{ id: 'c3', name: 'web', running: true }] },
+    { id: 'sha256:held', size: 70, containers: [{ id: 'c1', name: 'flag-1', running: false }, { id: 'c2', name: 'flag-2', running: false }] },
+  ]);
+  assert.deepEqual(unusedImages(images, containers, d.ids).map((i) => i.id), ['sha256:tagged'], 'offered by its tag once nothing uses it');
+});
+
+test('a dangling image goes once its container goes in the same cleanup', async () => {
+  const t = await start();
+  await t.login();
+  const p = (await t.call('/api/cleanup/preview')).json;
+  const [held] = p.images.inUse;
+  assert.equal(held.containers[0].name, 'test-nginx');
+  const r = (await t.call('/api/cleanup', { method: 'POST', body: { containers: [held.containers[0].id], images: true } })).json;
+  assert.equal(r.removed.images, p.images.count + 1);
+  assert.deepEqual((await t.call('/api/cleanup/preview')).json.images, { count: 0, size: 0, inUse: [] });
+  await t.close();
 });
 
 test('volumes are grouped by compose label, then by name prefix; anonymous ones stand alone', () => {

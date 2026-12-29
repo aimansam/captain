@@ -1,8 +1,15 @@
 import { ago, fmtBytes } from '../../api.js';
 import { GroupCheck, SelectButtons, Section, ageLabel, plural, sum } from './CleanupBits.jsx';
 
+// Why a dangling image that a container uses stays, or that it goes along.
+const HELD = {
+  running: 'Still running, so it stays.',
+  stopped: 'To remove it, tick what uses it under Stopped containers.',
+  goes: 'Ticked above, so the image can go too.',
+};
+
 /** The selectable cleanup sections (containers, images, cache, networks, volumes). */
-export function CleanupRows({ data, sel, toggle, setMany, setSel, containerGroups, volumeGroups, anonymous }) {
+export function CleanupRows({ data, sel, dangling, toggle, setMany, setSel, containerGroups, volumeGroups, anonymous }) {
   return (
     <>
       <Section
@@ -62,12 +69,23 @@ export function CleanupRows({ data, sel, toggle, setMany, setSel, containerGroup
         ))}
       </Section>
 
-      <Section title="Dangling images" size={data.images.size}
-        hint="Untagged layers left behind by rebuilds." empty={!data.images.count}>
-        <label className="cl-item">
-          <input type="checkbox" checked={sel.images} onChange={() => setSel((s) => ({ ...s, images: !s.images }))} />
-          <span className="cl-name">{plural(data.images.count, 'image')}</span>
-        </label>
+      <Section title="Dangling images" size={dangling.size}
+        hint="Untagged images left behind by rebuilds and pulls. Docker can’t delete one while a container uses it, even a stopped one." empty={!dangling.count && !dangling.held.length}>
+        {dangling.count > 0 && (
+          <label className="cl-item">
+            <input type="checkbox" checked={sel.images} onChange={() => setSel((s) => ({ ...s, images: !s.images }))} />
+            <span className="cl-name">{plural(dangling.count, 'image')}</span>
+          </label>
+        )}
+        {dangling.held.map((i) => (
+          <div key={i.id} className="cl-held small">
+            <span>
+              <code>{i.id.slice(7, 19)}</code> is used by <b>{i.containers.map((c) => c.name).join(', ')}</b>.{' '}
+              <span className="muted">{HELD[i.state]}</span>
+            </span>
+            <span className="muted cl-size">{fmtBytes(i.size)}</span>
+          </div>
+        ))}
       </Section>
 
       <Section title="Build cache" size={data.buildCache.size}

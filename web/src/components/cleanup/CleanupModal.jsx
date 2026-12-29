@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtBytes } from '../../api.js';
+import { danglingPick } from '../../cleanup.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { groupBy, plural, sum } from './CleanupBits.jsx';
 import { CleanupRows } from './CleanupRows.jsx';
@@ -23,7 +24,7 @@ export default function CleanupModal({ onClose }) {
       setSel({
         containers: new Set(d.containers.filter((c) => c.preselect).map((c) => c.id)),
         unusedImages: new Set(),
-        images: d.images.count > 0,
+        images: true,
         networks: new Set(d.networks),
         volumes: new Set(),
         buildCache: d.buildCache.size > 0,
@@ -61,13 +62,16 @@ export default function CleanupModal({ onClose }) {
     const containers = data.containers.filter((c) => sel.containers.has(c.id));
     const images = data.unusedImages.filter((i) => sel.unusedImages.has(i.id));
     const volumes = data.volumes.filter((v) => sel.volumes.has(v.name));
+    const dangling = danglingPick(data.images, sel.containers);
+    // Ticked, and there is something it can remove.
+    const prune = sel.images && dangling.count > 0;
     return {
-      containers, images, volumes,
+      containers, images, volumes, dangling, prune,
       withData: containers.filter((c) => c.hasData),
       size: sum(containers) + sum(images) + sum(volumes)
-        + (sel.images ? data.images.size : 0) + (sel.buildCache ? data.buildCache.size : 0),
+        + (prune ? dangling.size : 0) + (sel.buildCache ? data.buildCache.size : 0),
       count: containers.length + images.length + volumes.length + sel.networks.size
-        + (sel.images ? 1 : 0) + (sel.buildCache ? 1 : 0),
+        + (prune ? 1 : 0) + (sel.buildCache ? 1 : 0),
     };
   }, [data, sel]);
 
@@ -76,7 +80,7 @@ export default function CleanupModal({ onClose }) {
     if (picked.containers.length) lines.push(`${plural(picked.containers.length, 'stopped container')} (${fmtBytes(sum(picked.containers))})`);
     if (picked.withData.length) lines.push(`  of which ${plural(picked.withData.length, 'holds', 'hold')} data that is NOT in a volume and will be lost: ${picked.withData.map((c) => c.name).join(', ')}`);
     if (picked.images.length) lines.push(`${plural(picked.images.length, 'unused image')} (${fmtBytes(sum(picked.images))})`);
-    if (sel.images) lines.push('dangling images');
+    if (picked.prune) lines.push(`${plural(picked.dangling.count, 'dangling image')} (${fmtBytes(picked.dangling.size)})`);
     if (sel.networks.size) lines.push(plural(sel.networks.size, 'network'));
     if (sel.buildCache) lines.push('build cache');
     if (picked.volumes.length) lines.push(`${plural(picked.volumes.length, 'volume')} (${fmtBytes(sum(picked.volumes))}), PERMANENTLY deleting their data`);
@@ -87,7 +91,7 @@ export default function CleanupModal({ onClose }) {
       setResult(await api.cleanup({
         containers: [...sel.containers],
         unusedImages: [...sel.unusedImages],
-        images: sel.images,
+        images: picked.prune,
         networks: [...sel.networks],
         volumes: [...sel.volumes],
         buildCache: sel.buildCache,
@@ -100,7 +104,7 @@ export default function CleanupModal({ onClose }) {
     }
   };
 
-  const nothing = data && !data.containers.length && !data.unusedImages.length && !data.images.count
+  const nothing = data && !data.containers.length && !data.unusedImages.length && !data.images.count && !data.images.inUse?.length
     && !data.networks.length && !data.volumes.length && !data.buildCache.size;
   const anonymous = data ? data.volumes.filter((v) => v.anonymous).map((v) => v.name) : [];
 
@@ -124,6 +128,7 @@ export default function CleanupModal({ onClose }) {
             <CleanupRows
               data={data}
               sel={sel}
+              dangling={picked.dangling}
               toggle={toggle}
               setMany={setMany}
               setSel={setSel}

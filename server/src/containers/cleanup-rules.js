@@ -39,6 +39,30 @@ export function unusedImages(images = [], containers = [], danglingIds = new Set
     .sort((a, b) => b.size - a.size);
 }
 
+/**
+ * Dangling images: `count` and `size` of those that can go, and `inUse` for those a container
+ * (even a stopped one) was made from, which Docker refuses to delete, with the containers.
+ * With the containerd image store an image that has a tag can have an untagged record too, and
+ * Docker lists that as dangling: such an image is left to the tagged ones. `ids` are the rest.
+ */
+export function danglingImages(dangling = [], images = [], containers = []) {
+  const tagged = new Set(images.filter((im) => (im.RepoTags || []).some((t) => t !== '<none>:<none>')).map((im) => im.Id));
+  const real = [...new Map(dangling.filter((im) => !tagged.has(im.Id)).map((im) => [im.Id, im])).values()];
+  const usersOf = (id) => containers.filter((c) => c.ImageID === id).map((c) => ({
+    id: c.Id,
+    name: (c.Names?.[0] || c.Id).replace(/^\//, ''),
+    running: !['exited', 'dead', 'created'].includes(c.State),
+  }));
+  const all = real.map((im) => ({ id: im.Id, size: im.Size || 0, containers: usersOf(im.Id) }));
+  const free = all.filter((im) => !im.containers.length);
+  return {
+    ids: new Set(real.map((im) => im.Id)),
+    count: free.length,
+    size: free.reduce((n, im) => n + im.size, 0),
+    inUse: all.filter((im) => im.containers.length).sort(bySizeDesc),
+  };
+}
+
 /** An unused volume from `docker system df`, with the project it belongs to for grouping. */
 export function describeVolume(v) {
   const anonymous = ANON_VOLUME.test(v.Name);
