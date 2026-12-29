@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - **See what ships before you update Captain.** The update button now opens a preview: Captain checks once more what is out, then shows the release notes of every version the update includes. For a newer build of the version you run, it says so and links to the vulnerabilities it fixes. **Update now** works once that check is done.
 - **Fixed: the Updates panel showed an old update as the last one** when Captain was updated on the host since (compose or the install script). It now shows **Updated outside Captain** with the versions, the time and what changed.
