@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Read-only mode changes nothing at startup any more.** With `READ_ONLY=true`, Captain could still add `-original` backup tags to images it had patched before, and roll back a patch switch whose health check a restart had cut short, which recreates containers. Neither happens in read-only mode now: the tags are added at the next start without it, and a switch that wasn’t checked is left as it is, with a line in the log.
+
 ## 0.19.0
 
 - **Scheduled scans are on by default.** Captain scans every image again once a day, so vulnerabilities published since the last scan show up by themselves. Change the hours in Settings → General, or set 0 to turn it off (`SCAN_INTERVAL_HOURS`). **Already installed?** Your compose file passes the old default, 0, so nothing changes until you save 24 in Settings → General. Security → Overview links there when scans are old and the schedule is off.

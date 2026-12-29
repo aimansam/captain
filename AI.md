@@ -20,7 +20,8 @@ expose the same backend namespace and behavior.
 - Anything destructive (removing containers, volumes, images) must be explicit, previewed, and
   refused when it would touch something in use.
 - Every state-changing operation must be refused in `READ_ONLY` mode. The same rule applies to
-  background jobs, scheduled actions, and operations the web UI offers.
+  background jobs, scheduled actions, work done or resumed when Captain starts (`docker.js` runs
+  `backfillBackups` and `resumeChecks`), and operations the web UI offers.
 - Any operation that replaces an image must record what it replaced so it can be reverted. A
   patch keeps the previous image under `<tag>-original` and switches to `<tag>-patched`. A
   `-original` tag (`isBackupTag` in `patching/refs.js`) is never an image's name to patch, check

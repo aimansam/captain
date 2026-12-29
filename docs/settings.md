@@ -96,7 +96,7 @@ docker compose up -d
 | `HTTPS_CERT_FILE`, `HTTPS_KEY_FILE` | none | host | Your own certificate and key (PEM, paths inside the container) instead of Captain's own. Read again twice a day. |
 | `SECURE_COOKIE` | `false` | Access | Set `true` when a reverse proxy or tunnel serves Captain over HTTPS. Not needed with `HTTPS=true`: the cookie is secure anyway, and the page shows it as on. |
 | `TRUST_PROXY` | `false` | Access | Set when Captain is behind a reverse proxy, so login rate limiting sees each client's address: `1` (one proxy in front), `loopback`, or the proxy's address or subnet. [Single sign-on](#api-tokens-and-single-sign-on) needs the address or subnet. Leave it unset if Captain is reached directly, or the client address could be faked. |
-| `READ_ONLY` | `false` | host | View-only mode: every action and cleanup is disabled. |
+| `READ_ONLY` | `false` | host | View-only mode: every action and cleanup is disabled, and Captain changes no images or running containers by itself, also when it starts. |
 
 ### Compose projects
 
