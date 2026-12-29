@@ -152,6 +152,7 @@ export function createSelfUpdate({
   // A short helper run (reading or writing Captain's compose files, which aren't mounted into
   // Captain): no network, removed afterwards.
   async function runOnce(me, cmd, { binds, kind, envList = [] }) {
+    assertWritable();
     const c = await docker.createContainer({
       Image: me.imageId,
       Entrypoint: [cmd[0]],
@@ -296,15 +297,22 @@ export function createSelfUpdate({
   const onSettingsResult = (fn) => { settingsListener = fn; };
 
   // Reads finished helpers: records the outcome, notifies and removes them. Runs on start (the new
-  // Captain, or the previous one after a rollback) and every few seconds.
+  // Captain, or the previous one after a rollback) and every few seconds. One that can't be removed
+  // (read-only mode) is remembered as read, so its result isn't recorded and sent again.
   let reconciling = null;
   function reconcile() {
     reconciling ||= (async () => {
       let list;
       try { list = await helpers(); } catch { return; }
+      const read = new Set((state.read || []).filter((id) => list.some((h) => h.Id === id)));
+      const drop = async (h, c) => {
+        if (await c.remove({ force: true }).then(() => true, () => false)) read.delete(h.Id);
+        else read.add(h.Id);
+      };
       for (const h of list) {
         if (h.State === 'running') continue;
         const c = docker.getContainer(h.Id);
+        if (read.has(h.Id)) { await drop(h, c); continue; }
         if (h.Labels?.[HELPER_LABEL] === 'update' && h.State !== 'created') {
           const info = await c.inspect().catch(() => null);
           const logs = demux(await c.logs({ stdout: true, stderr: true }).catch(() => null));
@@ -314,7 +322,7 @@ export function createSelfUpdate({
             const ok = r.status === 'applied';
             if (actionId) actionLog.update(actionId, { status: ok ? 'done' : 'failed', endedAt: now(), error: ok ? null : r.detail });
             try { await settingsListener?.(r, actionId); } catch (e) { console.error(`[captain-settings] ${e.message}`); }
-            await c.remove({ force: true }).catch(() => {});
+            await drop(h, c);
             continue;
           }
           const r = helperResult(`${logs.out}\n${logs.err}`, info?.State?.ExitCode ?? null);
@@ -329,11 +337,12 @@ export function createSelfUpdate({
           });
           notify({ type: ok ? 'captain_updated' : 'captain_update_failed', status: r.status, detail, from: run.from || null, to: run.to || null, version: current() || null });
         }
-        await c.remove({ force: true }).catch(() => {});
+        await drop(h, c);
       }
+      if ([...read].join() !== (state.read || []).join()) save({ read: [...read] });
       // A helper that went away without a result: nothing will ever report on it, and until it's
       // recorded every later update and settings change is refused as already running.
-      if (!starting && !list.some((h) => h.Labels?.[HELPER_LABEL] === 'update')) {
+      if (!starting && !list.some((h) => h.Labels?.[HELPER_LABEL] === 'update' && !read.has(h.Id))) {
         const lost = (at) => now() - (at || 0) > GONE_MS;
         const run = state.running;
         if (run && lost(run.at)) {

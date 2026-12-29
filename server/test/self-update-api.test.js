@@ -130,6 +130,30 @@ test('a new release is found, announced once and installed through the helper', 
   assert.equal(notes.at(-1).type, 'captain_updated');
 });
 
+test('a finished helper that cannot be removed is read once, and removed when it can be', async () => {
+  const { su, docker, actionLog, notes } = setup();
+  await su.check();
+  await su.start();
+  Object.assign([...docker.containers.values()][0], { state: 'exited', out: '[captain-update] result=updated\n' });
+  const get = docker.getContainer;
+  docker.getContainer = (id) => ({ ...get(id), ...(id === 'self' ? {} : { remove: async () => { throw new Error('Captain is in read-only mode'); } }) });
+  for (let i = 0; i < 3; i += 1) await su.reconcile();
+  assert.equal(notes.filter((n) => n.type === 'captain_updated').length, 1);
+  assert.equal(actionLog.list()[0].status, 'done');
+  assert.equal((await su.status()).running, null);
+  docker.getContainer = get;
+  await su.reconcile();
+  assert.equal(docker.containers.size, 0);
+  assert.equal(notes.filter((n) => n.type === 'captain_updated').length, 1);
+});
+
+test('in read-only mode no helper container is made to read files', async () => {
+  const { su, docker } = setup({ env: { READ_ONLY: 'true' }, docker: fakeDocker({ ref: 'ghcr.io/aimansam/captain:0.8.3' }), fetchImpl: release('v0.9.0') });
+  await su.check();
+  await assert.rejects(su.previewEdit(), { status: 403 });
+  assert.equal(docker.created.length, 0);
+});
+
 test('the status says what an update is about, skipped versions included, and what the last one brought', async () => {
   const docker = fakeDocker();
   const { su } = setup({ docker, fetchImpl: release('v0.8.2', 'v0.9.1', 'v0.8.4', 'v0.8.3') });

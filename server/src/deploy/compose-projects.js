@@ -107,6 +107,7 @@ export function createComposeProjects({
     if (state === 'gone') {
       return io.exists(spec.dir) ? `Its compose file is gone from ${spec.dir}: moved or deleted on the host.` : `${spec.dir} is gone: moved or deleted on the host.`;
     }
+    if (readOnly()) return `Captain can't see ${spec.dir}, and in read-only mode it can't check whether the files are still on the host.`;
     return `Captain can't see ${spec.dir}: mount it at the same path, or adopt the project if its files are gone.`;
   }
 

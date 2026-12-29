@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- **Read-only mode changes nothing at startup any more.** With `READ_ONLY=true`, Captain could still add `-original` backup tags to images it had patched before, and roll back a patch switch whose health check a restart had cut short, which recreates containers. Neither happens in read-only mode now: the tags are added at the next start without it, and a switch that wasn’t checked is left as it is, with a line in the log.
+- **Read-only mode only reads from Docker.** With `READ_ONLY=true`, actions were refused, but Captain still did a few things by itself. All of them are off now, and Captain's Docker connection refuses anything but reads in that mode:
+  - At startup it could add `-original` backup tags to images it had patched before. They are added at the next start without read-only mode.
+  - After a restart it could roll back a patch switch whose health check was cut short, which recreates containers. The switch is now left as it is, with a line in the log.
+  - It created, and removed at once, a container to see whether compose files outside its folders still exist. The Compose page now says it can't see the folder.
+  - Opening Settings → Container ran a short-lived helper container. The tab now says why it's empty.
 
 ## 0.19.0
 

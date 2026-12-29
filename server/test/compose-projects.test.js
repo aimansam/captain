@@ -308,3 +308,11 @@ test("Captain's own project, not mounted in it, points to Settings and is never 
   assert.match(p.reason, /Captain's own compose files in \/captain-test-nowhere\/captain.*Settings page/);
   await assert.rejects(s.projects.adoptPreview('captain'), (e) => e.status === 409);
 });
+
+test('in read-only mode a folder Captain cannot see says why it is not looked up', async () => {
+  const far = { project: 'far', spec: { dir: '/elsewhere/far', files: ['/elsewhere/far/compose.yaml'] }, containers: [{ name: 'far-web', state: 'running' }] };
+  const { projects } = setup({ readOnly: true, groups: () => [far] });
+  const p = (await projects.list()).projects.find((x) => x.name === 'far');
+  assert.equal(p.fileState, 'unknown');
+  assert.match(p.reason, /in read-only mode it can't check/);
+});

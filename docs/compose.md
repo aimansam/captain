@@ -61,7 +61,7 @@ A project whose compose files Captain can't read says why, in its row:
 - **On the host, not mounted in Captain**: the files are there, Captain just doesn't see that folder. **How to mount** shows the line to add, or for `install.sh` installs, how to have it found.
 - **Compose files gone: moved or deleted**.
 
-To tell the two apart, Captain asks Docker: it creates a container from its own image that mounts the file read-only, which Docker refuses for a path that doesn't exist on the host, and removes it at once without starting it. Results are kept for 5 minutes.
+To tell the two apart, Captain asks Docker: it creates a container from its own image that mounts the file read-only, which Docker refuses for a path that doesn't exist on the host, and removes it at once without starting it. Results are kept for 5 minutes. In `READ_ONLY` mode it doesn't ask, and the row says **Captain can't see this folder**.
 
 **Adopt into Compose**: a project whose compose files are gone (so Captain can't rebuild, patch or recreate it) gets an **Adopt** button. A project whose files are still on the host isn't offered for adopting: mount its folder instead.
 
