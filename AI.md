@@ -537,6 +537,9 @@ Web (`web/src/`): React app grouped by feature.
 - The server uses ESLint 10; the web app stays on ESLint 9 until `eslint-plugin-react` supports
   10. `eslint` and `@eslint/js` only install at matching majors, so bump them together
   (Dependabot groups them).
+- GitHub Actions in `.github/workflows` are pinned to a full commit, with the version in a comment
+  (`uses: actions/checkout@<commit> # v7.0.1`): a tag can be moved to other code, and the release
+  workflow can publish the image. Pin a new action the same way; Dependabot updates both monthly.
 
 ## Releases
 
