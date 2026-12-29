@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **See what ships before you update Captain.** The update button now opens a preview: Captain checks once more what is out, then shows the release notes of every version the update includes. For a newer build of the version you run, it says so and links to the vulnerabilities it fixes. **Update now** works once that check is done.
+- **Fixed: the Updates panel showed an old update as the last one** when Captain was updated on the host since (compose or the install script). It now shows **Updated outside Captain** with the versions, the time and what changed.
+- An update to a newer build says so: "Update to the newest build of 0.17.1" instead of "0.17.1 → the newest build".
+
 ## 0.20.0
 
 - **The security score now reacts to what matters.** It used to give each area a fixed number of points, so a privileged container, a published database or even an open Docker API still scored about 95, an A. Now every problem takes a percentage of what is left, depending on how serious it is, how many there are, whether there is a fix and whether the network can reach it. **Your score will probably drop with this update, without anything having got worse**: earlier days are drawn faintly and not compared with.

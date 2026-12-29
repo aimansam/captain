@@ -203,6 +203,62 @@ test('the notes kept from before an update say what it brought', async () => {
   } finally { closeDb(dir); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('an update made outside Captain replaces the last one it knew of', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-upd-'));
+  const t = Date.UTC(2026, 11, 30);
+  const all = release('v0.20.0', 'v0.19.0', 'v0.18.0', 'v0.17.1');
+  let asked = 0;
+  const run = (version, docker = fakeDocker()) => createSelfUpdate({
+    docker, dataDir: dir, selfId: 'self', actionLog: createActionLog({}), httpError, env: { CAPTAIN_VERSION: version }, now: () => t,
+    fetchImpl: async () => { asked += 1; return all(); },
+  });
+  const doc = createStateDoc(dir, 'self-update', { migrate: false });
+  try {
+    // As an older Captain left it: its own last update, then two made with compose on the host.
+    doc.write({ lastCheckAt: t - 3_600_000, releases: [], lastResult: { status: 'updated', from: '0.17.1', to: 'the newest build', version: '0.17.1', at: t - 7 * 3_600_000 } });
+    let su = run('0.18.0');
+    await su.tick();
+    let { lastResult: r } = await su.status();
+    assert.deepEqual([r.outside, r.from, r.to, r.notes.length], [true, null, '0.18.0', 0], 'which version ran before is not known');
+    assert.equal(asked, 1, 'the release notes of the version that runs are asked for at once');
+
+    su = run('0.20.0');
+    await su.reconcile();
+    r = (await su.status()).lastResult;
+    assert.deepEqual([r.outside, r.from, r.to, r.at], [true, '0.18.0', '0.20.0', t]);
+    assert.deepEqual(r.notes.map((n) => n.version), ['0.20.0', '0.19.0']);
+
+    // A restart records nothing new.
+    doc.write({ ...doc.read(), lastResult: { ...doc.read().lastResult, at: 1 } });
+    su = run('0.20.0');
+    await su.reconcile();
+    assert.equal((await su.status()).lastResult.at, 1);
+  } finally { closeDb(dir); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a new install has no last update, and a new version that may still be rolled back is not recorded', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'captain-upd-'));
+  const docker = fakeDocker();
+  const run = (version) => createSelfUpdate({
+    docker, dataDir: dir, selfId: 'self', actionLog: createActionLog({}), httpError, env: { CAPTAIN_VERSION: version }, fetchImpl: release('v0.8.4'),
+  });
+  try {
+    const old = run('0.8.3');
+    await old.reconcile();
+    assert.equal((await old.status()).lastResult, null);
+    await old.check();
+    await old.start();
+    const next = run('0.8.4'); // started by the helper, which still waits for it to be healthy
+    await next.reconcile();
+    assert.equal((await next.status()).lastResult, null);
+    const [, helper] = [...docker.containers][0];
+    Object.assign(helper, { state: 'exited', out: '[captain-update] result=updated\n' });
+    await next.reconcile();
+    const r = (await next.status()).lastResult;
+    assert.deepEqual([r.outside, r.from, r.to], [undefined, '0.8.3', '0.8.4'], 'Captain’s own update, not one made outside');
+  } finally { closeDb(dir); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a rolled-back update is recorded as failed', async () => {
   const { su, docker, actionLog, notes } = setup();
   await su.check();

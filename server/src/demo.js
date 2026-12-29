@@ -202,6 +202,7 @@ export async function updateStatus() {
     ...plan,
     notes: notesBetween(demoNotes(latest), current, plan.newVersion),
     ref: DEMO_SELF.ref,
+    imageId: null,
     compose: { project: 'captain', dir: '/opt/captain', service: 'captain' },
     running: r ? { since: r.since, to: r.to, log: DEMO_UPDATE_STEPS.slice(0, Math.floor((Date.now() - r.since) / 1500) + 1).join('\n') } : null,
     lastResult: withNotes(demoUpdate.lastResult, demoNotes(latest)),

@@ -924,6 +924,7 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .upd-head.ok { color: var(--ok); }
 .upd-head.muted { color: var(--muted); font-weight: 500; }
 .upd-head a { font-weight: 500; color: var(--accent); }
+.upd-sub { margin: 14px 0 0; font-size: 1rem; }
 .upd-steps { margin: 8px 0; padding-left: 18px; display: grid; gap: 4px; }
 .upd-manual .diff { margin-top: 6px; }
 .upd-cmds { padding: 8px 12px !important; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -932,6 +933,7 @@ a.fix-link:hover .fix-chip { outline: 1px solid currentColor; }
 .upd-log { min-height: 0; max-height: 220px; margin: 6px 0 0; }
 .upd-notes { margin: 0 0 12px; }
 .upd-notes > p { margin: 0 0 6px; }
+.upd-notes > p a { color: var(--accent); }
 .rel-notes { max-height: 20rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .rel-notes details { padding: 8px 0; }
 .rel-notes details + details { border-top: 1px solid var(--line); }

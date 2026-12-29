@@ -168,6 +168,8 @@ Captain asks GitHub about twice a day whether a new release is out (`UPDATE_CHEC
 
 **What an update is about**: the panel shows the release notes of the new version, and of every version in between if you skipped some. After an update, also an automatic one, **What changed** under its result keeps them. They are the notes of the [GitHub releases](https://github.com/aimansam/captain/releases), read in the same check (up to the newest 15). A newer build of the version you already run has none: it only brings fresh system packages.
 
+**Before anything is installed**, the update button opens a preview: Captain asks GitHub and the registry once more, then shows the notes of every version the update includes, or for a newer build a link to the vulnerabilities it fixes. **Update now** only works once that check is done. Automatic updates install without a preview.
+
 **Update to X** (admins only, refused in read-only mode) shows what will happen and then:
 
 1. starts a short-lived helper container, `captain-self-update`, from Captain's current image, with the Docker socket and Captain's compose folder (read-only) mounted and no network of its own;
@@ -188,7 +190,7 @@ Captain started with `docker run` instead of compose can't recreate itself with 
 
 **Update automatically** (off by default) runs the update once a day at the hour you pick, in the server's time zone, which the panel shows. It only installs updates that need no file change: a pinned version is announced, not changed. Each automatic update is recorded in Activity like a manual one.
 
-Running the install script again also upgrades Captain, or run `docker compose pull && docker compose up -d` in Captain's folder.
+Running the install script again also upgrades Captain, or run `docker compose pull && docker compose up -d` in Captain's folder. The Updates panel then shows it as **Updated outside Captain**.
 
 ## Uninstall
 

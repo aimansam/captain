@@ -57,7 +57,12 @@ export const notesTitle = (s) =>
 /** A finished update's line for the panel. */
 export function resultLine(r) {
   if (!r) return '';
-  const what = [r.auto ? 'Automatic update' : 'Update', r.from && r.to ? `${r.from} → ${r.to}` : ''].filter(Boolean).join(' ');
+  if (r.outside) return `Updated outside Captain${r.from ? `: ${r.from} → ${r.to}` : ` to ${r.to}`}`;
+  // A build update names no version beforehand; the version that ran afterwards says what it was.
+  const to = r.status === 'updated' && r.version ? r.version : r.to;
+  const rebuild = r.from && (to === r.from || to === 'the newest build');
+  const versions = rebuild ? `to the newest build of ${r.from}` : r.from && to ? `${r.from} → ${to}` : '';
+  const what = [r.auto ? 'Automatic update' : 'Update', versions].filter(Boolean).join(' ');
   if (r.status === 'updated') return `${what}: done`;
   if (r.status === 'current') return `${what}: Captain already ran the newest image`;
   return `${what}: ${r.status === 'rolled-back' ? 'rolled back' : 'failed'}${r.detail ? `, ${r.detail}` : ''}`;
