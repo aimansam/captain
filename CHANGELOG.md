@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 Better config checks. After this update you may see new high findings: the risks were there before, Captain just didn't see them.
 
