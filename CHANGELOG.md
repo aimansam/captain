@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
 
 - **See what an update is about before you press Update**: the System page's Updates panel shows the release notes of the new version, and of any versions you skipped. After an update, also an automatic one, **What changed** under its result shows what it brought.
 - **Fixed on phones**: pages such as Security → Updates and Settings → Container no longer scroll sideways.
