@@ -19,7 +19,7 @@ A lightweight, self-hosted Docker security dashboard and Portainer alternative: 
 
 ## Features
 
-- **[Security score](docs/security.md#security-score)** out of 100, with a trend and a **Fix first** list
+- **[Security score](docs/security.md#security-score)** out of 100, where every problem takes a percentage by severity, fix and reach, with a trend and a **Fix first** list
 - **[Config checks](docs/security.md#config-checks)** for privileged containers, the Docker socket, open database ports, root users..., each with the compose change that fixes it
 - **[Vulnerability scans](docs/security.md#vulnerabilities)** of the images you run, with [Trivy](https://github.com/aquasecurity/trivy)
 - **[Updates and patches](docs/patching.md)**: what a newer image would fix, or a patched copy built with [copa](https://github.com/project-copacetic/copacetic), with rollback
