@@ -241,7 +241,13 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
 - `reset-password.js`: run with `docker exec captain node src/reset-password.js [username]` to give
   someone a new, printed password from the host (then restart Captain, which keeps accounts in memory).
 - `security/`: Trivy scanner and parsing, config checks, security score, image detail/list
-  assembly, findings/remedies, update checks, patch targets.
+  assembly, findings/remedies, update checks, patch targets. Rules for config checks
+  (`security.js`, pure): a check that can find several things on one container (ports, paths,
+  devices, capabilities) belongs in `ITEM_CHECKS`, so accepting one item (`check:item` in
+  `captain.security.ignore`) and the Changes tab don't cover the next; a fix in `remedy.js` must
+  remove the risk, never only the finding; paths are chosen to leave out an app's own folders, so
+  add a test for both what is caught and what isn't. Only running containers count in the summary
+  and score. `finding-alerts.js` sends new high findings to the webhook, each once.
 - `patching/`: patch state and plans, copa system patch, app-library patch builds, retag/switch/
   revert/apply, tag helpers.
 - `catalog/`: project catalog/promote/rollback and catalog audit.

@@ -16,8 +16,8 @@ function FindingList({ title, items, tone }) {
       <h3 className={tone}>{items.length} {title}</h3>
       <ul>
         {items.map((f) => (
-          <li key={`${f.name}|${f.check}`}>
-            <span className={`sev ${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span> <b>{f.name}</b> <span className="muted">{f.title}</span>
+          <li key={`${f.name}|${f.check}|${f.detail || ''}`}>
+            <span className={`sev ${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span> <b>{f.name}</b> <span className="muted">{f.title}{f.detail && ` · ${f.detail}`}</span>
           </li>
         ))}
       </ul>

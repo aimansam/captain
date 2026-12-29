@@ -60,6 +60,7 @@ test('sensitive mounts become read-only; the docker socket gets a proxy, not :ro
   assert.deepEqual(configFix('sensitive-mount', c).changes[0], {
     key: 'volumes', list: true, remove: ['/etc:/host/etc'], add: ['/etc:/host/etc:ro'],
   });
+  assert.match(configFix('sensitive-mount', c).note, /still read any keys/);
   const sock = configFix('docker-sock', c);
   assert.deepEqual(sock.changes[0].remove, ['/var/run/docker.sock:/var/run/docker.sock']);
   assert.deepEqual(sock.changes[1].add, ['DOCKER_HOST=tcp://docker-proxy:2375']);
@@ -217,4 +218,48 @@ test('names from inside an image can’t add commands or Dockerfile lines', () =
     assert.equal(u.command, null, JSON.stringify(bad));
     assert.match(u.note, /unusual characters/);
   }
+});
+
+const bind = (Source, Destination = '/host', RW = true, Mode = '') => ({ Type: 'bind', Source, Destination, RW, Mode });
+
+test('the whole disk is never "fixed" with :ro', () => {
+  const c = container({ Mounts: [bind('/', '/host', true, 'rslave'), bind('/etc', '/host/etc', true, 'rw,Z')] });
+  const f = configFix('sensitive-mount', c);
+  assert.deepEqual(f.changes, [{ key: 'volumes', list: true, remove: ['/etc:/host/etc:Z', '/:/host:rslave'], add: ['/etc:/host/etc:ro,Z'] }]);
+  assert.match(f.note, /not enough for `\/`/);
+  const sock = configFix('docker-sock', container({ Mounts: [bind('/', '/host', false, 'ro')] }));
+  assert.deepEqual(sock.changes, [{ key: 'volumes', list: true, remove: ['/:/host:ro'], add: [] }]);
+  assert.equal(sock.extra, null);
+});
+
+test('a folder that holds the socket gets the proxy too', () => {
+  const f = configFix('docker-sock', container({ Mounts: [bind('/var/run', '/var/run', false, 'ro')] }));
+  assert.deepEqual(f.changes[0].remove, ['/var/run:/var/run:ro']);
+  assert.match(f.note, /`\/var\/run` holds the Docker socket/);
+  assert.match(f.extra.lines.join('\n'), /docker-socket-proxy/);
+});
+
+test('accepting names the ports; the fix then leaves those alone', () => {
+  const ports = { '80/tcp': [{ HostIp: '', HostPort: '80' }], '22/tcp': [{ HostIp: '', HostPort: '2222' }] };
+  const all = configFix('port-all-interfaces', container({ HostConfig: { PortBindings: ports } }));
+  assert.equal(all.accept.run, '--label captain.security.ignore=port-all-interfaces:80,port-all-interfaces:22');
+  const one = configFix('port-all-interfaces', container({
+    labels: { 'captain.security.ignore': 'port-all-interfaces:80' }, HostConfig: { PortBindings: ports },
+  }));
+  assert.deepEqual(one.changes[0].remove, ['"2222:22"']);
+  assert.deepEqual(one.accept.change.add, ['captain.security.ignore=port-all-interfaces:80,port-all-interfaces:22']);
+});
+
+test('raw devices, publish-all and passwordless databases', () => {
+  const dev = configFix('raw-device', container({ HostConfig: {
+    Devices: [{ PathOnHost: '/dev/sda', PathInContainer: '/dev/sda', CgroupPermissions: 'r' }, { PathOnHost: '/dev/dri', PathInContainer: '/dev/dri', CgroupPermissions: 'rwm' }],
+    DeviceCgroupRules: ['b *:* rwm'],
+  } }));
+  assert.deepEqual(dev.changes.map((c) => c.remove), [['/dev/sda:/dev/sda:r'], ['"b *:* rwm"']]);
+  const p = configFix('port-all-interfaces', container({ Config: { ExposedPorts: { '80/tcp': {} } }, HostConfig: { PublishAllPorts: true } }));
+  assert.deepEqual(p.run, { remove: ['-P'], add: ['-p 127.0.0.1:80:80'] });
+  const db = configFix('db-no-password', container({ Config: { Env: ['POSTGRES_HOST_AUTH_METHOD=trust', 'SECRET=hunter2'] } }));
+  assert.deepEqual([db.changes, db.run], [[], null], 'removing the setting alone would only hide it');
+  assert.match(db.note, /POSTGRES_HOST_AUTH_METHOD/);
+  assert.doesNotMatch(JSON.stringify(db), /hunter2/);
 });

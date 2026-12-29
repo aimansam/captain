@@ -1,6 +1,8 @@
 // Remediation helpers, kept pure (no Docker access): exact compose changes for config findings,
 // package upgrade lists and scan-to-scan comparisons for vulnerabilities.
-import { ALL_INTERFACES, DANGEROUS_CAPS, DB_PORTS, IGNORE_LABEL, SENSITIVE_PATHS } from './security.js';
+import {
+  ALL_INTERFACES, IGNORE_LABEL, acceptEntries, acceptedEntries, cleanPath, dockerMounts, evaluate, sensitiveMounts, unconfined,
+} from './security.js';
 
 const MB = 1024 ** 2;
 
@@ -48,6 +50,13 @@ function portItems(inspect, ports) {
     }
   }
   return mappingSpecs(entries);
+}
+
+// A mount as compose writes it: source:target, with its options except the default `rw`.
+function mountItem(m, { readOnly = false } = {}) {
+  const opts = String(m.Mode || '').split(',').filter((o) => o && o !== 'rw' && o !== 'ro');
+  if (readOnly || m.RW === false) opts.unshift('ro');
+  return `${m.Source}:${m.Destination}${opts.length ? `:${opts.join(',')}` : ''}`;
 }
 
 // Round a memory size up to a tidy compose value: 256m, 384m, 1g, 1536m, 2g …
@@ -126,6 +135,10 @@ export function configFix(check, inspect, ctx = {}) {
   // the comma tells them apart.
   const acceptLabel = (value) => `${IGNORE_LABEL}=${value}${value === ctx.imageLabels?.[IGNORE_LABEL] ? ',' : ''}`;
 
+  // Only what is still open: a port or path that was accepted stays as it is.
+  const finding = evaluate(inspect).find((f) => f.check === check);
+  const items = (finding?.items.length ? finding.items : finding?.accepted) || [];
+
   const changes = [];
   const run = { remove: [], add: [] };
   let note = '';
@@ -147,13 +160,23 @@ export function configFix(check, inspect, ctx = {}) {
       run.remove.push('--ipc host');
       break;
     case 'docker-sock': {
-      const m = (inspect.Mounts || []).find((x) => x.Source === '/var/run/docker.sock' || x.Source === '/run/docker.sock');
-      const item = `${m?.Source || '/var/run/docker.sock'}:${m?.Destination || '/var/run/docker.sock'}${m && !m.RW ? ':ro' : ''}`;
-      changes.push({ key: 'volumes', list: true, remove: [item], add: [] });
+      const mounts = dockerMounts(inspect);
+      const folders = mounts.filter((m) => !cleanPath(m.Source).endsWith('.sock')).map((m) => cleanPath(m.Source));
+      const binds = mounts.length ? mounts.map((m) => mountItem(m)) : ['/var/run/docker.sock:/var/run/docker.sock'];
+      changes.push({ key: 'volumes', list: true, remove: binds, add: [] });
+      for (const b of binds) run.remove.push(`-v ${b}`);
+      if (folders.includes('/')) {
+        note = 'The whole disk includes the Docker socket, and `:ro` does not help: the API behind it still accepts every command. Mount only the folders it needs. A monitoring agent that must read everything can run as a user without access to the socket (`user: nobody`); otherwise accept the risk.';
+        break;
+      }
+      const containerd = mounts.every((m) => /containerd|podman|crio/.test(m.Source));
+      if (containerd) {
+        note = 'Mounting it `:ro` does not help: the API still accepts every command. Only tools that manage containers need it: accept the risk for those.';
+        break;
+      }
       changes.push({ key: 'environment', list: true, remove: [], add: ['DOCKER_HOST=tcp://docker-proxy:2375'] });
-      run.remove.push(`-v ${item}`);
       run.add.push('-e DOCKER_HOST=tcp://docker-proxy:2375');
-      note = 'Mounting the socket `:ro` does not help: the API still accepts every command. If the app only reads from Docker (dashboards, Traefik, Homepage), give it a proxy that allows just that, as below. If it must manage containers, accept the risk.';
+      note = `${folders.length ? `\`${folders[0]}\` holds the Docker socket. ` : ''}Mounting it \`:ro\` does not help: the API still accepts every command. If the app only reads from Docker (dashboards, Traefik, Homepage), give it a proxy that allows just that, as below. If it must manage containers, accept the risk.`;
       extra = {
         title: 'Add this service next to it',
         lines: [
@@ -169,27 +192,60 @@ export function configFix(check, inspect, ctx = {}) {
       break;
     }
     case 'sensitive-mount': {
-      const mounts = (inspect.Mounts || []).filter((m) => m.Type === 'bind' && m.RW && SENSITIVE_PATHS.has(m.Source));
-      const items = mounts.map((m) => `${m.Source}:${m.Destination}`);
-      changes.push({ key: 'volumes', list: true, remove: items, add: items.map((i) => `${i}:ro`) });
-      for (const i of items) { run.remove.push(`-v ${i}`); run.add.push(`-v ${i}:ro`); }
-      note = 'If it only reads these files, read-only is enough. Better still, mount just the file or folder it needs.';
+      const mounts = sensitiveMounts(inspect).filter((m) => items.includes(cleanPath(m.Source)));
+      // The whole disk holds the Docker socket and every password: read-only would hide the finding,
+      // not fix it.
+      const whole = mounts.filter((m) => cleanPath(m.Source) === '/');
+      const rest = mounts.filter((m) => !whole.includes(m));
+      const before = [...rest, ...whole].map((m) => mountItem(m));
+      const after = rest.map((m) => mountItem(m, { readOnly: true }));
+      changes.push({ key: 'volumes', list: true, remove: before, add: after });
+      for (const i of before) run.remove.push(`-v ${i}`);
+      for (const i of after) run.add.push(`-v ${i}`);
+      note = [
+        whole.length && 'Mount only the folders it needs instead of the whole disk. `:ro` is not enough for `/`: it could still read every password, and use the Docker socket inside it.',
+        rest.length && 'If it only reads these files, read-only stops it from changing them, but it can still read any keys or passwords in them. Better still, mount just the file or folder it needs.',
+      ].filter(Boolean).join(' ');
       break;
     }
     case 'dangerous-cap': {
-      const caps = (hc.CapAdd || []).map((c) => c.replace(/^CAP_/, '').toUpperCase()).filter((c) => DANGEROUS_CAPS.has(c));
+      const caps = items;
       changes.push({ key: 'cap_add', list: true, remove: caps, add: [] });
       for (const c of caps) run.remove.push(`--cap-add ${c}`);
-      note = 'VPN clients, DNS/DHCP servers (such as Pi-hole) and network tools really need NET_ADMIN: accept the risk for those. Otherwise remove it, and consider `cap_drop: [ALL]` with only the capabilities it needs added back.';
+      note = 'VPN clients, DNS/DHCP servers (such as Pi-hole) and network tools really need NET_ADMIN: accept the risk for those. Disk health tools need SYS_RAWIO. Otherwise remove it, and consider `cap_drop: [ALL]` with only the capabilities it needs added back.';
       break;
     }
+    case 'raw-device': {
+      const devices = (hc.Devices || []).filter((d) => items.includes(cleanPath(d.PathOnHost)));
+      const rules = (hc.DeviceCgroupRules || []).filter((r) => items.includes(r));
+      const perms = (d) => (d.CgroupPermissions && d.CgroupPermissions !== 'rwm' ? `:${d.CgroupPermissions}` : '');
+      const specs = devices.map((d) => `${d.PathOnHost}:${d.PathInContainer || d.PathOnHost}${perms(d)}`);
+      if (specs.length) changes.push({ key: 'devices', list: true, remove: specs, add: [] });
+      if (rules.length) changes.push({ key: 'device_cgroup_rules', list: true, remove: rules.map(q), add: [] });
+      for (const s of specs) run.remove.push(`--device ${s}`);
+      for (const r of rules) run.remove.push(`--device-cgroup-rule ${q(r)}`);
+      note = 'Disk health tools (Scrutiny, smartctl) and backup tools that copy whole disks really need this: accept the risk for those. For files on a disk, mount the folder instead.';
+      break;
+    }
+    case 'db-no-password':
+      // Taking the setting away alone would hide the finding: a database that exists keeps its rules.
+      note = `\`${items.join('`, `')}\` is set. For a database that already has data, removing it changes nothing: set a password in the database first (\`ALTER USER\`), and for PostgreSQL also change \`trust\` to \`scram-sha-256\` in \`pg_hba.conf\`. Then remove the setting, set the image's password variable instead and give the apps that use it the password. If only a test uses it, accept the risk.`;
+      break;
     case 'db-port-exposed':
+    case 'docker-api-port':
     case 'port-all-interfaces': {
-      const published = [...new Set(Object.keys(hc.PortBindings || {}).map((k) => Number(k.split('/')[0])))];
-      const ports = published.filter((p) => (check === 'db-port-exposed' ? DB_PORTS.has(p) : !DB_PORTS.has(p)));
-      const items = portItems(inspect, ports);
-      changes.push({ key: 'ports', list: true, remove: items.map(q), add: items.map((i) => q(`127.0.0.1:${i}`)) });
-      for (const i of items) { run.remove.push(`-p ${i}`); run.add.push(`-p 127.0.0.1:${i}`); }
+      const specs = portItems(inspect, items);
+      changes.push({ key: 'ports', list: true, remove: specs.map(q), add: specs.map((i) => q(`127.0.0.1:${i}`)) });
+      for (const i of specs) { run.remove.push(`-p ${i}`); run.add.push(`-p 127.0.0.1:${i}`); }
+      if (hc.PublishAllPorts) {
+        run.remove.push('-P');
+        const random = items.filter((p) => !(hc.PortBindings || {})[`${p}/tcp`]?.length && !(hc.PortBindings || {})[`${p}/udp`]?.length);
+        for (const p of random) run.add.push(`-p 127.0.0.1:${p}:${p}`);
+      }
+      if (check === 'docker-api-port') {
+        note = 'This keeps it reachable from this machine only, where any program can still use it. If only other containers use it, delete the `ports:` entry instead: they reach it by service name on the compose network.';
+        break;
+      }
       note = check === 'db-port-exposed'
         ? 'This keeps it reachable from this machine only. If only other containers use it, delete the `ports:` entry instead: they reach it by service name on the compose network.'
         : 'This keeps it reachable from this machine only. If other devices on your network use it, bind to this machine\'s LAN address instead, e.g. `"192.168.1.10:8080:80"`. Your file may write the port differently (long syntax, ranges); change the same entry.';
@@ -206,7 +262,7 @@ export function configFix(check, inspect, ctx = {}) {
       break;
     }
     case 'unconfined': {
-      const opts = (hc.SecurityOpt || []).filter((o) => /^(seccomp|apparmor)[=:]unconfined$/.test(o));
+      const opts = unconfined(hc);
       changes.push({ key: 'security_opt', list: true, remove: opts, add: [] });
       for (const o of opts) run.remove.push(`--security-opt ${o}`);
       break;
@@ -273,8 +329,8 @@ export function configFix(check, inspect, ctx = {}) {
       return null;
   }
 
-  const existing = String(labels[IGNORE_LABEL] || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const acceptValue = [...new Set([...existing, check])].join(',');
+  const existing = acceptedEntries(labels);
+  const acceptValue = [...new Set([...existing, ...acceptEntries(check, items)])].join(',');
   return {
     ...base,
     changes: changes.filter((c) => c.remove.length || c.add.length),

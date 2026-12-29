@@ -113,3 +113,11 @@ test('canPatch and hasUpdate', () => {
   assert.equal(hasUpdate({ update: { status: 'done', candidates: { major: '2' } } }), false, 'a major version is a choice, not a fix');
   assert.equal(hasUpdate({ update: { status: 'done', newerBuild: true, inRegistry: false } }), false);
 });
+
+test('stopped containers cost nothing; an open Docker API costs more than other daemon findings', () => {
+  const check = (stopped) => [{ check: 'privileged', title: 'Privileged', severity: 'high', containers: [{ name: 'x', stopped }] }];
+  assert.equal(computeScore({ checks: check(true) }).score, 100);
+  assert.ok(computeScore({ checks: check(false) }).score < 100);
+  const d = (severity) => computeScore({ daemon: { findings: [{ title: 't', severity }] } }).score;
+  assert.ok(d('high') < d('medium'));
+});

@@ -8,6 +8,9 @@ import { FixBlock, Text } from './Remedy.jsx';
 
 export const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
 
+// "5432, 80 accepted": what is open, then what the label already accepts.
+const detailOf = (c) => [c.detail, !c.ignored && c.accepted?.length > 0 && `${c.accepted.join(', ')} accepted`].filter(Boolean).join(' · ');
+
 function CheckRow({ check, items, open, onToggle }) {
   const ref = useRef(null);
   // Opened from a link (Fix first, a risk badge): bring it into view once.
@@ -33,7 +36,7 @@ function CheckRow({ check, items, open, onToggle }) {
             {items.map((c) => (
               <li key={c.id}>
                 <span className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
-                  {c.name}{c.detail && <span className="muted"> · {c.detail}</span>}{c.ignored && ' · accepted'}
+                  {c.name}{detailOf(c) && <span className="muted"> · {detailOf(c)}</span>}{c.ignored && ' · accepted'}
                 </span>
                 <a className="btn-link ghost small-btn" href={href('security', 'config', check.check, c.name)}>
                   {c.ignored ? 'Details' : 'Fix'}
@@ -60,8 +63,9 @@ function FixDrawer({ check, item, onClose }) {
         <dt>Container</dt>
         <dd>
           <a href={href('containers', item.name)}>{item.name}</a>
-          {item.detail && <span className="muted"> · {item.detail}</span>}
+          {detailOf(item) && <span className="muted"> · {detailOf(item)}</span>}
           {item.ignored && <span className="tag">accepted</span>}
+          {item.stopped && <span className="tag">stopped</span>}
         </dd>
       </dl>
       <h3 className="sd-h">Why it matters</h3>
@@ -78,6 +82,7 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
   const [error, setError] = useState('');
   const [sev, setSev] = useState('all');
   const [open, setOpen] = useState(() => new Set(linkedCheck ? [linkedCheck] : []));
+  const [showStopped, setShowStopped] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -95,16 +100,19 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
   if (error) return <p className="banner">{error}</p>;
   if (!data) return <p className="muted">Checking your containers…</p>;
 
-  const accepted = data.checks.reduce((n, c) => n + c.containers.length - c.open, 0);
+  const accepted = data.checks.reduce((n, c) => n + c.containers.filter((x) => x.ignored && !x.stopped).length, 0);
   const d = data.daemon;
   const q = filter.trim().toLowerCase();
-  const rows = data.checks
+  const rowsOf = (stopped) => data.checks
     .filter((c) => sev === 'all' || sev === 'accepted' || c.severity === sev)
     .map((c) => ({
       check: c,
-      items: c.containers.filter((x) => (!q || x.name.toLowerCase().includes(q)) && (sev !== 'accepted' || x.ignored)),
+      items: c.containers.filter((x) => Boolean(x.stopped) === stopped && (!q || x.name.toLowerCase().includes(q)) && (sev !== 'accepted' || x.ignored)),
     }))
     .filter((r) => r.items.length);
+  const rows = rowsOf(false);
+  const stoppedRows = rowsOf(true);
+  const stoppedCount = new Set(stoppedRows.flatMap((r) => r.items.map((x) => x.id))).size;
   const toggle = (k) => setOpen((s) => {
     const n = new Set(s);
     if (n.has(k)) n.delete(k); else n.add(k);
@@ -112,6 +120,8 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
   });
   const drawerCheck = container && data.checks.find((c) => c.check === linkedCheck);
   const drawerItem = drawerCheck?.containers.find((x) => x.name === container);
+  // Looking for a container by name, or following a link to one, finds it when it is stopped too.
+  const stoppedOpen = showStopped || Boolean(q) || Boolean(drawerItem?.stopped);
 
   return (
     <>
@@ -146,11 +156,32 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
           <button className="ghost" onClick={load}>Re-check</button>
         </div>
         {data.checks.length === 0 && <p className="empty">No findings. Nice.</p>}
-        {data.checks.length > 0 && rows.length === 0 && <p className="empty">Nothing matches.</p>}
+        {data.checks.length > 0 && rows.length === 0 && (
+          <p className="empty">{stoppedRows.length > 0 ? 'Nothing on running containers.' : 'Nothing matches.'}</p>
+        )}
         {rows.map(({ check, items }) => (
           <CheckRow key={check.check} check={check} items={items} open={open.has(check.check)} onToggle={() => toggle(check.check)} />
         ))}
       </section>
+
+      {stoppedRows.length > 0 && (
+        <section className="panel stopped-checks">
+          <button className="check-head" aria-expanded={stoppedOpen} onClick={() => setShowStopped(!stoppedOpen)} disabled={Boolean(q)}>
+            <Chevron open={stoppedOpen} />
+            <b>Stopped containers</b>
+            <span className="muted small">
+              {stoppedCount} {stoppedCount === 1 ? 'container' : 'containers'} with findings. They don’t count in the score until they run.
+            </span>
+          </button>
+          {stoppedOpen && stoppedRows.map(({ check, items }) => (
+            <CheckRow
+              key={check.check} check={check} items={items}
+              open={open.has(`stopped:${check.check}`) || (Boolean(drawerItem?.stopped) && check.check === linkedCheck)}
+              onToggle={() => toggle(`stopped:${check.check}`)}
+            />
+          ))}
+        </section>
+      )}
 
       {container && (drawerItem
         ? <FixDrawer check={drawerCheck} item={drawerItem} onClose={() => go('security', 'config', linkedCheck)} />

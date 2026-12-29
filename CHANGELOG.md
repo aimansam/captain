@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Better config checks. After this update you may see new high findings: the risks were there before, Captain just didn't see them.
+
+- **More ways to control Docker are caught.** Mounting a folder that holds the Docker socket (`/run`, `/var/run` or `/`) gives the same control as the socket, even read-only. So are system paths below the top level (`/etc/cron.d`, `/root/.ssh`, `/var/lib/docker/volumes`...).
+- **The fix for a container with `/` mounted no longer suggests `:ro`**, which hid the finding and left the risk.
+- **Accepting a risk covers only what you accepted.** Captain now writes the port, path, device or capability into the label (`port-all-interfaces:80`), so a port opened later is a new finding. Labels you already have keep accepting the whole check. The **Changes** tab shows each new port or path as well.
+- **Only running containers count in the score.** Findings on stopped ones are listed in their own section. If you have many stopped containers, your score goes up without anything having changed.
+- **New checks**: raw disk and memory devices, databases set to allow no password, the Docker API's port (2375, high), `docker run -P`, `SYS_RAWIO` and `BPF`, `systempaths=unconfined`, and a Docker daemon whose API is open without encryption.
+- **New high findings go to the notification webhook** as `config_findings`, each one once.
+
 ## 0.17.1
 
 Security fixes. Update soon, above all if other people have an account on your Captain.
