@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.1
 
 - **Fixed: Cleanup offered dangling images that Docker can't delete**, and then reported "0 MB" without saying why. An image that a container uses, even a stopped one, is now listed with the names of those containers. Tick them in the same cleanup and the image goes too.
 - **Fixed: Cleanup counted some tagged images as dangling** with Docker's containerd image store. They are listed under Unused images by their tag once nothing uses them.
