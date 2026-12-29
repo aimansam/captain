@@ -253,8 +253,10 @@ Server (`server/src/`): modular monolith with `docker.js` as composition root ov
   add a test for both what is caught and what isn't. Only running containers count in the summary
   and score. The score (`score.js`) must not move while a scan or update check runs, and
   `SCORE_VERSION` goes up when a change moves scores by itself, so its days aren't compared with
-  earlier ones. `gradeLimit` holds the grade at B, not the number, while a critical vulnerability
-  can be reached from the network. `refresh.js` scans and checks for updates again by the
+  earlier ones. Every problem takes a percentage
+  of what is left (`computeScore`): no fixed budget per part, no cap on the grade, no share of
+  healthy containers (that hides one bad one). Problems of a kind go through `lessEach`, which must
+  stay monotone: adding a problem never raises the score. `refresh.js` scans and checks for updates again by the
   age of each image's last look, never by a timer since start: Captain restarts often. Both are
   daily by default; compose files from before 0.19 pass `SCAN_INTERVAL_HOURS=0` on, which counts as
   the user's choice. A new setting goes in the compose files as a bare `KEY:`, never with a

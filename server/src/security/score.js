@@ -8,6 +8,7 @@ import path from 'node:path';
 // host network (any port it opens), or only to other containers.
 export const EXPOSURE_RANK = { internal: 0, local: 1, host: 2, public: 3 };
 const WEIGHT = { internal: 0.6, local: 1, host: 1.5, public: 1.5 };
+const reachable = (level) => level === 'public' || level === 'host';
 
 const portLabel = (p) => `${p.hostEnd > p.host ? `${p.host}-${p.hostEnd}` : p.host}${p.proto === 'udp' ? '/udp' : ''}`;
 
@@ -55,45 +56,41 @@ export function priorityOf(image) {
 /**
  * Raise this when a change here, or in what the checks count, moves scores by itself: days scored
  * another way are never compared, so an update doesn't look like progress. 1: until 0.18.0.
+ * 2: until 0.19.1, points out of a fixed share for each part.
  */
-export const SCORE_VERSION = 2;
+export const SCORE_VERSION = 3;
 
-const CONFIG_POINTS = { high: 6, medium: 2, low: 0.25 };
+// The share of what is left of the score that one problem takes. Each is of the whole, so a single
+// bad one shows, however clean the rest is.
+const CONFIG_RISK = { high: 0.15, medium: 0.03 };
+const REACH = 4 / 3; // a setting on a container reachable from the network counts a third more
+// Low findings are advice: together they approach this and never pass it.
+const LOW_MAX = 0.1;
+const LOW_STEP = 0.02;
+// The most one image can take, and how fast its findings get there.
+const IMAGE_MAX = { internal: 0.25, local: 0.35, host: 0.5, public: 0.5 };
+const FINDING = { critical: 0.47, high: 0.12, medium: 0.02, unfixedCritical: 0.06, unfixedHigh: 0.01 };
+// A critical vulnerability, or a base without security fixes, that can be reached from the network
+// takes at least this: enough that there is no A while it's there.
+const REACHABLE_MIN = 0.11;
+const EOL_RISK = 0.05;
+const NEWER_BUILD_RISK = 0.01;
+const UNSCANNED_MAX = 0.4; // when nothing is scanned; less by the share that is
+const DAEMON_RISK = { high: 0.6, other: 0.1 };
+
 const PARTS = [
-  { key: 'config', label: 'Container settings', max: 35 },
-  { key: 'vulns', label: 'Vulnerabilities', max: 35 },
-  { key: 'upkeep', label: 'Updates and coverage', max: 20 },
-  { key: 'daemon', label: 'Docker daemon', max: 10 },
+  { key: 'config', label: 'Container settings' },
+  { key: 'vulns', label: 'Vulnerabilities' },
+  { key: 'upkeep', label: 'Updates and coverage' },
+  { key: 'daemon', label: 'Docker daemon' },
 ];
 
 export const gradeOf = (s) => (s >= 90 ? 'A' : s >= 75 ? 'B' : s >= 60 ? 'C' : s >= 45 ? 'D' : 'F');
-
-/**
- * An A says there is nothing urgent, which isn't true while a critical vulnerability can be reached
- * from the network, fix or no fix. The score keeps its number, so the trend stays comparable.
- * Returns what holds the grade at B, or null when it wouldn't be an A anyway.
- */
-function gradeLimit(score, images) {
-  if (gradeOf(score) !== 'A') return null;
-  const held = images
-    .filter((i) => isScanned(i) && n(i.counts.critical) > 0 && ['public', 'host'].includes(i.exposure?.level))
-    .map((i) => ({ imageId: i.imageId, name: nameOf(i), critical: n(i.counts.critical) }))
-    .sort((a, b) => b.critical - a.critical || a.name.localeCompare(b.name));
-  return held.length ? { grade: 'B', images: held } : null;
-}
 
 const round1 = (x) => Math.round(x * 10) / 10;
 const nameOf = (i) => i.tags?.[0] || i.ref || i.imageId?.slice(7, 19) || 'image';
 const plural = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 
-/**
- * The overall score: 100 minus points lost in four parts, each capped so one part can't sink
- * everything. Every item says where its points went and links to the page that fixes it.
- *
- * @param o.checks  securityChecks().checks: [{ check, title, severity, containers: [{ name, ignored, stopped }] }]
- * @param o.daemon  securityChecks().daemon: { findings: [{ title, severity }] }
- * @param o.images  securityImages() entries, with exposure
- */
 /** Whether copa (system packages) or an app build can patch the image now. */
 export const canPatch = (i) => Boolean((i.patch?.available && i.patch?.plan?.ok) || i.patch?.appPlan?.ok);
 
@@ -103,86 +100,129 @@ export const hasUpdate = (i) => {
   return Boolean(u?.status === 'done' && u.inRegistry !== false && (u.newerBuild || u.candidates?.patch || u.candidates?.minor));
 };
 
-export function computeScore({ checks = [], daemon = {}, images = [], now = Date.now() }) {
-  const items = { config: [], vulns: [], upkeep: [], daemon: [] };
+// Risks are added up as logarithms: taking 20% and then 10% of what is left is the sum of both.
+const load = (risk) => -Math.log(1 - risk);
+const riskOf = (sum) => 1 - Math.exp(-sum);
 
-  for (const c of checks) {
-    // Stopped containers are listed on the page but can't be broken into, so they cost nothing.
-    const open = c.containers.filter((x) => !x.ignored && !x.stopped);
-    if (!open.length) continue;
+/**
+ * Problems of one kind: the worst counts in full, the next ones less and less, so forty containers
+ * with the same habit aren't forty times as bad. One more always costs something, and fixing any of
+ * them always gives something back.
+ */
+const lessEach = (list) => [...list].sort((a, b) => b.load - a.load).map((x, i) => ({ ...x, load: x.load / Math.sqrt(i + 1) }));
+
+/** What an image's findings take: more when they can be fixed and reached, each further one less. */
+function imageRisk(i) {
+  const at = i.exposure?.level || 'internal';
+  const f = i.fixableCounts || {};
+  const of = (weight, count) => weight * Math.sqrt(Math.max(0, count));
+  const amount = of(FINDING.critical, n(f.critical)) + of(FINDING.high, n(f.high)) + of(FINDING.medium, n(f.medium))
+    + of(FINDING.unfixedCritical, n(i.counts.critical) - n(f.critical)) + of(FINDING.unfixedHigh, n(i.counts.high) - n(f.high));
+  const risk = IMAGE_MAX[at] * (1 - Math.exp(-WEIGHT[at] * amount));
+  return reachable(at) && n(i.counts.critical) > 0 ? Math.max(REACHABLE_MIN, risk) : risk;
+}
+
+const REACH_TEXT = { public: ', reachable from the network', host: ', on the host network' };
+
+function imageDetail(i) {
+  const f = i.fixableCounts || {};
+  const list = (counts, keys) => keys.map((k) => counts[k] > 0 && `${counts[k]} ${k}`).filter(Boolean).join(', ');
+  const fixable = list({ critical: n(f.critical), high: n(f.high) }, ['critical', 'high']) || list({ medium: n(f.medium) }, ['medium']);
+  const unfixed = list({ critical: n(i.counts.critical) - n(f.critical), high: n(i.counts.high) - n(f.high) }, ['critical', 'high']);
+  return [fixable && `${fixable} fixable`, unfixed && `${unfixed} without a fix`].filter(Boolean).join('; ') + (REACH_TEXT[i.exposure?.level] || '');
+}
+
+/**
+ * The overall score: it starts at 100 and every problem takes a share of what is left, depending on
+ * how bad it is, how many there are, whether there is a fix and whether the network can reach it.
+ * So the items and the parts multiply out to the score, nothing is capped by the kind of problem it
+ * is, and healthy containers don't make up for a bad one. Every item says what it takes (`risk`, in
+ * percent) and links to the page that fixes it.
+ *
+ * @param o.checks     securityChecks().checks: [{ check, title, severity, containers: [{ name, ignored, stopped }] }]
+ * @param o.daemon     securityChecks().daemon: { findings: [{ title, severity }] }
+ * @param o.images     securityImages() entries, with exposure
+ * @param o.containers listContainers() entries, for how reachable each one is
+ */
+export function computeScore({ checks = [], daemon = {}, images = [], containers = [], now = Date.now() }) {
+  const items = { config: [], vulns: [], upkeep: [], daemon: [] };
+  const byName = new Map(containers.map((c) => [c.name, c]));
+  const reaches = (name) => byName.has(name) && reachable(containerExposure(byName.get(name)).level);
+
+  // Stopped containers are listed on the page but can't be broken into, so they cost nothing.
+  const open = checks
+    .map((c) => ({ ...c, containers: c.containers.filter((x) => !x.ignored && !x.stopped) }))
+    .filter((c) => c.containers.length);
+  const lows = open.filter((c) => !CONFIG_RISK[c.severity]).reduce((k, c) => k + c.containers.length, 0);
+  const lowLoad = load(LOW_MAX * (1 - Math.exp(-LOW_STEP * lows)));
+  for (const c of open) {
+    const each = CONFIG_RISK[c.severity];
+    const names = c.containers.map((x) => x.name);
+    const reached = names.filter(reaches).length;
     items.config.push({
       label: c.title,
-      detail: open.length === 1 ? open[0].name : plural(open.length, 'container'),
+      detail: (names.length === 1 ? names[0] : plural(names.length, 'container'))
+        + (c.severity === 'high' && reached ? `, ${names.length > 1 ? `${reached} ` : ''}reachable from the network` : ''),
       severity: c.severity,
-      points: round1(open.length * CONFIG_POINTS[c.severity]),
+      load: each
+        ? lessEach(names.map((_, k) => ({ load: load(k < reached ? each * REACH : each) }))).reduce((s, x) => s + x.load, 0)
+        : (lowLoad * names.length) / lows,
       // One container: straight to its fix; several: the check, opened.
-      to: ['security', 'config', c.check, ...(open.length === 1 ? [open[0].name] : [])],
+      to: ['security', 'config', c.check, ...(names.length === 1 ? names : [])],
     });
   }
 
-  for (const i of images) {
-    const name = nameOf(i);
-    if (isScanned(i)) {
-      const f = i.fixableCounts || {};
-      const w = WEIGHT[i.exposure?.level || 'internal'];
-      const raw = w * (n(f.critical) * 3 + n(f.high) + n(f.medium) * 0.15 + (n(i.counts.critical) - n(f.critical)) * 0.5);
-      const points = round1(Math.min(8, raw));
-      if (points > 0) {
-        const parts = [n(f.critical) && `${f.critical} critical`, n(f.high) && `${f.high} high`].filter(Boolean);
-        items.vulns.push({
-          label: name,
-          detail: `${parts.length ? `${parts.join(', ')} fixable` : 'unfixed critical findings'}${i.exposure?.level === 'public' ? ', reachable from the network' : ''}`,
-          points,
-          // Patching is offered only when no newer upstream image would fix it instead.
-          to: canPatch(i) && !hasUpdate(i) ? ['patch', i.imageId] : ['security', 'vulns', i.imageId],
-        });
-      }
-      if (i.os?.eosl) {
-        items.upkeep.push({ label: name, detail: `${i.os.family} ${i.os.name} is end of life`, points: 5, to: ['security', 'vulns', i.imageId] });
-      }
-    } else {
-      items.upkeep.push({ label: name, detail: 'not scanned', points: 1, to: ['security', 'vulns'] });
-    }
-    // Known from the last finished check, also while it is checked again.
-    if (i.update?.newerBuild) {
-      items.upkeep.push({ label: name, detail: 'a newer build is waiting', points: 1.5, to: ['security', 'updates'] });
-    }
+  const scanned = images.filter(isScanned);
+  items.vulns = lessEach(scanned.map((i) => ({
+    label: nameOf(i), detail: imageDetail(i), load: load(imageRisk(i)),
+    // Nothing to install yet, for any of its critical and high findings.
+    noFix: !n(i.fixableCounts?.critical) && !n(i.fixableCounts?.high) && !n(i.fixableCounts?.medium),
+    // Patching is offered only when no newer upstream image would fix it instead.
+    to: canPatch(i) && !hasUpdate(i) ? ['patch', i.imageId] : ['security', 'vulns', i.imageId],
+  })).filter((x) => x.load > 0));
+
+  items.upkeep.push(...lessEach(scanned.filter((i) => i.os?.eosl).map((i) => ({
+    label: nameOf(i), detail: `${i.os.family} ${i.os.name} is end of life`,
+    load: load(reachable(i.exposure?.level) ? REACHABLE_MIN : EOL_RISK), to: ['security', 'vulns', i.imageId],
+  }))));
+  const unscanned = images.filter((i) => !isScanned(i));
+  if (unscanned.length) {
+    items.upkeep.push({
+      label: unscanned.length === 1 ? nameOf(unscanned[0]) : plural(unscanned.length, 'image'),
+      detail: `not scanned, ${unscanned.length} of ${images.length}`,
+      load: load((UNSCANNED_MAX * unscanned.length) / images.length), to: ['security', 'vulns'],
+    });
   }
+  // Known from the last finished check, also while it is checked again.
+  items.upkeep.push(...lessEach(images.filter((i) => i.update?.newerBuild).map((i) => ({
+    label: nameOf(i), detail: 'a newer build is waiting', load: load(NEWER_BUILD_RISK), to: ['security', 'updates'],
+  }))));
 
   for (const f of daemon.findings || []) {
-    items.daemon.push({ label: f.title, detail: 'Docker daemon', points: f.severity === 'high' ? 10 : 5, to: ['security', 'config'] });
+    items.daemon.push({ label: f.title, detail: 'Docker daemon', load: load(DAEMON_RISK[f.severity] || DAEMON_RISK.other), to: ['security', 'config'] });
   }
 
+  const percent = (sum) => round1(riskOf(sum) * 100);
   const parts = PARTS.map((p) => {
-    const list = items[p.key].sort((a, b) => b.points - a.points);
-    // Diminishing: the first problems in a part cost the most, and a part never takes more than
-    // its max, so one messy area can't zero the score on its own.
-    const raw = list.reduce((s, x) => s + x.points, 0);
-    const lost = p.max * (1 - Math.exp(-raw / (p.max * 1.25)));
-    // `weight` says how urgent an item is, compared with any other; `points` is its share of what
-    // the part really lost, so the items add up to the part.
-    return {
-      ...p, lost: round1(lost),
-      items: list.map((x) => ({ ...x, weight: x.points, points: Math.max(0.1, round1((x.points / raw) * lost)) })),
-    };
+    const list = items[p.key].sort((a, b) => b.load - a.load);
+    return { ...p, load: list.reduce((s, x) => s + x.load, 0), items: list.map((x) => ({ ...x, risk: Math.max(0.1, percent(x.load)) })) };
   });
-  const score = Math.max(0, Math.round(100 - parts.reduce((s, p) => s + p.lost, 0)));
-  const limit = gradeLimit(score, images);
+  const score = Math.round(100 * Math.exp(-parts.reduce((s, p) => s + p.load, 0)));
   const fixFirst = parts
     .flatMap((p) => p.items.map((x) => ({ ...x, part: p.key })))
-    .sort((a, b) => b.weight - a.weight)
+    .sort((a, b) => b.load - a.load)
     .slice(0, 8);
+  const shown = ({ load: _, ...x }) => x;
   return {
     score,
-    grade: limit?.grade || gradeOf(score),
-    gradeLimit: limit,
-    parts: parts.map((p) => ({ ...p, items: p.items.slice(0, 25) })),
-    fixFirst,
+    grade: gradeOf(score),
+    parts: parts.map((p) => shown({ ...p, risk: percent(p.load), items: p.items.slice(0, 25).map(shown) })),
+    fixFirst: fixFirst.map(shown),
     coverage: {
       images: images.length,
-      scanned: images.filter(isScanned).length,
+      scanned: scanned.length,
       // Scanned, but so long ago that newer vulnerabilities are missing.
-      oldScans: images.filter((i) => isScanned(i) && i.scannedAt && now - i.scannedAt > OLD_SCAN_MS).length,
+      oldScans: scanned.filter((i) => i.scannedAt && now - i.scannedAt > OLD_SCAN_MS).length,
       updatesChecked: images.filter((i) => i.update?.checkedAt).length,
     },
   };

@@ -748,8 +748,8 @@ const scoreHistory = createScoreHistory({ dataDir: null });
 let historySeeded = false;
 
 export async function securityScore() {
-  const [checks, images] = await Promise.all([securityChecks(), securityImages()]);
-  const s = computeScore({ checks: checks.checks, daemon: checks.daemon, images });
+  const [checks, images, containers] = await Promise.all([securityChecks(), securityImages(), listContainers()]);
+  const s = computeScore({ checks: checks.checks, daemon: checks.daemon, images, containers });
   if (!historySeeded) {
     historySeeded = true;
     const day = (k) => new Date(Date.now() - k * 86_400_000).toISOString().slice(0, 10);

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The security score now reacts to what matters.** It used to give each area a fixed number of points, so a privileged container, a published database or even an open Docker API still scored about 95, an A. Now every problem takes a percentage of what is left, depending on how serious it is, how many there are, whether there is a fix and whether the network can reach it. **Your score will probably drop with this update, without anything having got worse**: earlier days are drawn faintly and not compared with.
+  - One high config finding means a B at best, three on one container a C at best, and Docker's API open without encryption an F.
+  - An image with 50 critical vulnerabilities now costs more than one with 5, and high findings without a fix count a little.
+  - Images that aren't scanned cost by their share: none scanned is a C at best.
+  - Security → Overview shows what each problem takes, in percent. In `/api/security/score`, `risk` (percent) replaces `points`, `weight`, `lost` and `max`, and `gradeLimit` is gone.
+
 ## 0.19.1
 
 - **Read-only mode only reads from Docker.** With `READ_ONLY=true`, actions were refused, but Captain still did a few things by itself. All of them are off now, and Captain's Docker connection refuses anything but reads in that mode:
