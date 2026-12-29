@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 - **Scheduled scans are on by default.** Captain scans every image again once a day, so vulnerabilities published since the last scan show up by themselves. Change the hours in Settings → General, or set 0 to turn it off (`SCAN_INTERVAL_HOURS`). **Already installed?** Your compose file passes the old default, 0, so nothing changes until you save 24 in Settings → General. Security → Overview links there when scans are old and the schedule is off.
 - **The Dashboard has tabs.** **Overview** has the figures, what needs attention, the security score and recent activity. **Resources** has the ten busiest containers by CPU and by memory, and your compose projects.
