@@ -107,6 +107,7 @@ function exposedPorts(inspect) {
  * @param inspect  `docker inspect` of the container
  * @param ctx.memUsage   current memory use in bytes, when known
  * @param ctx.imageVersion  org.opencontainers.image.version of its image, when set
+ * @param ctx.imageLabels   the labels of its image
  * @param ctx.imageDigest   repo@sha256:… of its image, when pulled from a registry
  */
 export function configFix(check, inspect, ctx = {}) {
@@ -120,6 +121,10 @@ export function configFix(check, inspect, ctx = {}) {
     container: (inspect.Name || '').replace(/^\//, ''),
     compose: service ? { project: labels['com.docker.compose.project'] || null, service, files } : null,
   };
+
+  // An accepted risk that reads just like the image's own label doesn't count (core/own-labels.js):
+  // the comma tells them apart.
+  const acceptLabel = (value) => `${IGNORE_LABEL}=${value}${value === ctx.imageLabels?.[IGNORE_LABEL] ? ',' : ''}`;
 
   const changes = [];
   const run = { remove: [], add: [] };
@@ -210,8 +215,8 @@ export function configFix(check, inspect, ctx = {}) {
       const env = cfg.Env || [];
       if (env.some((e) => /^PUID=/.test(e))) {
         note = 'This image starts as root and then switches to the PUID/PGID user by itself, so the check still flags it. If PUID and PGID are set to a normal user, accept the risk.';
-        changes.push({ key: 'labels', list: true, remove: [], add: [`${IGNORE_LABEL}=root-user`] });
-        run.add.push(`--label ${IGNORE_LABEL}=root-user`);
+        changes.push({ key: 'labels', list: true, remove: [], add: [acceptLabel('root-user')] });
+        run.add.push(`--label ${acceptLabel('root-user')}`);
       } else {
         changes.push({ remove: [], add: ['user: "1000:1000"'] });
         run.add.push('--user 1000:1000');
@@ -277,8 +282,8 @@ export function configFix(check, inspect, ctx = {}) {
     note,
     extra,
     accept: {
-      change: { key: 'labels', list: true, remove: existing.length ? [`${IGNORE_LABEL}=${existing.join(',')}`] : [], add: [`${IGNORE_LABEL}=${acceptValue}`] },
-      run: `--label ${IGNORE_LABEL}=${acceptValue}`,
+      change: { key: 'labels', list: true, remove: existing.length ? [`${IGNORE_LABEL}=${existing.join(',')}`] : [], add: [acceptLabel(acceptValue)] },
+      run: `--label ${acceptLabel(acceptValue)}`,
     },
   };
 }
@@ -338,6 +343,17 @@ const omitDev = (dir) => {
   return `$(node -e '${script}')`;
 };
 
+// What may go into an upgrade command. The folder and package names come from files inside the scanned
+// image, and the command becomes a line of a Dockerfile and is offered for copying: a folder named
+// `app; curl …`, or with a line break in it, would be run.
+const SAFE_NAME = /^[A-Za-z0-9@_][A-Za-z0-9@/._-]*$/;
+const SAFE_DIR = /^\/[A-Za-z0-9@/._-]*$/;
+const SAFE_VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]*$/;
+const unsafeUpgrade = (manager, pkg) => ({
+  manager, command: null,
+  note: `Captain writes no command for ${JSON.stringify(String(pkg))}: its name, version or folder in the image has unusual characters. Update it in the image's source, or use a newer image.`,
+});
+
 /**
  * The command that upgrades one app library to its latest version (the minimum that fixes the
  * finding is shown in the package table), for the package manager the finding came from.
@@ -347,8 +363,10 @@ const omitDev = (dir) => {
 export function appUpgrade({ pkg, type = '', target = null, fixedIn = null } = {}) {
   if (!pkg) return null;
   const manager = appManager(type);
+  if (manager && manager !== 'go' && !SAFE_NAME.test(pkg)) return unsafeUpgrade(manager, pkg);
   if (manager === 'composer') {
     const dir = appDir(target, /\/?vendor\/composer\/installed\.json$/i);
+    if (dir && !SAFE_DIR.test(dir)) return unsafeUpgrade(manager, pkg);
     return { manager, command: `composer update ${pkg} --no-interaction${dir ? ` --working-dir=${dir}` : ''}` };
   }
   if (manager === 'pip') {
@@ -377,11 +395,11 @@ export function appUpgrade({ pkg, type = '', target = null, fixedIn = null } = {
         return prefix ? (prefix.startsWith('/') ? prefix : `/${prefix}`) : '/';
       })()
       : appDir(t, /\/?(package-lock\.json|package\.json)$/i);
-    const safe = (s) => /^[A-Za-z0-9@/._-]+$/.test(s);
+    if ((dir && !SAFE_DIR.test(dir)) || (fixedIn && !SAFE_VERSION.test(fixedIn))) return unsafeUpgrade(manager, pkg);
     const nested = (t.match(/node_modules\//g) || []).length >= 2;
     if (nested) {
       const version = fixedIn || 'latest';
-      if (!dir || !safe(dir) || !safe(pkg) || !/^[A-Za-z0-9.+_-]+$/.test(version)) {
+      if (!dir) {
         return { manager, command: null, note: `Update ${pkg} to ${version} in the app's nested dependency tree (for example with an npm override).` };
       }
       // If the package is already a direct dependency, override it with "$pkg" (npm's reference
@@ -391,7 +409,7 @@ export function appUpgrade({ pkg, type = '', target = null, fixedIn = null } = {
     }
     const spec = fixedIn ? `${pkg}@${fixedIn}` : `${pkg}@latest`;
     const install = `npm install ${spec} --save-exact --no-audit --no-fund --engine-strict${dir ? ` --prefix ${dir}` : ''}`;
-    if (!dir || !safe(dir) || !safe(pkg)) return { manager, command: install };
+    if (!dir) return { manager, command: install };
     // Clear an existing override/direct-dependency conflict (EOVERRIDE) before installing: a
     // direct dependency uses "$pkg", otherwise the stale override is removed.
     const script = `const fs=require("fs"),p=${JSON.stringify(`${dir}/package.json`)},pkg=${JSON.stringify(pkg)},j=JSON.parse(fs.readFileSync(p));const d=(j.dependencies&&j.dependencies[pkg])||(j.devDependencies&&j.devDependencies[pkg])||(j.optionalDependencies&&j.optionalDependencies[pkg]);if(j.overrides&&Object.prototype.hasOwnProperty.call(j.overrides,pkg)){if(d)j.overrides[pkg]="$"+pkg;else delete j.overrides[pkg];fs.writeFileSync(p,JSON.stringify(j,null,2));}`;

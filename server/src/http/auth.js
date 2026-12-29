@@ -1,15 +1,15 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createStateDoc } from '../core/db.js';
 import { passwordMatches } from '../core/settings.js';
+import { normalName } from '../core/users.js';
 
 const COOKIE = 'captain_session';
 const TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_TRACKED = 10_000;
-
-const attempts = new Map();
 
 const sign = (secret, value) =>
   crypto.createHmac('sha256', secret).update(value).digest('hex');
@@ -32,7 +32,7 @@ export const parseCookies = (header = '') =>
       .filter(([, v]) => v !== null),
   );
 
-function prune(now) {
+function prune(attempts, now) {
   for (const [ip, rec] of attempts) if (now - rec.first >= WINDOW_MS) attempts.delete(ip);
   // Still too many (a flood of distinct addresses): drop the oldest.
   while (attempts.size > MAX_TRACKED) attempts.delete(attempts.keys().next().value);
@@ -41,18 +41,20 @@ function prune(now) {
 // Login attempts survive a restart, so a crash loop can't clear the lockout. Without a data
 // directory (dev, tests) they stay in memory only.
 function loadAttempts(file) {
+  const attempts = new Map();
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     const now = Date.now();
     for (const [ip, rec] of Object.entries(saved)) {
       if (!rec || !Number.isFinite(rec.first) || !Number.isFinite(rec.count)) continue;
       if (now - rec.first >= WINDOW_MS) continue;
-      attempts.set(ip, { first: rec.first, count: rec.count });
+      attempts.set(ip, { first: rec.first, count: rec.count, names: Array.isArray(rec.names) ? rec.names.filter((n) => typeof n === 'string') : [] });
     }
   } catch { /* first start or unreadable */ }
+  return attempts;
 }
 
-function persistAttempts(file) {
+function persistAttempts(file, attempts) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const now = Date.now();
@@ -71,7 +73,8 @@ function persistAttempts(file) {
  */
 export function createAuth({ secret, secureCookie, dataDir = null, firstRun = null, oldPassword = null, users }) {
   const attemptsFile = dataDir ? path.join(dataDir, 'login-attempts.json') : null;
-  if (attemptsFile) loadAttempts(attemptsFile);
+  // address -> { first, count, names }: names are the usernames tried (hashed), one per wrong password.
+  const attempts = attemptsFile ? loadAttempts(attemptsFile) : new Map();
   const secure = () => Boolean(typeof secureCookie === 'function' ? secureCookie() : secureCookie);
 
   /** Whether Captain has an admin: until then only `setup` gets in. */
@@ -87,13 +90,28 @@ export function createAuth({ secret, secureCookie, dataDir = null, firstRun = nu
     return `${exp}.${id}.${sign(userKey(users.active(id)), `${exp}.${id}`)}`;
   };
 
+  const tokenParts = (req) => String(parseCookies(req.headers.cookie)[COOKIE] || '').split('.');
+
+  // Sessions ended by signing out, until they would have run out: a copy of the cookie is no use then.
+  const endedDoc = createStateDoc(dataDir, 'signed-out', { migrate: false });
+  const signedOut = new Map(Object.entries(endedDoc.read() || {}));
+  const endedKey = (signature) => crypto.createHash('sha256').update(signature).digest('hex');
+  const endSession = (req) => {
+    if (!session(req)) return;
+    const [exp, , signature] = tokenParts(req);
+    for (const [key, until] of signedOut) if (!(until > Date.now())) signedOut.delete(key);
+    signedOut.set(endedKey(signature), Number(exp));
+    while (signedOut.size > MAX_TRACKED) signedOut.delete(signedOut.keys().next().value);
+    endedDoc.write(Object.fromEntries(signedOut));
+  };
+
   /**
    * Who a session cookie belongs to: { id, role, name }, or null. The account is looked up each
    * time, so a changed role, an account turned off and a removed one count from the next request on.
    */
   const session = (req) => {
-    const parts = String(parseCookies(req.headers.cookie)[COOKIE] || '').split('.');
-    if (parts.length !== 3 || !(Number(parts[0]) > Date.now())) return null;
+    const parts = tokenParts(req);
+    if (parts.length !== 3 || !(Number(parts[0]) > Date.now()) || signedOut.has(endedKey(parts[2]))) return null;
     const user = users.active(parts[1]);
     if (!user || !safeEqual(parts[2], sign(userKey(user), `${parts[0]}.${parts[1]}`))) return null;
     return { id: user.id, role: user.role, name: user.name };
@@ -108,13 +126,25 @@ export function createAuth({ secret, secureCookie, dataDir = null, firstRun = nu
 
   // Wrong passwords per address, for signing in and for changing a password.
   const locked = (ip) => {
-    prune(Date.now());
+    prune(attempts, Date.now());
     return (attempts.get(ip)?.count || 0) >= MAX_ATTEMPTS;
   };
-  const wrong = (ip) => {
+  const nameKey = (name) => sign(secret, `attempt:${normalName(name)}`).slice(0, 16);
+  const wrong = (ip, name = '') => {
+    const rec = attempts.get(ip) || { first: Date.now(), count: 0, names: [] };
+    attempts.set(ip, { first: rec.first, count: rec.count + 1, names: [...rec.names, nameKey(name)] });
+    if (attemptsFile) persistAttempts(attemptsFile, attempts);
+  };
+  // Signing in forgives the wrong passwords for that username only. Were it all of them, anyone with
+  // an account could guess someone else's password without end by signing in to their own in between.
+  const forgive = (ip, name) => {
     const rec = attempts.get(ip);
-    attempts.set(ip, rec ? { first: rec.first, count: rec.count + 1 } : { first: Date.now(), count: 1 });
-    if (attemptsFile) persistAttempts(attemptsFile);
+    if (!rec) return;
+    const names = rec.names.filter((n) => n !== nameKey(name));
+    const count = rec.count - (rec.names.length - names.length);
+    if (count > 0) attempts.set(ip, { first: rec.first, count, names });
+    else attempts.delete(ip);
+    if (attemptsFile) persistAttempts(attemptsFile, attempts);
   };
   const TOO_MANY = { error: 'too many attempts, try again later' };
 
@@ -128,17 +158,17 @@ export function createAuth({ secret, secureCookie, dataDir = null, firstRun = nu
     if (locked(req.ip)) return res.status(429).json(TOO_MANY);
     const user = users.verify(req.body?.name, String(req.body?.password ?? ''));
     if (!user) {
-      wrong(req.ip);
+      wrong(req.ip, req.body?.name);
       return res.status(401).json({ error: 'wrong username or password' });
     }
-    attempts.delete(req.ip);
-    if (attemptsFile) persistAttempts(attemptsFile);
+    forgive(req.ip, user.name);
     users.signedIn(user.id);
     signIn(res, user.id);
     return res.json({ ok: true });
   };
 
-  const logout = (_req, res) => {
+  const logout = (req, res) => {
+    endSession(req);
     setCookie(res, '', 0);
     res.json({ ok: true });
   };
@@ -150,7 +180,7 @@ export function createAuth({ secret, secureCookie, dataDir = null, firstRun = nu
     if (!who) return res.status(401).json({ error: 'unauthorized' });
     if (locked(req.ip)) return res.status(429).json(TOO_MANY);
     if (!users.verify(who.name, String(req.body?.current ?? ''))) {
-      wrong(req.ip);
+      wrong(req.ip, who.name);
       return res.status(403).json({ error: 'the current password is wrong' });
     }
     try {
@@ -171,7 +201,7 @@ export function createAuth({ secret, secureCookie, dataDir = null, firstRun = nu
     }
     firstRun?.clearCode();
     attempts.delete(req.ip);
-    if (attemptsFile) persistAttempts(attemptsFile);
+    if (attemptsFile) persistAttempts(attemptsFile, attempts);
     users.signedIn(user.id);
     signIn(res, user.id);
     return res.json({ ok: true });

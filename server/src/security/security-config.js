@@ -27,16 +27,16 @@ export function createSecurityConfig(ctx) {
     if (!CHECKS[check]) throw httpError(400, 'unknown check');
     const c = docker.getContainer(id);
     const info = await c.inspect();
-    const ctxLocal = {};
+    const image = await docker.getImage(info.Image).inspect().catch(() => null);
+    const ctxLocal = { imageLabels: image?.Config?.Labels || {} };
     if (check === 'no-memory-limit' && info.State?.Running) {
       const st = await c.stats({ stream: false }).catch(() => null);
       const m = st?.memory_stats;
       if (m?.usage) ctxLocal.memUsage = m.usage - (m.stats?.inactive_file ?? m.stats?.cache ?? 0);
     }
     if (check === 'latest-tag') {
-      const img = await docker.getImage(info.Image).inspect().catch(() => null);
-      ctxLocal.imageVersion = img?.Config?.Labels?.['org.opencontainers.image.version'] || null;
-      ctxLocal.imageDigest = img?.RepoDigests?.[0] || null;
+      ctxLocal.imageVersion = image?.Config?.Labels?.['org.opencontainers.image.version'] || null;
+      ctxLocal.imageDigest = image?.RepoDigests?.[0] || null;
     }
     return configFix(check, info, ctxLocal);
   }

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import https from 'node:https';
 import net from 'node:net';
+import tls from 'node:tls';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
@@ -204,4 +205,32 @@ test('a fingerprint is the SHA-256 of the authority', needsOpenssl, () => {
   const der = new crypto.X509Certificate(c.caPem).raw;
   const hex = crypto.createHash('sha256').update(der).digest('hex').toUpperCase().match(/../g).join(':');
   assert.equal(c.status.fingerprint, hex);
+});
+
+test('a connection that never finishes its request is closed, over HTTPS and plain HTTP', needsOpenssl, async () => {
+  const cert = ensureCertificate({ dir: tempDir(), names: certificateNames('') });
+  const app = express();
+  app.get('/', (_req, res) => res.send('ok'));
+  const { server } = await listen({ app, port: 0, tls: cert, host: '127.0.0.1', headersMs: 400, checkMs: 100 });
+  const port = server.address().port;
+  const closed = (socket, start) => new Promise((resolve) => {
+    const giveUp = setTimeout(() => { socket.destroy(); resolve(false); }, 5000);
+    socket.on('error', () => {});
+    socket.on('close', () => { clearTimeout(giveUp); resolve(true); });
+    socket.resume();
+    socket.write(start);
+  });
+  try {
+    const secure = await new Promise((resolve, reject) => {
+      const s = tls.connect({ port, host: '127.0.0.1', ca: cert.caPem, servername: 'localhost' }, () => resolve(s));
+      s.on('error', reject);
+    });
+    const half = 'GET / HTTP/1.1\r\nHost: x\r\nX-Slow: ';
+    assert.deepEqual(await Promise.all([
+      closed(secure, half), closed(net.connect(port, '127.0.0.1'), half),
+      closed(net.connect(port, '127.0.0.1'), Buffer.from([0x16, 0x03])), // a TLS handshake that stops
+    ]), [true, true, true]);
+  } finally {
+    server.close();
+  }
 });

@@ -372,3 +372,18 @@ test('image references for registry scans can never be an option', () => {
     assert.ok(!validRef(bad), String(bad));
   }
 });
+
+test('saved scans get their upgrade commands written again, so an unsafe one is never run', () => {
+  const dir = tmp();
+  const imageId = `sha256:${'a'.repeat(64)}`;
+  const saved = (pkg, target) => ({ kind: 'app', type: 'composer-vendor', pkg, target, fixedIn: '2.0.0', actionable: true, upgrade: { manager: 'composer', command: 'old; id' } });
+  const { scanVersion } = parseTrivy({ Results: [] });
+  writeState(dir, 'scan-results.json', [{ imageId, scanVersion, status: 'done', packages: [
+    saved('a/ok', 'app/vendor/composer/installed.json'), saved('a/bad', 'app\nUSER root/vendor/composer/installed.json'),
+  ] }]);
+  const [ok, bad] = fake('', dir).detail(imageId).packages;
+  assert.equal(ok.upgrade.command, 'composer update a/ok --no-interaction --working-dir=/app');
+  assert.equal(ok.actionable, true);
+  assert.equal(bad.upgrade.command, null);
+  assert.equal(bad.actionable, false);
+});

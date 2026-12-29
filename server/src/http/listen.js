@@ -9,6 +9,8 @@ import net from 'node:net';
 
 const HANDSHAKE = 0x16;
 const FIRST_BYTE_MS = 10_000;
+const HEADERS_MS = 30_000; // for a request's headers, and for the TLS handshake before them
+const CHECK_MS = 5_000;
 const HOST = /^[A-Za-z0-9.-]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](?::\d{1,5})?$/;
 
 /** Whether a socket address is the container's own loopback. */
@@ -38,16 +40,21 @@ function redirectOrServe(app) {
  * Starts Captain on port: plain HTTP, or with tls ({ key, cert }) HTTPS plus the redirect.
  * -> { server, setCertificate({ key, cert }) } once listening.
  */
-export function listen({ app, port, tls = null, host, firstByteMs = FIRST_BYTE_MS }) {
+export function listen({ app, port, tls = null, host, firstByteMs = FIRST_BYTE_MS, headersMs = HEADERS_MS, checkMs = CHECK_MS }) {
+  const limits = { headersTimeout: headersMs, connectionsCheckingInterval: checkMs };
   return new Promise((resolve, reject) => {
     if (!tls) {
-      const server = http.createServer(app);
+      const server = http.createServer(limits, app);
       server.once('error', reject);
       server.listen(port, host, () => resolve({ server, setCertificate: () => {} }));
       return;
     }
-    const secure = https.createServer({ key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' }, app);
-    const plain = http.createServer(redirectOrServe(app));
+    const secure = https.createServer({ ...limits, handshakeTimeout: headersMs, key: tls.key, cert: tls.cert, minVersion: 'TLSv1.2' }, app);
+    const plain = http.createServer(limits, redirectOrServe(app));
+    // Node starts closing connections with an unfinished request when a server starts listening.
+    // These two never do (they are handed their connections), so without this such a connection
+    // would stay open for good, and enough of them would use Captain up.
+    for (const s of [secure, plain]) s.emit('listening');
     const server = net.createServer((socket) => {
       const idle = () => socket.destroy();
       socket.setTimeout(firstByteMs, idle);

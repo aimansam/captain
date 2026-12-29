@@ -83,6 +83,9 @@ test('pages cannot be framed by other sites', async () => {
   const r = await t.call('/healthz', { auth: false });
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
   assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  // Scripts and styles only from Captain itself, none written into the page.
+  assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.doesNotMatch(r.headers.get('content-security-policy'), /unsafe/);
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   await t.close();
 });

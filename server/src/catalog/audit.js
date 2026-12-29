@@ -6,7 +6,9 @@ export function createAudit(ctx) {
   const { httpError } = ctx;
 
   const csvCell = (v) => {
-    const s = v == null ? '' : String(v);
+    const text = v == null ? '' : String(v);
+    // A spreadsheet runs a cell that starts like a formula; the apostrophe makes it plain text.
+    const s = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 

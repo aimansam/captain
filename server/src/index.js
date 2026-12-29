@@ -77,7 +77,7 @@ const app = createApp({
   // Over Captain's own HTTPS the cookie is always secure-only.
   secureCookie: () => httpsOn || process.env.SECURE_COOKIE === 'true',
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
-  dataDir,
+  dataDir: demo ? null : dataDir,
   settings,
   users,
   firstRun,
