@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.3
 
 - **Scheduled scans scan again.** With **Scan every image again every** set, Captain skipped every image that had a result, so nothing was ever scanned twice. It now scans each image again once its last scan is that old, also when Captain restarted in between.
 - **Scan all** scans images again when their last scan is more than a day old. It used to skip them for good.
