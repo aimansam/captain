@@ -11,6 +11,7 @@ export const INSTALL_HEADER = "# Written by Captain's install.sh: settings live 
 export const INSTALL_MARKER = '.captain-install';
 export const IMAGE = 'ghcr.io/aimansam/captain';
 export const NAME = 'captain';
+export const READ_ONLY_REASON = 'Captain is in read-only mode. Reading its container settings takes a short-lived helper container, so they are shown when READ_ONLY is off.';
 // The .env keys this changes. Nothing else in .env (the password, the session key) is touched.
 export const CONFIG_KEYS = ['PORT', 'BIND', 'STACKS', 'COMPOSE_ROOT', 'COMPOSE_EDIT', 'HTTPS'];
 

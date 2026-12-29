@@ -245,3 +245,23 @@ test('cleanup never offers or removes an image a patch switch still needs', asyn
   assert.deepEqual(removed, [OTHER]);
   assert.match(r.failed[0], /patch switch still needs it/);
 });
+
+test('starting in read-only mode adds no backup tags and rolls nothing back', async () => {
+  for (const readOnly of [true, false]) {
+    const t = setup({ restarts: 3 });
+    const apply = createApply(t.ctx, { readOnly: () => readOnly });
+    t.tags.set('app:1', PATCHED);
+    t.ctx.patchState.applied[ORIG] = {
+      patchedId: PATCHED, tags: { 'app:1': ORIG },
+      check: { since: Date.now() - 60_000, target: 'app:1', projects: ['app'], targets: [{ project: 'app', services: ['web'] }], cmds: [['docker', 'compose', 'up', '-d']] },
+    };
+    const before = [...t.tags];
+    await apply.backfillBackups();
+    assert.equal(t.tags.has('app:1-original'), !readOnly);
+    apply.resumeChecks();
+    await apply.awaitSwitch(ORIG);
+    assert.equal(t.started.length, readOnly ? 0 : 1, 'the rollback recreates containers');
+    assert.equal(t.tags.get('app:1'), readOnly ? PATCHED : ORIG);
+    if (readOnly) assert.deepEqual([[...t.tags], Boolean(t.ctx.patchState.applied[ORIG].check)], [before, true]);
+  }
+});

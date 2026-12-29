@@ -7,7 +7,7 @@ import { settleHealth } from '../deploy/deploy.js';
 
 // Tag switching for patches: retag the deploy tag to the patched copy (saving the original for
 // Revert), recreate the compose services, and roll back if the recreate fails.
-export function createApply(ctx) {
+export function createApply(ctx, { readOnly = () => process.env.READ_ONLY === 'true' } = {}) {
   const { docker, httpError } = ctx;
 
   const isBackupRef = (ref) => isBackupTag(ref) || Object.values(ctx.patchState.applied)
@@ -65,11 +65,12 @@ export function createApply(ctx) {
   }
 
   // Existing installs stored replaced images as dangling IDs; give them their backup tags on start
-  // and backfill their finding counts when the old scan result is still around.
+  // and backfill their finding counts when the old scan result is still around. Read-only mode adds
+  // no tags; the next start without it does. The counts are Captain's own notes.
   async function backfillBackups() {
     let changed = false;
     for (const e of Object.values(ctx.patchState.applied)) {
-      for (const [ref, prevId] of Object.entries(e.tags || {})) {
+      for (const [ref, prevId] of readOnly() ? [] : Object.entries(e.tags || {})) {
         if (await tagBackup(ref, prevId)) changed = true;
       }
       if (!e.original) {
@@ -185,13 +186,18 @@ export function createApply(ctx) {
     return run;
   }
 
-  // Captain restarted while a switch was being checked: check it again, if it is recent.
+  // Captain restarted while a switch was being checked: check it again, if it is recent. Not in
+  // read-only mode: a failed check retags images and recreates containers.
   function resumeChecks() {
     for (const [key, e] of Object.entries(ctx.patchState.applied)) {
       if (!e?.check) continue;
       if (Date.now() - (e.check.since || 0) > 30 * 60_000) {
         delete e.check;
         ctx.patchState.save();
+        continue;
+      }
+      if (readOnly()) {
+        console.warn(`[patch] ${e.check.target || key.slice(7, 19)}: the health check after its patch switch was cut short by a restart and isn't resumed in read-only mode`);
         continue;
       }
       watchSwitch(key, e.check.cmds || [], e.check);

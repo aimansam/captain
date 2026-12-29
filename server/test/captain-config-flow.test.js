@@ -10,7 +10,7 @@ const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const ENV = "ADMIN_PASSWORD='secret pw'\nPORT='8787'\nBIND=''\nSTACKS='auto'\nCOMPOSE_ROOT=''\nCOMPOSE_EDIT='true'\n";
 
 // Captain's install folder as files in memory, and a kit that runs the helper scripts against them.
-function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = 'x', files = ['/opt/captain/docker-compose.yml'], containers = null, contexts = '' } = {}) {
+function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = 'x', files = ['/opt/captain/docker-compose.yml'], containers = null, contexts = '', env = {} } = {}) {
   const fsys = new Map([['/opt/captain/docker-compose.yml', compose], ['/opt/captain/.env', ENV], ['/opt/captain/.captain-install', marker]]);
   const launched = [];
   const runs = [];
@@ -45,7 +45,7 @@ function setup({ compose = installCompose({ mounts: ['/srv/blog'] }), marker = '
   };
   const docker = { listContainers: async () => containers || [{ Labels: { 'com.docker.compose.project.working_dir': '/srv/blog' } }, { Labels: { 'com.docker.compose.project.working_dir': '/opt/captain' } }] };
   const actionLog = createActionLog({ dataDir: null });
-  const cc = createCaptainConfig({ docker, dataDir: null, kit, actionLog, httpError, env: {}, now: () => t });
+  const cc = createCaptainConfig({ docker, dataDir: null, kit, actionLog, httpError, env, now: () => t });
   return { cc, fsys, launched, runs, actionLog, finish: (status) => listener({ status, detail: '', log: '' }, `a${launched.length}`), advance: (ms) => { t += ms; } };
 }
 
@@ -57,6 +57,13 @@ test('an install not made by install.sh is left alone', async () => {
   const other = setup({ files: ['/opt/captain/compose.yml', '/opt/captain/override.yml'] });
   assert.equal((await other.cc.info()).available, false);
   await assert.rejects(other.cc.preview({ port: 9000 }), /install\.sh/);
+});
+
+test('in read-only mode no helper container is started to look', async () => {
+  const { cc, runs } = setup({ env: { READ_ONLY: 'true' } });
+  const info = await cc.info();
+  assert.deepEqual([info.available, info.readOnly, runs.length], [false, true, 0]);
+  assert.match(info.reason, /read-only mode/);
 });
 
 test('info shows the settings, the detected projects and the mounted folders, never the .env', async () => {

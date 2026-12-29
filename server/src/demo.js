@@ -18,7 +18,7 @@ import { buildSystemInfo, latestRelease } from './core/system-info.js';
 import { BACKUP_FILES } from './core/backup.js';
 import { createActionLog } from './core/actions.js';
 import { RELEASES_URL, notesBetween, planUpdate, validSettings, withNotes } from './core/self-update.js';
-import { currentConfig, planConfig, validConfig } from './core/captain-config.js';
+import { currentConfig, planConfig, validConfig, READ_ONLY_REASON } from './core/captain-config.js';
 import { isActive } from './containers/states.js';
 import { scanDue } from './security/refresh.js';
 const GB = 1024 ** 3;
@@ -1299,6 +1299,7 @@ function demoConfigTick() {
 
 export async function captainConfig() {
   demoConfigTick();
+  if (process.env.READ_ONLY === 'true') return { available: false, reason: READ_ONLY_REASON, readOnly: true, ...demoConfigView() };
   return {
     available: true,
     config: currentConfig(demoConfig.envText),

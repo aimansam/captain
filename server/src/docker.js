@@ -11,6 +11,7 @@ import { createProjectLocks } from './core/locks.js';
 import { createNotifier } from './core/notify.js';
 import { createFindingAlerts } from './security/finding-alerts.js';
 import { createRefresh } from './security/refresh.js';
+import { withReadOnlyGuard } from './core/docker-guard.js';
 import { withOwnLabels } from './core/own-labels.js';
 import { createScoreHistory } from './security/score.js';
 import { checkComposeConfig, composeDown, composeSpec, configureJobs, setAdoptedSpec, validProjectName } from './deploy/rebuild.js';
@@ -37,7 +38,8 @@ import { createCaptainConfig } from './deploy/captain-config.js';
 export { detectSelfId };
 
 // Containers are seen with their own labels: what an image says about itself decides nothing here.
-const docker = withOwnLabels(new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/docker.sock' }));
+// In read-only mode nothing but reads gets through to Docker.
+const docker = withOwnLabels(withReadOnlyGuard(new Docker({ socketPath: process.env.DOCKER_SOCKET || '/var/run/docker.sock' })));
 const dataDir = process.env.DATA_DIR || '/data';
 const PROJECT_LABEL = 'com.docker.compose.project';
 
@@ -153,7 +155,7 @@ ctx.compose = createComposeEdits({
   actionLog: ctx.actionLog,
 });
 // Whether compose files Captain can't see are still on the host: probes made from Captain's own
-// image. Its mounts say which of the folders it sees are the host's (all of them when Captain runs
+// image (not in read-only mode, where Docker is only read). Its mounts say which of the folders it sees are the host's (all of them when Captain runs
 // outside Docker).
 let selfMeta = null;
 const selfInfo = async () => {
@@ -163,13 +165,15 @@ const selfInfo = async () => {
   }
   return selfMeta;
 };
-const hostFiles = createHostFiles({ docker, image: async () => (await selfInfo())?.image ?? null });
+const hostFiles = createHostFiles({
+  docker, image: async () => (process.env.READ_ONLY === 'true' ? null : (await selfInfo())?.image ?? null),
+});
 const fromHost = async (dir) => {
   if (!selfId) return true;
   const info = await selfInfo();
   return Boolean(info) && onHostMount(info.binds, dir);
 };
-hostFiles.cleanup().catch(() => {});
+if (process.env.READ_ONLY !== 'true') hostFiles.cleanup().catch(() => {});
 ctx.composeProjects = createComposeProjects({
   hostFiles,
   fromHost,

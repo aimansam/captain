@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Read-only mode only reads from Docker.** With `READ_ONLY=true`, actions were refused, but Captain still did a few things by itself. All of them are off now, and Captain's Docker connection refuses anything but reads in that mode:
+  - At startup it could add `-original` backup tags to images it had patched before. They are added at the next start without read-only mode.
+  - After a restart it could roll back a patch switch whose health check was cut short, which recreates containers. The switch is now left as it is, with a line in the log.
+  - It created, and removed at once, a container to see whether compose files outside its folders still exist. The Compose page now says it can't see the folder.
+  - Opening Settings → Container ran a short-lived helper container. The tab now says why it's empty.
+
 ## 0.19.0
 
 - **Scheduled scans are on by default.** Captain scans every image again once a day, so vulnerabilities published since the last scan show up by themselves. Change the hours in Settings → General, or set 0 to turn it off (`SCAN_INTERVAL_HOURS`). **Already installed?** Your compose file passes the old default, 0, so nothing changes until you save 24 in Settings → General. Security → Overview links there when scans are old and the schedule is off.

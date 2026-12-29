@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { createStateDoc } from '../core/db.js';
 import { backupPath } from '../core/self-update.js';
 import {
-  CONTEXTS_SCRIPT, DIRS_SCRIPT, INSTALL_MARKER, currentConfig, installedByScript, planConfig, validConfig, writeCommand,
+  CONTEXTS_SCRIPT, DIRS_SCRIPT, INSTALL_MARKER, currentConfig, installedByScript, planConfig, validConfig, writeCommand, READ_ONLY_REASON,
 } from '../core/captain-config.js';
 
 // Changing Captain's own container settings from the Settings page (the pure parts are in
@@ -100,6 +100,10 @@ export function createCaptainConfig({ docker, dataDir, kit, actionLog, httpError
   let cache = null;
   async function info() {
     if (cache && now() - cache.at < CACHE_MS) return { ...cache.value, ...view() };
+    // Reading Captain's files on the host takes a helper container.
+    if (env.READ_ONLY === 'true') {
+      return { available: false, reason: READ_ONLY_REASON, readOnly: true, ...view() };
+    }
     let value;
     try {
       const { me, ok, composeFile, envFile, envText } = await load();
