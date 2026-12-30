@@ -294,6 +294,9 @@ Web (`web/src/`): React app grouped by feature.
 - `selfUpdate.js`: pure helpers for the System page's Updates panel (what it says and offers, the
   phase of an update in progress through Captain's restart, result lines).
 - `patching.js`: pure grouping of images into the Patch page sections and each image's Best fix.
+- `updates.js`: which group an image's update check puts it in, and what the number of updates
+  covers. The Updates page and the Dashboard's figure both use it, so they can't disagree. A new
+  major version alone is never counted as an update.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.

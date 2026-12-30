@@ -14,7 +14,7 @@ A page-by-page tour of Captain. Security, patching, compose projects and setting
 
 ![Dashboard](dashboard-dark.png)
 
-The page Captain opens on. The host's figures (running containers, CPU and memory with a 10-minute trend, free disk, security score, updates) sit above one **Needs attention** list of everything that needs you, worst first: unhealthy, restarting or crashed containers, low disk, risky settings, fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions, a new Captain version, images to patch, update, scan or review. Each line links straight to its fix. Beside it: the score trend and recent activity. The **Resources** tab lists the ten busiest containers by CPU and by memory, and compose projects at a glance.
+The page Captain opens on. The host's figures (running containers, CPU and memory with a 10-minute trend, free disk, security score, updates) sit above one **Needs attention** list of everything that needs you, worst first: unhealthy, restarting or crashed containers, low disk, risky settings, fixable critical vulnerabilities, patched images in trouble, port conflicts, failed actions, a new Captain version, images to patch, update, scan or review. Each line links straight to its fix. Under the number of updates is what it covers: images checked against their registry, images built on this host (no registry to ask) and new major versions, which aren't counted as updates. Only images of running containers are checked. Beside it: the score trend and recent activity. The **Resources** tab lists the ten busiest containers by CPU and by memory, and compose projects at a glance.
 
 ## Containers
 

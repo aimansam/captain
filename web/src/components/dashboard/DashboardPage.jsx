@@ -178,7 +178,8 @@ export default function DashboardPage({ tab, containers, stats, system, counts, 
             },
             counts.updates != null && {
               label: 'Updates', to: href('security', 'updates'), tone: counts.updates ? 'warn' : undefined,
-              value: counts.updates, hint: update?.newVersion ? `+ Captain ${update.newVersion}` : 'images',
+              value: counts.updates,
+              hint: [update?.newVersion && `+\u00a0Captain\u00a0${update.newVersion}`, counts.updateCoverage].filter(Boolean).join(', ') || 'images',
             },
           ]} />
         </section>
