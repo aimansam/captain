@@ -76,7 +76,7 @@ web/src/
   main.jsx / App.jsx         entry + shell
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
                              search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
-                             containerState.js, access.js (what the signed-in role may do)
+                             containerState.js, updates.js, access.js (what the signed-in role may do)
   hooks/                     usePolling, useSecurity, useSecurityCounts, useFocusTrap,
                              useRowNav, useUpdateStatus, useAccess
   components/

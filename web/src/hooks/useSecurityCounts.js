@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { patchGroups } from '../patching.js';
+import { updateCounts, updateCoverage } from '../updates.js';
 
 // Counts for the navigation, the Security tabs and the Dashboard: open config issues, images with
 // an update, unreviewed changes, and the score. Fetched once for the whole shell.
 async function securityCounts() {
   const [checks, images, score] = await Promise.all([api.securityChecks(), api.securityImages(), api.securityScore()]);
-  const updates = images.filter((i) => {
-    const u = i.update;
-    return u?.status === 'done' && (u.newerBuild || u.candidates?.patch || u.candidates?.minor);
-  }).length;
+  const updates = updateCounts(images);
   const review = checks.changes ? checks.changes.added.length + checks.changes.fixed.length : 0;
   const scans = images.filter((i) => i.changes && (i.changes.fixed.total || i.changes.added.total)).length;
   return {
-    updates,
+    updates: updates.updates,
+    updateCoverage: updateCoverage(updates),
     changes: review + scans,
     config: checks.summary.high + checks.summary.medium,
     grade: score.grade,

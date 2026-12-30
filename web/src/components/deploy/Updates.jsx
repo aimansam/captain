@@ -2,24 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api } from '../../api.js';
 import { go } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
+import { updateCounts, updateCoverage, updateGroup } from '../../updates.js';
 import Drawer from '../layout/Drawer.jsx';
 import { UpdateSection, useImageDetail } from '../security/ImageFix.jsx';
 import { Counts, imageName } from '../security/Vulnerabilities.jsx';
-
-// Which group an image falls in, from its update check.
-function groupOf(i) {
-  const u = i.update;
-  if (!i.ref) return 'local';
-  if (!u || u.status === 'never') return 'unchecked';
-  if (u.status === 'checking') return 'checking';
-  if (u.status === 'error') return 'error';
-  if (u.inRegistry === false) return 'local';
-  if (u.newerBuild) return 'build';
-  const c = u.candidates || {};
-  if (c.patch || c.minor || c.latest) return 'version';
-  if (c.major) return 'major';
-  return 'current';
-}
 
 const GROUPS = [
   ['build', 'Newer build', 'Same tag, rebuilt upstream: usually just security and bug fixes. Safe to update.'],
@@ -142,7 +128,7 @@ export default function Updates({ onOpenImage, openId = null }) {
 
   const all = images || [];
   const drawerImage = openId ? all.find((i) => i.imageId === openId) : null;
-  const by = (g) => all.filter((i) => groupOf(i) === g);
+  const by = (g) => all.filter((i) => updateGroup(i) === g);
   const checked = all.filter((i) => i.update?.status === 'done');
   const lastChecked = Math.max(0, ...checked.map((i) => i.update.checkedAt || 0));
   const builds = by('build').length;
@@ -168,7 +154,7 @@ export default function Updates({ onOpenImage, openId = null }) {
             : checked.length === 0
             ? <span className="muted">Captain asks each image's registry whether its tag has a newer build or a newer version. It reads public information only, anonymously, and pulls nothing.</span>
             : waiting === 0
-              ? <span className="ok-text">Every image is on its newest build and version line.</span>
+              ? <><span className="ok-text">No newer build or version found.</span> <span className="muted">{updateCoverage(updateCounts(all))}.</span></>
               : (
                 <>
                   <b>{waiting}</b> {waiting === 1 ? 'image has' : 'images have'} an available update:{' '}

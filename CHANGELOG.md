@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The Dashboard says what its number of updates covers**, for example "2 checked, 6 built here, 1 new major". Images you build on this host have no registry to compare with, and a new major version is mentioned but not counted. The Updates page says the same when it finds nothing newer.
+- **Fixed: the Updates page listed a new major version under "Newer version"** when the image also has a `latest` tag. It is under "New major version only" again.
+- **Fixed: the number of updates dropped to 0 while images were being checked again.** The last result now stands until the new one is in.
+
 ## 0.21.1
 
 - **Fixed: Cleanup offered dangling images that Docker can't delete**, and then reported "0 MB" without saying why. An image that a container uses, even a stopped one, is now listed with the names of those containers. Tick them in the same cleanup and the image goes too.
