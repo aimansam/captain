@@ -308,6 +308,8 @@ Web (`web/src/`): React app grouped by feature.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
+- Links take the accent colour from one base rule in `styles.css` (`:where(a)`, which any class
+  overrides), so a new link needs no colour of its own.
 - `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (stat line, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
   Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
   the title and the controls, and inside a `panel strip-panel` they become equal columns across
