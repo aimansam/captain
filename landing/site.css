@@ -1,0 +1,91 @@
+/* Captain's front page (https://captain.aimansam.my/): Tailwind CSS with daisyUI components, built
+   into one small file by scripts/build-site.sh. System fonts only. The colours are Captain's own
+   (web/src/styles.css). */
+@import "tailwindcss" source(none);
+@source "./index.html";
+
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+}
+@plugin "daisyui/theme" {
+  name: "captain-light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f5f6f8;
+  --color-base-300: #dfe3e8;
+  --color-base-content: #111827;
+  --color-primary: #2563eb;
+  --color-primary-content: #ffffff;
+  --color-neutral: #111827;
+  --color-neutral-content: #f5f6f8;
+  --color-success: #15803d;
+  --color-warning: #d97706;
+  --color-error: #dc2626;
+  --radius-selector: .5rem;
+  --radius-field: .5rem;
+  --radius-box: .75rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+@plugin "daisyui/theme" {
+  name: "captain-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #0d1117;
+  --color-base-200: #161b22;
+  --color-base-300: #2a313c;
+  --color-base-content: #e6edf3;
+  --color-primary: #6ea4ff;
+  --color-primary-content: #0d1117;
+  --color-neutral: #e6edf3;
+  --color-neutral-content: #0d1117;
+  --color-success: #3fb950;
+  --color-warning: #d29922;
+  --color-error: #ff7b72;
+  --radius-selector: .5rem;
+  --radius-field: .5rem;
+  --radius-box: .75rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* `dark:` follows the page's theme: the one picked with the button, else the system's. */
+@custom-variant dark {
+  &:where([data-theme="captain-dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]) *) { @slot; }
+  }
+}
+
+@layer base {
+  html { scroll-padding-top: 5rem; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { @apply text-[1.0625rem] leading-relaxed antialiased; }
+  h1, h2, h3 { @apply font-bold tracking-tight text-balance; }
+  h2 { @apply text-3xl leading-tight sm:text-4xl; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+}
+
+@utility wrap { width: min(74rem, 100% - 2.5rem); margin-inline: auto; }
+@utility quiet { color: color-mix(in oklab, var(--color-base-content) 72%, transparent); }
+
+@layer components {
+  /* A command to copy: it wraps, so what will run is readable to its end. */
+  .cmd { @apply flex items-start gap-3 rounded-box border border-base-300 bg-base-200 py-2 pr-2 pl-4 text-left; }
+  .cmd code { @apply min-w-0 flex-1 py-1.5 font-mono text-sm leading-relaxed wrap-anywhere; }
+  .cmd button { @apply btn btn-sm min-w-20 border-base-300 bg-base-100; }
+  .inline-code { @apply rounded border border-base-300 bg-base-200 px-1.5 py-px font-mono text-[.9em]; }
+  .icon { @apply size-6 flex-none text-primary; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .shot { @apply block h-auto w-full rounded-box border border-base-300; }
+  .step-no { @apply grid size-8 flex-none place-items-center rounded-full bg-primary text-base font-bold text-primary-content; }
+  .more { @apply font-semibold text-primary underline-offset-4 hover:underline; }
+}

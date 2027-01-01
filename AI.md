@@ -66,16 +66,24 @@ expose the same backend namespace and behavior.
   `docs/README.md` and the README's docs line, and in `nav` in `mkdocs.yml`.
 - The website https://captain.aimansam.my/ (the repo's homepage; a custom domain set in the repo's
   Pages settings) is built by `scripts/build-site.sh`, run by `.github/workflows/docs.yml`: the
-  landing page (`landing/`, plain HTML and CSS, no external fonts or scripts; its screenshots are
-  the ones in `docs/`, so keep their names) at the root, and the docs under `/docs/`, built from
+  landing page (`landing/index.html`, static HTML styled with Tailwind CSS and daisyUI, no external
+  fonts or scripts) at the root, and the docs under `/docs/`, built from
   `docs/` with Zensical (Material for MkDocs' successor, pinned in `.github/docs/requirements.txt`,
-  reading `mkdocs.yml`). Each docs page also gets a redirect at its old address (`/install/` ->
+  reading `mkdocs.yml`). The landing page's packages (`landing/package.json`, `npm ci
+  --ignore-scripts --prefix landing`) only build its CSS: `landing/site.css` holds the two themes
+  (`captain-light`, `captain-dark`, Captain's own colours) and becomes `site.css` with just the
+  classes `index.html` uses. Its images are WebP copies `scripts/site-images.py` makes of the
+  screenshots in `docs/` at build time, each with a light one (`patch.png`, `patch-light.png`), so
+  keep their names. The theme button overrides the system's theme through `data-theme` and the
+  `<source data-light>` of each picture. Text there that quotes the score's percentages has to follow
+  `docs/security.md`. Each docs page also gets a redirect at its old address (`/install/` ->
   `/docs/install/`), so a landing page path must never take a docs page's name. Pull requests build
   it with `--strict`, so a broken link or anchor fails. The same Markdown is read on GitHub: link within `docs/` with
   relative paths, and outside it with absolute `https://github.com/aimansam/captain/...` URLs.
   Local preview: `pip install -r .github/docs/requirements.txt && zensical serve` for the docs alone,
-  or `sh scripts/build-site.sh && python3 -m http.server -d _site` for the whole site as published
-  (`ZENSICAL=` points it at a zensical outside `PATH`); `site/` and `_site/` are ignored.
+  or, after the `npm ci` above, `sh scripts/build-site.sh && python3 -m http.server -d _site` for the
+  whole site as published (`ZENSICAL=` and `PYTHON=` point it at ones outside `PATH`, the Python with
+  Pillow); `site/` and `_site/` are ignored.
 - The landing page repeats the README's claims (the six features, one container, amd64 and arm64,
   HTTPS by default, MIT, the install and demo commands): change it with them, and check it in a
   browser in light, dark and phone widths. Its links into the docs are relative (`docs/install/`)
@@ -300,6 +308,8 @@ Web (`web/src/`): React app grouped by feature.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
+- Links take the accent colour from one base rule in `styles.css` (`:where(a)`, which any class
+  overrides), so a new link needs no colour of its own.
 - `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (stat line, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
   Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
   the title and the controls, and inside a `panel strip-panel` they become equal columns across

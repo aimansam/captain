@@ -1,0 +1,11 @@
+{
+  "name": "captain-landing",
+  "private": true,
+  "description": "Builds the CSS of https://captain.aimansam.my/ (scripts/build-site.sh). Nothing here is shipped to visitors or to Captain.",
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: some links had the browser's default blue or purple** instead of Captain's colour: "Fix" and "Scan them" on the Security page, "System → Activity" under Changes, and the project names under Recent changes on the Compose page.
+
 ## 0.21.2
 
 - **The Dashboard says what its number of updates covers**, for example "2 checked, 6 built here, 1 new major". Images you build on this host have no registry to compare with, and a new major version is mentioned but not counted. The Updates page says the same when it finds nothing newer.
