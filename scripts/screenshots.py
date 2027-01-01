@@ -156,6 +156,25 @@ def compose_shots(page):
     page.wait_for_selector(ROW)
 
 
+def light_shots(page):
+    """The pages the website's front page shows, for its light theme (the dark ones are made above)."""
+    sec(page, "Overview")
+    page.wait_for_selector(".fix-first li")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "security-score-light.png")
+    nav(page, "Patch")
+    page.wait_for_selector(".patch-top")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "patch-light.png")
+    nav(page, "Compose")
+    page.wait_for_selector(".ptable-c")
+    page.mouse.move(1200, 900)
+    page.wait_for_timeout(500)
+    page.screenshot(path=OUT / "compose-light.png")
+
+
 def static_shots(browser):
     for scheme in ("dark", "light"):
         ctx, page = new_page(browser, scheme)
@@ -196,6 +215,8 @@ def static_shots(browser):
             page.screenshot(path=OUT / "logs.png")
             page.keyboard.press("Escape")
             compose_shots(page)
+        else:
+            light_shots(page)
         ctx.close()
 
 

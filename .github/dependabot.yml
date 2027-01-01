@@ -29,6 +29,13 @@ updates:
       - dependency-name: "@eslint/js"
         update-types: ["version-update:semver-major"]
 
+  # Tailwind and daisyUI: they only build the website's CSS.
+  - package-ecosystem: npm
+    directory: /landing
+    schedule: { interval: monthly }
+    groups:
+      landing: { patterns: ["*"] }
+
   - package-ecosystem: pip
     directory: /.github/docs
     schedule: { interval: monthly }
