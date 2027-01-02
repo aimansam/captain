@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - **A new look, in the app and on the website**: a black menu, plain white (or near-black) pages with thin outlines, and colour only where it means something. The menu is grouped into Run, Secure and Manage, search sits in the middle of the top bar, and theme, text size, password and log out are in one account menu. The tab icon is black and white too, and turns with your system's theme.
 - **Buttons, fields, tick boxes, tables, menus, windows and side panels match everywhere.** Each window has one clear button for what it does, red when it deletes something, and on a phone it opens from the bottom edge.
