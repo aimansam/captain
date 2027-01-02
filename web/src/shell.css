@@ -29,7 +29,7 @@
 .rail-badge { position: absolute; top: 1px; left: 24px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 17px; text-align: center; }
 .rail.wide .rail-badge { position: static; margin-left: auto; }
 .rail-badge.warn { background: var(--warn-bg); color: var(--warn); }
-.rail-badge.on { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--accent); }
+.rail-badge.on { background: var(--accent-bg); color: var(--accent); }
 .rail-toggle { margin-top: auto; width: 100%; background: transparent; border: 0; justify-content: flex-start; }
 .rail:not(.wide) [data-tip]:hover::after { content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 6px; background: var(--text); color: var(--bg); font-size: .857rem; font-weight: 500; white-space: nowrap; pointer-events: none; z-index: 40; }
 

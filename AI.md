@@ -336,7 +336,8 @@ Web (`web/src/`): React app grouped by feature.
   near-black) pages, black menu, plain greys, no gradients or tinted backgrounds, cards outlined by
   one thin line (`--shadow`, so a card with it needs no border). Blue (`--accent`) is for links and
   what is selected, `--primary` (black, white in the dark theme) for main buttons, and green, orange
-  and red only for what they say. `.ink` gives its contents the colours for the black ground (menu,
+  and red only for what they say. Pills and notices all lie on the same grey (`--ok-bg` and the
+  like) with coloured words; only a critical count is solid red. `.ink` gives its contents the colours for the black ground (menu,
   sign-in side, top of the website). Never write a colour elsewhere.
 - `app.css` is the stylesheet's entry: Tailwind CSS 4 with daisyUI 5 (both only at build time; its
   classes start with `d-`), in the layers `theme, base, legacy, components, utilities`. New and

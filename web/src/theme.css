@@ -2,14 +2,14 @@
    this file). Plain CSS: daisyUI reads its theme from the --color-* variables at the end.
    Black, white and plain greys, with cards outlined by one thin line (--shadow) and no gradients or
    tints. Blue (--accent) is for links and what is selected; --ok, --warn and --bad are only for what
-   they say, so they are what stands out. */
+   they say, so they are what stands out; --add-bg and --del-bg are for the lines of a diff. */
 :root, :root[data-theme="light"] {
   color-scheme: light;
   --rail: #0a0a0a; --bg: #ffffff; --panel: #ffffff; --panel-2: #f5f5f5; --line: #e2e2e2; --idle-bg: #f0f0f0;
   --text: #0a0a0a; --muted: #5c5c5c;
   --primary: #0a0a0a; --primary-hover: #333333; --primary-text: #ffffff; --accent: #0047ff;
   --ok: #157a3d; --warn: #9a5400; --bad: #c9222b;
-  --ok-bg: #dcf5e4; --warn-bg: #fdefd3; --bad-bg: #fde4e4;
+  --add-bg: #dcf5e4; --del-bg: #fde4e4;
   --ok-fill: #22a558; --warn-fill: #e08a0b; --bad-fill: #e0353e;
   --shadow: 0 0 0 1px var(--line);
   --shadow-pop: 0 0 0 1px var(--line), 0 16px 40px -12px rgb(0 0 0 / .28);
@@ -21,7 +21,7 @@
   --text: #fafafa; --muted: #a3a3a3;
   --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #8badff;
   --ok: #55d086; --warn: #f0b04a; --bad: #ff8a8a;
-  --ok-bg: #12301f; --warn-bg: #37280d; --bad-bg: #421a20;
+  --add-bg: #12301f; --del-bg: #421a20;
   --ok-fill: #2fb567; --warn-fill: #e39a25; --bad-fill: #f04e57;
   --shadow: 0 0 0 1px var(--line);
   --shadow-pop: 0 0 0 1px #3a3a3a, 0 20px 48px -12px rgb(0 0 0 / .8);
@@ -34,7 +34,7 @@
     --text: #fafafa; --muted: #a3a3a3;
     --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #8badff;
     --ok: #55d086; --warn: #f0b04a; --bad: #ff8a8a;
-    --ok-bg: #12301f; --warn-bg: #37280d; --bad-bg: #421a20;
+    --add-bg: #12301f; --del-bg: #421a20;
     --ok-fill: #2fb567; --warn-fill: #e39a25; --bad-fill: #f04e57;
     --shadow: 0 0 0 1px var(--line);
     --shadow-pop: 0 0 0 1px #3a3a3a, 0 20px 48px -12px rgb(0 0 0 / .8);
@@ -47,10 +47,13 @@
   --bg: var(--rail); --panel: #2a2a2a; --panel-2: #333333; --line: #3d3d3d; --idle-bg: #3d3d3d;
   --text: #ffffff; --muted: #ababab;
   --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #a3beff;
+  --ok: #55d086; --warn: #f0b04a; --bad: #ff8a8a;
   --shadow: none;
   background: var(--rail); color: var(--text);
 }
 :root, .ink {
+  /* Behind a pill or a notice: always the same grey, the words carry the colour. */
+  --ok-bg: var(--idle-bg); --warn-bg: var(--idle-bg); --bad-bg: var(--idle-bg); --accent-bg: var(--idle-bg);
   --color-base-100: var(--panel); --color-base-200: var(--bg); --color-base-300: var(--line); --color-base-content: var(--text);
   --color-primary: var(--primary); --color-primary-content: var(--primary-text);
   --color-neutral: var(--text); --color-neutral-content: var(--bg);
