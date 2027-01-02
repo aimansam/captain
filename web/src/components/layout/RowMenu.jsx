@@ -41,7 +41,7 @@ export default function RowMenu({ items, label = 'More actions' }) {
 
   return (
     <div className="row-menu" ref={box} onClick={(e) => e.stopPropagation()}>
-      <button className="icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
+      <button className="btn btn-icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
         onClick={() => setOpen(!open)}>
         <More />
       </button>

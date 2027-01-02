@@ -24,7 +24,7 @@ export default function PatchDrawer({ image, readOnly, onClose, onLog, onScan, o
       title={imageName(image)}
       subtitle={`${image.containers.join(', ')} · ${fmtBytes(image.size)}`}
       onClose={onClose}
-      actions={<a className="btn-link ghost small-btn" href={href('security', 'vulns', image.imageId)}>Image page</a>}
+      actions={<a className="btn btn-sm" href={href('security', 'vulns', image.imageId)}>Image page</a>}
     >
       <div className="img-result patch-sum">
         {image.status === 'done' && <Counts counts={image.counts} />}

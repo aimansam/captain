@@ -1,3 +1,5 @@
 # The docs site generator (see .github/workflows/docs.yml). Zensical reads mkdocs.yml.
 zensical==0.1.8
 pillow==13.0.0
+fonttools==4.69.1
+brotli==1.2.1

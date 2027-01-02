@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Dialog from '../layout/Dialog.jsx';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import { composeHref } from '../../router.js';
 import { countChanges, diffLines, hunks, sideBySide } from '../../lineDiff.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
+import Section from '../layout/Section.jsx';
 import RebuildModal from '../containers/RebuildModal.jsx';
 
 export const KIND = { create: 'Created the project', adopt: 'Adopted into Compose', save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
+
+/** How many lines a change added and took out. */
+export const Counted = ({ e }) => <span className="counted"><span className="ok-text">+{e.added}</span> <span className="bad-text">−{e.removed}</span></span>;
 
 const DIFF_KEY = 'captain-diff';
 const HISTORY_KEY = 'captain-compose-history';
@@ -34,12 +38,12 @@ function SideBySide({ lines }) {
     ? <div className={`dl ${c.t}`}><span className="ln">{c.n}</span><span className="gut">{c.t === 'add' ? '+' : c.t === 'rem' ? '−' : ' '}</span>{c.s}</div>
     : <div className={`dl blank ${side}`}>{' '}</div>);
   return (
-    <div className="diff compose-diff split" role="table" aria-label="Before and after">
-      <div className="split-head" role="row"><span role="columnheader">Before</span><span role="columnheader">After</span></div>
+    <div className="diff compose-diff split" role="group" aria-label="Before and after">
+      <div className="split-head"><span>Before</span><span>After</span></div>
       <pre>
         {rows.map((r, i) => (r.gap
-          ? <div key={i} className="split-row" role="row"><div className="dl gap">{gapText(r.gap)}</div><div className="dl gap" /></div>
-          : <div key={i} className="split-row" role="row">{cell(r.left, 'left')}{cell(r.right, 'right')}</div>))}
+          ? <div key={i} className="split-row"><div className="dl gap">{gapText(r.gap)}</div><div className="dl gap" /></div>
+          : <div key={i} className="split-row">{cell(r.left, 'left')}{cell(r.right, 'right')}</div>))}
       </pre>
     </div>
   );
@@ -163,42 +167,23 @@ export function CodeArea({ value, onChange, readOnly, markLine, areaRef, onSaveK
 
 /** Review an earlier version against the file as it is now, then restore it. */
 function RestoreDialog({ entry, current, canRebuild, onRestore, onClose }) {
-  const ref = useRef(null);
-  useFocusTrap(ref);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   const go = async (rebuild) => {
     setBusy(true);
     try { await onRestore(entry, rebuild); } finally { setBusy(false); }
   };
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Restore an earlier version" ref={ref}>
-        <div className="modal-head">
-          <h2>Restore the version from {ago(entry.at)}</h2>
-          <button className="ghost" onClick={onClose}>Close</button>
-        </div>
-        <div className="modal-body">
-          <p className="muted small">
-            How <code>{entry.file.split('/').pop()}</code> changes if you restore the text it had before this {entry.kind === 'save' ? 'save' : 'change'}.
-            Restoring is recorded too, so you can undo it.
-          </p>
-          <ReviewDiff before={current} after={entry.content} allowSplit={false} />
-        </div>
-        <div className="modal-foot">
-          <span />
-          <div className="confirm-actions">
-            <button className="ghost" onClick={onClose}>Cancel</button>
-            {canRebuild && <button className="ghost" disabled={busy} onClick={() => go(true)}>Restore and rebuild</button>}
-            <button disabled={busy} onClick={() => go(false)}>Restore</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <Dialog label="Restore an earlier version" title={`Restore the version from ${ago(entry.at)}`} onClose={onClose} foot={<>
+      <button className="btn" onClick={onClose}>Cancel</button>
+      {canRebuild && <button className="btn" disabled={busy} onClick={() => go(true)}>Restore and rebuild</button>}
+      <button className="btn btn-main" disabled={busy} onClick={() => go(false)}>Restore</button>
+    </>}>
+      <p className="muted small">
+        How <code>{entry.file.split('/').pop()}</code> changes if you restore the text it had before this {entry.kind === 'save' ? 'save' : 'change'}.
+        Restoring is recorded too, so you can undo it.
+      </p>
+      <ReviewDiff before={current} after={entry.content} allowSplit={false} />
+    </Dialog>
   );
 }
 
@@ -356,9 +341,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
 
   return (
     <div className="compose">
-      <p className="muted small compose-where">
-        <a href="#/compose">← Compose</a> · files of project <b>{project}</b> in <code>{data.dir}</code>
-      </p>
+      <p className="muted small compose-where"><a href="#/compose">← All projects</a><code>{data.dir}</code></p>
 
       {error && <p className="banner" role="alert">{error}</p>}
       {notice && <p className="banner ok-banner compose-msg" role="status">{notice}</p>}
@@ -394,10 +377,10 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
       <div className={`compose-layout ${showHistory ? '' : 'no-aside'}`}>
       <div className="compose-main">
       {!showHistory && (
-        <button className="ghost small-btn compose-show-history" onClick={() => setHistory(true)}>History ({data.history.length})</button>
+        <button className="btn btn-sm compose-show-history" onClick={() => setHistory(true)}>History ({data.history.length})</button>
       )}
-      <section className="panel compose-panel">
-        <div className="panel-head">
+      <section className="panel sec compose-panel">
+        <div className="sec-head">
           {data.files.length > 1 ? (
             <div className="seg plain" role="tablist" aria-label="Project files">
               {data.files.map((f) => (
@@ -413,8 +396,8 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
           </span>
           {canEdit && (
             <span className="compose-buttons">
-              <button className="ghost" disabled={!dirty || busy} onClick={discard}>Discard</button>
-              <button disabled={!dirty || busy} onClick={startReview} title="Check the file and show what changes (Ctrl+S)">
+              <button className="btn" disabled={!dirty || busy} onClick={discard}>Discard</button>
+              <button className="btn btn-main" disabled={!dirty || busy} onClick={startReview} title="Check the file and show what changes (Ctrl+S)">
                 {busy && !review ? 'Checking…' : 'Review changes'}
               </button>
             </span>
@@ -422,7 +405,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
         </div>
 
         {file?.error ? (
-          <p className="err-text">{file.error}</p>
+          <p className="muted">Captain can’t show this file{file.error === data.reason ? ': see above.' : `: ${file.error}`}</p>
         ) : (
           <CodeArea
             value={draft}
@@ -450,20 +433,22 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
       </section>
 
       {review && review.file === file?.path && (
-        <section className="panel" aria-label="Review changes">
-          <div className="panel-head">
-            <h2>Review</h2>
-            {review.ok
-              ? <span className="ok-text small">docker compose config accepts it</span>
-              : <span className="bad-text small">{review.status === 409 ? 'Changed on disk' : 'Not saved'}</span>}
+        <section className="panel sec" aria-label="Review changes">
+          <div className="sec-head">
+            <div className="sec-text">
+              <h2>Review</h2>
+              <p>{review.ok
+                ? <span className="ok-text">docker compose config accepts it.</span>
+                : <span className="bad-text">{review.status === 409 ? 'The file changed on disk.' : 'Not saved.'}</span>}</p>
+            </div>
           </div>
           {!review.ok && (
             <div className="banner compose-err" role="alert">
               <pre>{review.error}</pre>
               <div className="confirm-actions">
-                {review.line && <button className="ghost small-btn" onClick={() => goToLine(area.current, review.line)}>Go to line {review.line}</button>}
+                {review.line && <button className="btn btn-sm" onClick={() => goToLine(area.current, review.line)}>Go to line {review.line}</button>}
                 {review.status === 409 && (
-                  <button className="ghost small-btn" onClick={() => window.confirm('Load the file as it is on disk now? Your unsaved changes are lost.') && load(false)}>
+                  <button className="btn btn-sm" onClick={() => window.confirm('Load the file as it is on disk now? Your unsaved changes are lost.') && load(false)}>
                     Load the current file
                   </button>
                 )}
@@ -473,14 +458,14 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
           {review.warnings?.length > 0 && <pre className="muted small compose-warn">{review.warnings.join('\n')}</pre>}
           <ReviewDiff before={review.before} after={review.after} />
           <div className="confirm-actions compose-actions">
-            <button className="ghost" onClick={() => setReview(null)}>Keep editing</button>
+            <button className="btn" onClick={() => setReview(null)}>Keep editing</button>
             {review.ok && data.canRebuild && (
-              <button className="ghost" disabled={busy} onClick={() => save(true)}
+              <button className="btn" disabled={busy} onClick={() => save(true)}
                 title="Save, then run docker compose up -d --build. If it fails or turns unhealthy, the previous file and images are put back.">
                 Save and rebuild
               </button>
             )}
-            {review.ok && <button disabled={busy} onClick={() => save(false)}>Save</button>}
+            {review.ok && <button className="btn btn-main" disabled={busy} onClick={() => save(false)}>Save</button>}
           </div>
           {review.ok && (
             <p className="muted small">
@@ -492,25 +477,23 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
 
       </div>
       {showHistory && (
-      <aside className="compose-aside">
-      <section className="panel">
-        <div className="panel-head">
-          <h2>History</h2><span className="muted small">the last 20 changes made here</span>
-          <button className="ghost small-btn compose-hide-history" onClick={() => setHistory(false)} title="Give the editor the full width">Hide</button>
-        </div>
+      <aside className="compose-aside" aria-label="History">
+      <Section title="History" hint="The last 20 changes made here." className="compose-hist"
+        actions={<button className="btn btn-sm" onClick={() => setHistory(false)} title="Give the editor the full width">Hide</button>}>
         {data.history.length === 0 ? (
-          <p className="muted small">No changes made through Captain yet.</p>
+          <p className="muted">No changes made through Captain yet.</p>
         ) : (
           <ul className="compose-history">
             {data.history.map((h) => (
               <li key={h.id}>
-                <span><b>{KIND[h.kind] || h.kind}</b> <code>{h.file.split('/').pop()}</code> <span className="muted small">+{h.added} −{h.removed} · {ago(h.at)}</span></span>
+                <span className="hist-what"><b>{KIND[h.kind] || h.kind}</b><span className="when">{ago(h.at)}</span></span>
+                <span className="muted small">{h.file.split('/').pop()} <Counted e={h} /></span>
                 {data.editable && h.kind !== 'create' && h.kind !== 'adopt' && <button className="link small" onClick={() => openRestore(h)}>Review and restore the version before this</button>}
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Section>
       </aside>
       )}
       </div>

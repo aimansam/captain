@@ -28,17 +28,30 @@ export function GroupCheck({ ids, selected, onChange, label }) {
   );
 }
 
+/** One kind of thing to clean: what it is and how much, then its rows. Without any it isn't shown. */
 export function Section({ title, hint, size, empty, actions, children, danger }) {
+  if (empty) return null;
   return (
     <section className="cl-section">
       <div className="cl-title">
-        <b>{title}</b>
-        {size > 0 && <span className="pill">{fmtBytes(size)}</span>}
-        {!empty && actions && <span className="cl-actions">{actions}</span>}
+        <h3>{title}{size > 0 && <span className="sec-count">{fmtBytes(size)}</span>}</h3>
+        {actions && <span className="cl-actions">{actions}</span>}
       </div>
-      {hint && <p className={`small ${danger ? 'cl-danger' : 'muted'}`}>{hint}</p>}
-      {empty ? <p className="muted small">Nothing to clean.</p> : children}
+      {hint && <p className={danger ? 'cl-danger' : 'muted'}>{hint}</p>}
+      {children}
     </section>
+  );
+}
+
+/** One thing to tick: its name, what to know about it under the name, when, and how big. */
+export function Item({ checked, onChange, name, title, note, when, size, big }) {
+  return (
+    <label className="cl-item">
+      <input type="checkbox" checked={checked} onChange={onChange} />
+      <span className="cl-name" title={title}><span>{name}</span>{note && <span className="cl-note">{note}</span>}</span>
+      <span className="cl-meta">{when}</span>
+      <span className={`cl-size ${big ? 'cl-big' : ''}`}>{size > 0 ? fmtBytes(size) : ''}</span>
+    </label>
   );
 }
 

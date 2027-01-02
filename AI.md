@@ -66,13 +66,13 @@ expose the same backend namespace and behavior.
   `docs/README.md` and the README's docs line, and in `nav` in `mkdocs.yml`.
 - The website https://captain.aimansam.my/ (the repo's homepage; a custom domain set in the repo's
   Pages settings) is built by `scripts/build-site.sh`, run by `.github/workflows/docs.yml`: the
-  landing page (`landing/index.html`, static HTML styled with Tailwind CSS and daisyUI, no external
-  fonts or scripts) at the root, and the docs under `/docs/`, built from
+  landing page (`landing/index.html`, static HTML styled with Tailwind CSS and daisyUI, nothing
+  loaded from another site) at the root, and the docs under `/docs/`, built from
   `docs/` with Zensical (Material for MkDocs' successor, pinned in `.github/docs/requirements.txt`,
   reading `mkdocs.yml`). The landing page's packages (`landing/package.json`, `npm ci
-  --ignore-scripts --prefix landing`) only build its CSS: `landing/site.css` holds the two themes
-  (`captain-light`, `captain-dark`, Captain's own colours) and becomes `site.css` with just the
-  classes `index.html` uses. Its images are WebP copies `scripts/site-images.py` makes of the
+  --ignore-scripts --prefix landing`) only build its CSS: `landing/site.css` takes the app's
+  colours from `web/src/theme.css` and becomes `site.css` with just the classes `index.html` uses.
+  Its font is the app's Inter, cut down by `scripts/site-font.py` to the characters the page uses. Its images are WebP copies `scripts/site-images.py` makes of the
   screenshots in `docs/` at build time, each with a light one (`patch.png`, `patch-light.png`), so
   keep their names. The theme button overrides the system's theme through `data-theme` and the
   `<source data-light>` of each picture. Text there that quotes the score's percentages has to follow
@@ -308,17 +308,16 @@ Web (`web/src/`): React app grouped by feature.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- Links take the accent colour from one base rule in `styles.css` (`:where(a)`, which any class
+- Links take the accent colour from one rule in `base.css` (`:where(a)`, which any class
   overrides), so a new link needs no colour of its own.
-- `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (stat line, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
-  Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
-  the title and the controls, and inside a `panel strip-panel` they become equal columns across
+- `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (search, the account menu with theme, text size, password and log out, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
+  Summary figures use `StatStrip` (in `TopBar.jsx`): inside a `panel strip-panel` they are equal columns across
   the full width. Use it rather than adding rows of stat cards.
 - `components/dashboard/`: the Dashboard page: Overview (figures, Needs attention, score, recent
   activity) and Resources (busiest containers, compose projects). It reuses what the shell already polls (containers,
   stats, security counts, Captain's update status) and fetches only disk space and activity itself;
-  the shell keeps the CPU and memory samples for its trend lines. The header stat strip lives here,
-  not on Containers.
+  the shell keeps the CPU and memory samples for its trend lines. Needs attention is grouped Now,
+  Soon and When you have time.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/settings/`: the Settings page (`#/settings[/<tab>]`, admins only), as tabs:
   General, Patching, Access (HTTPS, proxy, tokens), Users (`UsersPanel`, saved at once, not part of the
@@ -326,16 +325,52 @@ Web (`web/src/`): React app grouped by feature.
   host-only settings). `SETTINGS_TABS` in `settings.js` says which server setting group each tab
   shows (a group no tab names shows on General, so a new one is never hidden); keep it and
   `SETTINGS_PAGES` in `router.js` in step. Live settings share one draft across the tabs, owned by
-  `SettingsPage`, with one save bar and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
+  `SettingsPage`, with one save bar (there only when something changed) and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
   shell when `GET /api/settings` says `onboarding.show`, or by **Run setup again**) and the banner
   asking to keep a new address (`ConfirmBanner`, shown by the shell). `components/layout/Dialog.jsx`
-  is the shared modal; mark the field to start in with `data-autofocus`, not `autoFocus`.
+  is the frame of every window (title, ✕, Escape, click outside, buttons in `foot`): don't build another; mark the field to start in with `data-autofocus`, not `autoFocus`.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
-- `styles.css`: global design tokens and component styles. Use CSS variables so light, dark, and
+- `theme.css`: every colour, for the app and the website alike. The palette is **Ink**: white (or
+  near-black) pages, black menu, plain greys, no gradients or tinted backgrounds, cards outlined by
+  one thin line (`--shadow`, so a card with it needs no border). Blue (`--accent`) is for links and
+  what is selected, `--primary` (black, white in the dark theme) for main buttons, and green, orange
+  and red only for what they say. Pills and notices all lie on the same grey (`--idle-bg`)
+  with coloured words; only a critical count is solid red. `.ink` gives its contents the colours for the black ground (menu,
+  sign-in side, top of the website). Never write a colour elsewhere.
+- `app.css` is the stylesheet's entry: Tailwind CSS 4 with daisyUI 5 (both only at build time; its
+  classes start with `d-`), in the layers `theme, base, components, utilities`. Components use
+  Tailwind classes with the names set there (`bg-card`, `text-quiet`, `shadow-card`…) or a rule in
+  the file of their page. `base.css` is what elements start from (fonts, text sizes, links, a bare
+  button) and the words for text (`.muted`, `.small`, `.err-text`), a layer below, so any class
+  wins over it; it takes the place of Tailwind's reset, which is left out. `controls.css` holds what every page shares: `.btn` (outlined; `.btn-main` for the
+  one thing to do next, `.btn-danger` for what deletes or replaces, `.btn-icon`, `.btn-sm` in rows;
+  a button always gets one of these, or a class of its own), fields, tick boxes and switches, rows of
+  tables, pills, notices, the ⋯ menu, windows and side panels. It builds on daisyUI with `@apply`,
+  whose own variables are prefixed too (`--d-btn-bg`). `shell.css` holds the menu, the top bar and the containers table, which are easier as rules.
+  `security.css` holds Security and Patch: a panel with a heading is `layout/Section.jsx` (title,
+  count, one line of explanation, buttons), groups in it `.group-head`, things to do `.todo`. An image
+  in a list is always `ImageName` (`security/ImageBits.jsx`): the name alone on its line, then its
+  containers, size and who can reach it as plain words; don't put pills beside the name. The score's
+  ring, trend and words are in `security/Score.jsx`, for the Dashboard and the Overview alike.
+  `compose.css` holds Compose (projects, templates, editor, diffs), Ports and Cleanup; the diff styles
+  also serve Security's fixes and the update preview. In the editor the line numbers and the text must
+  keep the same font size and line height in `rem`, or they drift apart. State is a dot plus a word:
+  green for running, grey for stopped or never started; red and orange are kept for what is wrong.
+  A side panel's buttons go in `Drawer`'s `foot`, a row in Cleanup is `Item` (`cleanup/CleanupBits.jsx`).
+  `system.css` holds System, Settings and the setup wizard, `auth.css` the sign-in page. Every setting,
+  in Settings and in the wizard, is a `Field` (`settings/Field.jsx`: name, what it does, its `.env` key,
+  the control); on or off is always `layout/Switch.jsx`, and a tick box only picks from a list. Names
+  with their values are `.facts`. An action in a list is `Action` (`deploy/UpdateHistory.jsx`), its kind
+  put in words by `actionLabel` (`system.js`): add new kinds there when the name alone isn't clear.
+  Within `components` the later file wins, and then the more specific rule: change the rule that is
+  there rather than add one over it, and don't use `!important`. `.inline` is ours, so Tailwind's is
+  switched off with `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in
+  `rem` (container queries), so large text counts as less room.
+- In all of them: use the CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
-  Font sizes and grid column widths are in `rem`, and icons in `em`, so the header's text size
+  Font sizes and grid column widths are in `rem`, and icons in `em`, so the account menu's text size
   setting (`data-text` on `<html>`, 14/16/18/20px root) scales everything: don't add `px` font sizes.
   The Inter font is bundled in `web/src/assets/fonts/` with its OFL license; don't load fonts from a CDN.
 

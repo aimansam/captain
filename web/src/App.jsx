@@ -238,7 +238,7 @@ function Shell({ onLogout, access, demo, user, account }) {
       <div className="toolbar">
         <label className="search">
           <Search />
-          <input placeholder="Search name, image, project or port" aria-label="Search containers" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder="Filter by name, image, project or port" aria-label="Filter containers" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="seg" role="group" aria-label="Show">
           {['running', 'stopped', 'all'].map((f) => (
@@ -247,14 +247,14 @@ function Shell({ onLogout, access, demo, user, account }) {
             </button>
           ))}
         </div>
-        {!readOnly && <button className="ghost" onClick={() => setShowCleanup(true)}><Broom /> Cleanup</button>}
+        {!readOnly && <button className="btn" onClick={() => setShowCleanup(true)}><Broom /> Cleanup</button>}
       </div>
       )}
 
       {view === 'containers' && groups.length > 0 && (
-        <div className="ctable" role="table" aria-label="Containers">
-          <div className="crow crow-head" role="row" aria-hidden="true">
-            <span /><span>Name</span><span>Published ports</span><span>Status</span><span>CPU</span><span>Memory</span><span />
+        <div className="ctable" role="group" aria-label="Containers">
+          <div className="crow crow-head" aria-hidden="true">
+            <span /><span>Name</span><span>Published ports</span><span>Status</span><span className="r">CPU</span><span className="r">Memory</span><span />
           </div>
           {groups.map(([name, items]) => (
             <ProjectGroup

@@ -35,7 +35,7 @@ The page Captain opens on. The host's figures (running containers, CPU and memor
 
 Each row shows the published ports, and the drawer shows two labelled groups. **Open** ports are published on the host, so you can reach them from your network (click one to open it); a lock marks ports open only to the Docker host. **Internal** ports are what the container listens on inside Docker; one that isn't open can only be reached by other containers on the same network. Ranges are collapsed and UDP is marked.
 
-The **Ports** page lists every open port in one table sorted by port number (`53/udp` for UDP), with an **Internal only** section below it. Chips filter it to ports open to all networks, to this machine only, or to **Conflicts** (ports wanted by two containers, also flagged in a banner). It tells you when a port number is free, names containers on the host network (whose ports Docker can't list), and opens a container's drawer when you click its row.
+The **Ports** page lists every open port in one table sorted by port number (`53/udp` for UDP), with an **Internal only** section below it. Chips filter it to ports open to all networks, to this machine only, or to **Conflicts** (ports wanted by two containers, also flagged in a banner). Where there is no room for every column, who can reach a port is on the line under the container. It tells you when a port number is free, names containers on the host network (whose ports Docker can't list), and opens a container's drawer when you click its row.
 
 ## Cleanup
 
@@ -58,7 +58,7 @@ Three tabs.
 **Overview**
 
 - What Docker's disk use is made of (images, volumes, build cache, containers) and the free space Captain needs to patch or rebuild.
-- The Docker host: version, kernel, seccomp, AppArmor, rootless, storage driver.
+- The Docker host: version, containers, images, hardware, kernel and storage driver, and its protection: seccomp, AppArmor, rootless.
 
 **Captain**
 
@@ -73,8 +73,8 @@ Three tabs.
 
 - **Users and roles**: a username and password for each person, as a viewer, operator or admin; each sees only what their role allows. See [Users and roles](settings.md#users-and-roles).
 - **Search** in the header (⌘K, Ctrl+K or `/`) jumps to any container, compose project, image or page from anywhere; a port number (`8080`, `53/udp`) finds the container that publishes it. Lists filter by name, image, project or port.
-- **Light, dark or system theme**: switch with the button in the top bar; your choice is remembered.
-- **Text size**: the **Aa** button in the top bar makes text smaller or bigger (Compact, Default, Large, Larger), remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](https://github.com/aimansam/captain/blob/main/web/src/assets/fonts/Inter-LICENSE.txt)).
+- **Light, dark or system theme**: pick one in the account menu, at the right of the top bar; your choice is remembered.
+- **Text size**: in the same menu, makes text smaller or bigger (Compact, Default, Large, Larger), remembered per browser. The interface uses the bundled Inter font ([SIL OFL 1.1](https://github.com/aimansam/captain/blob/main/web/src/assets/fonts/Inter-LICENSE.txt)).
 - **Light on the host**: one small container, no external database (state is in a bundled SQLite file), no agent.
 
 ## Where it fits

@@ -12,6 +12,26 @@ export const ACTIVITY_GROUPS = [
   ['failed', 'Failed', (a) => !['done', 'running', 'queued'].includes(a.status)],
 ];
 
+// What an action did, where its kind alone doesn't say it.
+const ACTION_LABEL = {
+  apply: 'Switch to the patched copy',
+  revert: 'Back to the original image',
+  'compose-create': 'New project',
+  'compose-edit': 'Compose edit',
+  'compose-restore': 'Compose file restored',
+  'compose-delete': 'Project deleted',
+  'captain-settings': 'Captain’s container',
+  'self-update': 'Captain update',
+  'self-update-edit': 'Captain update',
+  'self-update-settings': 'Automatic updates',
+};
+
+/** An action's kind in words: "compose-create" is "New project", "patch" is "Patch". */
+export function actionLabel(kind) {
+  const k = String(kind || 'action');
+  return ACTION_LABEL[k] || (k[0].toUpperCase() + k.slice(1)).replaceAll('-', ' ');
+}
+
 /** How many actions fall in each group. */
 export function activityCounts(items = []) {
   return Object.fromEntries(ACTIVITY_GROUPS.map(([key, , test]) => [key, items.filter(test).length]));

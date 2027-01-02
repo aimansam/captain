@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { ago, api } from '../../api.js';
 import { go } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
 import { updateCounts, updateCoverage, updateGroup } from '../../updates.js';
 import Drawer from '../layout/Drawer.jsx';
+import Section from '../layout/Section.jsx';
+import { Counts, ImageName, imageName } from '../security/ImageBits.jsx';
 import { UpdateSection, useImageDetail } from '../security/ImageFix.jsx';
-import { Counts, imageName } from '../security/Vulnerabilities.jsx';
 
 const GROUPS = [
-  ['build', 'Newer build', 'Same tag, rebuilt upstream: usually just security and bug fixes. Safe to update.'],
-  ['version', 'Newer version', 'A newer patch/minor release of the same tag line, or the latest tag. Change the image line to switch.'],
-  ['major', 'New major version only', 'Read the release notes before switching: major versions can need migrations.'],
+  ['build', 'Newer build', 'Same tag, rebuilt upstream: usually just security and bug fixes, and safe to update.'],
+  ['version', 'Newer version', 'A newer patch or minor release, or the latest tag. Change the image line to switch.'],
+  ['major', 'New major version only', 'Read the release notes first: a major version can need a migration.'],
   ['checking', 'Checking', null],
   ['error', "Couldn't check", null],
 ];
@@ -52,24 +53,19 @@ function UpdateRow({ image, onOpen, onOpenImage }) {
   const open = (e) => { if (!e.target.closest('a, button')) onOpen(image.imageId); };
   return (
     <div className="irow urow" onClick={open}>
-      <div className="cell img-name">
-        <div className="title">
-          <button className="link img-link name-btn" title={image.imageId} onClick={() => onOpen(image.imageId)}>{imageName(image)}</button>
-        </div>
-        <div className="sub">used by {image.containers.slice(0, 3).join(', ')}{image.containers.length > 3 && ` +${image.containers.length - 3}`}</div>
-      </div>
+      <ImageName image={image} onOpen={() => onOpen(image.imageId)} />
       <div className="cell" data-label="New">
         {u?.status === 'checking' && <span className="status-line small"><span className="spinner" />Asking the registry…</span>}
         {u?.status === 'error' && <span className="err-text small" title={u.error}>{u.error}</span>}
-        {whatsNew(u) && <span className="small upd-new">{whatsNew(u)}</span>}
+        {whatsNew(u) && <span className="upd-new">{whatsNew(u)}</span>}
       </div>
       <div className="cell" data-label="Findings">
         {image.status === 'done'
           ? <button className="link small" onClick={() => onOpenImage(image.imageId)} title="Open its findings"><Counts counts={image.counts} /></button>
-          : <span className="muted small">not scanned</span>}
+          : <span className="muted small">Not scanned</span>}
       </div>
       <div className="cell actions">
-        <button className="ghost small-btn" onClick={() => onOpen(image.imageId)}>Details</button>
+        <button className="btn btn-sm" onClick={() => onOpen(image.imageId)}>Details</button>
       </div>
     </div>
   );
@@ -138,60 +134,56 @@ export default function Updates({ onOpenImage, openId = null }) {
   return (
     <>
       {error && <p className="banner">{error}</p>}
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Image updates</h2>
-          <span className="muted small">{checking ? 'asking the registries…' : checked.length ? `checked ${ago(lastChecked)}` : 'not checked yet'}</span>
-          {scan && (
-            <button className="ghost" disabled={checking} onClick={() => check({ all: true })}>
-              {checking ? 'Checking…' : 'Check for updates'}
-            </button>
-          )}
-        </div>
-        <p className="small upd-lead">
-          {checked.length === 0 && checking
-            ? <span className="muted">Asking each image's registry for newer builds and versions…</span>
-            : checked.length === 0
-            ? <span className="muted">Captain asks each image's registry whether its tag has a newer build or a newer version. It reads public information only, anonymously, and pulls nothing.</span>
-            : waiting === 0
-              ? <><span className="ok-text">No newer build or version found.</span> <span className="muted">{updateCoverage(updateCounts(all))}.</span></>
-              : (
-                <>
-                  <b>{waiting}</b> {waiting === 1 ? 'image has' : 'images have'} an available update:{' '}
-                  {builds} newer build{builds === 1 ? '' : 's'}
-                  {versions > 0 ? ` and ${versions} newer version${versions === 1 ? '' : 's'}` : ''}.
-                  {' '}Updates are advisory here: apply image changes through your CI/CD pipeline or compose, or use Patch when no newer image exists.
-                </>
-              )}
-        </p>
-      </section>
-
-      {GROUPS.map(([g, title, hint]) => {
-        const items = by(g);
-        if (!items.length) return null;
-        return (
-          <section key={g} className="panel">
-            <div className="panel-head">
-              <h2>{title}</h2>
-              <span className="muted small">{items.length}</span>
-            </div>
-            {hint && <p className="muted small upd-hint">{hint}</p>}
-            <div className="irow irow-head urow" aria-hidden="true"><span>Image</span><span>What’s new</span><span>Findings</span><span /></div>
-            {items.map((i) => (
-              <UpdateRow key={i.imageId} image={i} onOpen={(id) => go('security', 'updates', id)} onOpenImage={onOpenImage} />
-            ))}
-          </section>
-        );
-      })}
+      <Section
+        title="Image updates"
+        hint={checking ? 'Asking each image’s registry for newer builds and versions…' : checked.length ? `Checked ${ago(lastChecked)}` : 'Not checked yet'}
+        actions={scan && (
+          <button className="btn" disabled={checking} onClick={() => check({ all: true })}>
+            {checking ? 'Checking…' : 'Check for updates'}
+          </button>
+        )}
+      >
+        {(checked.length > 0 || !checking) && (
+          <p className="upd-lead">
+            {checked.length === 0
+              ? <span className="muted">Captain asks each image's registry whether its tag has a newer build or a newer version. It reads public information only, anonymously, and pulls nothing.</span>
+              : waiting === 0
+                ? <><b className="ok-text">No newer build or version found.</b> <span className="muted">{updateCoverage(updateCounts(all))}.</span></>
+                : (
+                  <>
+                    <b>{waiting} {waiting === 1 ? 'image has' : 'images have'} an update:</b>{' '}
+                    {builds} newer build{builds === 1 ? '' : 's'}
+                    {versions > 0 ? ` and ${versions} newer version${versions === 1 ? '' : 's'}` : ''}.
+                    {' '}<span className="muted">Captain doesn’t install them: apply image changes through your CI/CD pipeline or compose, or use Patch when no newer image exists.</span>
+                  </>
+                )}
+          </p>
+        )}
+        {GROUPS.some(([g]) => by(g).length > 0) && (
+          <div className="irow irow-head urow" aria-hidden="true"><span>Image</span><span>What’s new</span><span>Findings</span><span /></div>
+        )}
+        {GROUPS.map(([g, title, hint]) => {
+          const items = by(g);
+          if (!items.length) return null;
+          return (
+            <Fragment key={g}>
+              <div className="group-head"><h3>{title} <span className="sec-count">{items.length}</span></h3>{hint && <p>{hint}</p>}</div>
+              {items.map((i) => (
+                <UpdateRow key={i.imageId} image={i} onOpen={(id) => go('security', 'updates', id)} onOpenImage={onOpenImage} />
+              ))}
+            </Fragment>
+          );
+        })}
+      </Section>
 
       {QUIET.some(([g]) => by(g).length > 0) && (
-        <section className="panel">
+        <section className="panel sec">
           {QUIET.map(([g, title]) => {
             const items = by(g);
             if (!items.length) return null;
             return (
               <div key={g} className="quiet-group">
-                <h3>{title} <span className="muted small">{items.length}</span></h3>
+                <h3>{title} <span className="sec-count">{items.length}</span></h3>
                 <div className="chips">
                   {items.map((i) => <span key={i.imageId} className="chip" title={`used by ${i.containers.join(', ')}`}>{imageName(i)}</span>)}
                 </div>
@@ -207,7 +199,7 @@ export default function Updates({ onOpenImage, openId = null }) {
           title={imageName(drawerImage)}
           subtitle={`used by ${drawerImage.containers.join(', ')}`}
           onClose={() => go('security', 'updates')}
-          actions={<button className="ghost small-btn" onClick={() => onOpenImage(drawerImage.imageId)}>Findings</button>}
+          actions={<button className="btn btn-sm" onClick={() => onOpenImage(drawerImage.imageId)}>Findings</button>}
         >
           {whatsNew(drawerImage.update) && <p className="small"><b>New upstream:</b> {whatsNew(drawerImage.update)}</p>}
           <UpdateDetail image={drawerImage} available={available} onCheck={() => check({ imageId: drawerImage.imageId })} />

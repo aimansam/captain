@@ -1,0 +1,36 @@
+/* The sign-in page, and its two first visits: setting Captain up, and picking a username. */
+.auth { min-height: 100vh; display: grid; grid-template-columns: 45% 55%; background: var(--bg); }
+.auth-side { display: flex; flex-direction: column; padding: clamp(2rem, 4.5vw, 4rem); }
+.auth-brand { display: flex; align-items: center; gap: .625rem; font-size: 1.214rem; font-weight: 700; letter-spacing: -.01em; }
+.auth-mark { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; border-radius: .5625rem; background: var(--primary); color: var(--primary-text); }
+.auth-intro { margin: auto 0; max-width: 40rem; padding: 2rem 0; }
+.auth-intro h1 { margin: 0 0 1.375rem; font-size: clamp(2.125rem, 4.9vw, 4.75rem); font-weight: 750; line-height: 1.03; letter-spacing: -.04em; text-wrap: balance; }
+.auth-intro p { margin: 0; max-width: 30rem; font-size: clamp(1rem, 1.3vw, 1.1875rem); line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.auth-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: clamp(3.5rem, 6vw, 5.5rem) clamp(1.5rem, 5vw, 4rem); }
+.auth-corner { position: absolute; top: 1.25rem; right: 1.25rem; z-index: 2; }
+.auth-card { width: 100%; max-width: 26rem; }
+.auth-form-head h2 { margin: 0 0 .5rem; font-size: 2rem; letter-spacing: -.03em; }
+.auth-form-head p { margin: 0; line-height: 1.5; text-wrap: pretty; }
+.auth .auth-demo { margin: 1rem 0 0; padding: .75rem .875rem; font-size: .929rem; line-height: 1.45; }
+.auth form { display: flex; flex-direction: column; margin-top: 1.5rem; }
+.auth form label { margin-bottom: .4375rem; font-weight: 600; }
+.auth form label .small { font-weight: 400; }
+.auth form .auth-field + label { margin-top: 1rem; }
+.auth-field { position: relative; display: flex; align-items: center; }
+.auth-field input { width: 100%; height: 2.875rem; padding: 0 2.75rem 0 .875rem; border: 1px solid var(--field); border-radius: .625rem; background: var(--panel); font-size: 1.071rem; }
+.auth-field.has-error input { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 16%, transparent); }
+.auth-reveal { position: absolute; right: .375rem; width: 2.125rem; height: 2.125rem; padding: 0; border: 0; color: var(--muted); }
+.auth-reveal:hover:not(:disabled) { background: var(--idle-bg); color: var(--text); }
+.auth-error { margin: .5rem 0 0; color: var(--bad); line-height: 1.45; }
+.auth-error::first-letter { text-transform: uppercase; }
+.auth .auth-submit { width: 100%; height: 2.875rem; margin-top: 1.375rem; border-radius: .625rem; font-size: 1.071rem; font-weight: 600; }
+.auth-submit svg { width: 1rem; height: 1rem; }
+@media (max-width: 900px) {
+  .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .auth-side { padding: 1.5rem 1.5rem 1.75rem; }
+  .auth-intro { margin: 1.25rem 0 0; padding: 0; }
+  .auth-intro h1 { margin-bottom: .75rem; font-size: clamp(1.75rem, 7vw, 2.25rem); }
+  .auth-main { place-items: start center; padding: 3.25rem 1.5rem 2.25rem; }
+  .auth-corner { top: .875rem; right: .875rem; }
+  .auth-form-head h2 { font-size: 1.714rem; }
+}

@@ -21,17 +21,12 @@ export function CleanupResult({ result }) {
   );
 }
 
-/** Modal footer: selection summary and the Clean up button. */
-export function CleanupFoot({ picked, busy, onRun }) {
+/** What is selected, beside the Clean up button. */
+export function CleanupNote({ picked }) {
   return (
-    <div className="modal-foot">
-      <span className="muted">
-        {picked?.count ? `${picked.count} selected · about ${fmtBytes(picked.size)}` : 'Nothing selected'}
-        {picked?.withData.length > 0 && <span className="cl-danger"> · {plural(picked.withData.length, 'container')} with data selected</span>}
-      </span>
-      <button className="danger-btn" disabled={busy || !picked?.count} onClick={onRun}>
-        {busy ? 'Cleaning…' : 'Clean up'}
-      </button>
-    </div>
+    <>
+      {picked?.count ? `${picked.count} selected · about ${fmtBytes(picked.size)}` : 'Nothing selected'}
+      {picked?.withData.length > 0 && <span className="cl-danger"> · {plural(picked.withData.length, 'container')} with data selected</span>}
+    </>
   );
 }

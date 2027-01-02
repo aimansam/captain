@@ -5,40 +5,29 @@ import { LiveGroups, SaveBar } from './LiveSettings.jsx';
 import ContainerPanel from './ContainerPanel.jsx';
 import HttpsPanel from './HttpsPanel.jsx';
 import UsersPanel from './UsersPanel.jsx';
+import Field from './Field.jsx';
+import Section from '../layout/Section.jsx';
 
 function HostOnly({ host }) {
   return (
-    <section className="panel" id="settings-host">
-      <div className="panel-head">
-        <h2>Set on the host</h2>
-        <span className="muted small">in Captain’s <code>.env</code>, then <code>install.sh</code> again or recreate it: turning these off from this page would undo their point</span>
-      </div>
-      <div className="settings">
-        {host.map((s) => (
-          <div key={s.key} className="set-row">
-            <span>{s.label}<span className="muted small set-key"> <code>{s.key}</code></span></span>
-            <span>
-              {s.secret
-                ? <span className={s.set ? '' : 'muted'}>{s.set ? 'set' : 'not set'}</span>
-                : <><code>{s.value || '—'}</code>{s.default && <span className="muted small"> default</span>}</>}
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
+    <Section title="Set on the host" className="set-sec"
+      hint={<>In Captain’s <code>.env</code>, then run <code>install.sh</code> again or recreate Captain. Turning these off from this page would undo their point.</>}>
+      {host.map((i) => (
+        <Field key={i.key} label={i.label} help={i.help} code={i.key} flip>
+          {i.secret ? <span className={i.set ? '' : 'muted'}>{i.set ? 'Set' : 'Not set'}</span>
+            : <span className={i.default ? 'muted' : ''}>{i.value || '—'}{i.default && ' (default)'}</span>}
+        </Field>
+      ))}
+    </Section>
   );
 }
 
 function FirstSetup({ onboarding, readOnly, onSetup }) {
+  const when = onboarding.at ? ` on ${new Date(onboarding.at).toLocaleDateString()}` : '';
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2>First setup</h2>
-        <span className="muted small">{onboarding.done ? `done${onboarding.at ? ` ${new Date(onboarding.at).toLocaleDateString()}` : ''}` : 'not done yet'}</span>
-        <button className="ghost small-btn" disabled={readOnly} onClick={onSetup}>Run setup again</button>
-      </div>
-      <p className="muted small">The guided setup: password, projects, scans and updates, and how Captain is reached.</p>
-    </section>
+    <Section title="First setup" className="set-sec set-alone"
+      hint={`Projects, scans and updates, and how Captain is reached, step by step. ${onboarding.done ? `Done${when}.` : 'Not done yet.'}`}
+      actions={<button className="btn" disabled={readOnly} onClick={onSetup}>Run setup again</button>} />
   );
 }
 
@@ -54,6 +43,11 @@ export default function SettingsPage({ tab = 'general', readOnly, demo, onUnauth
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState('');
+  useEffect(() => {
+    if (!saved) return undefined;
+    const t = setTimeout(() => setSaved(''), 6000);
+    return () => clearTimeout(t);
+  }, [saved]);
   const load = useCallback(async () => {
     try {
       setData(await api.settings());
@@ -110,7 +104,6 @@ export default function SettingsPage({ tab = 'general', readOnly, demo, onUnauth
       {tab === 'access' && <HttpsPanel tls={data.tls} https={data.https} />}
       {tab === 'users' && <UsersPanel readOnly={readOnly} demo={demo} onUnauthorized={onUnauthorized} />}
       {live}
-      {here.length > 0 && bar}
       {tab === 'general' && <FirstSetup onboarding={data.onboarding} readOnly={readOnly} onSetup={onSetup} />}
       {tab === 'container' && (
         <>
@@ -118,8 +111,7 @@ export default function SettingsPage({ tab = 'general', readOnly, demo, onUnauth
           <HostOnly host={data.host} />
         </>
       )}
-      {/* A tab without settings of its own still shows unsaved changes made on the others. */}
-      {!here.length && count > 0 && bar}
+      {bar}
     </div>
   );
 }

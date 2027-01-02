@@ -86,23 +86,23 @@ export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCh
   return (
     <>
       {scanning && (
-        <p className="banner">Scanning this image — the lists below are from the previous scan and will refresh when it finishes.</p>
+        <p className="note">Scanning this image — the lists below are from the previous scan and will refresh when it finishes.</p>
       )}
       {detail.packagesStale && (
-        <p className="banner">
+        <p className="note">
           This scan was saved before full package lists;{' '}
           {onScan ? <button className="link small" disabled={scanning} onClick={onScan}>rescan</button> : 'rescan'} to see every fixable package.
         </p>
       )}
       {hasNewer && onView && (
-        <p className="banner">
+        <p className="note">
           {u.newerBuild ? `A newer build of ${u.tag} is available` : `Upstream has ${u.name}:${newerTags.join(', ')}`}
           {' — updating usually fixes most of these findings. '}
           <button className="link small" onClick={onView}>Go to Update</button>
         </p>
       )}
       {u?.status === 'never' && (onCheck || onView) && (
-        <p className="banner">
+        <p className="note">
           A newer image may fix most of these findings.{' '}
           <button className="link small" onClick={onCheck || onView}>Check for updates</button>
         </p>
@@ -110,6 +110,7 @@ export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCh
       {u?.status === 'checking' && (
         <p className="muted small"><span className="spinner" /> Checking the registry for a newer image…</p>
       )}
+      <PatchBox detail={detail} readOnly={readOnly} onPatch={onPatch} onLog={onLog} />
       <div className="fixp-sec">
         <h3>
           System packages
@@ -129,12 +130,11 @@ export function Packages({ image, detail, readOnly, onPatch, onLog, onScan, onCh
             <p className="muted small">
               {local
                 ? 'Fix these by rebuilding on an updated base image, or by upgrading packages in the Dockerfile:'
-                : 'A newer build or version (see Update) usually fixes these. If there is none yet, patch the image:'}
+                : 'A newer build or version (see Update) usually fixes these. If there is none yet, patch the image.'}
               {local && cmd && <> <code>{cmd}</code> <CopyButton text={cmd} /></>}
             </p>
           </>
         )}
-        <PatchBox detail={detail} readOnly={readOnly} onPatch={onPatch} onLog={onLog} />
       </div>
 
       {app.length > 0 && (

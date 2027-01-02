@@ -55,7 +55,7 @@ A new install serves HTTPS on its port, so the password and your session never c
 
 There's no certificate to buy or renew: Captain makes its own small certificate authority in its data volume, and with it a certificate for `localhost`, this host's LAN address and its name, which `install.sh` finds again on every run. The certificate is renewed by itself a month before it runs out, and made again when the names change.
 
-**The first visit** shows a browser warning, since the browser doesn't know Captain's authority yet. Either accept it once, after checking that the fingerprint matches the one `install.sh` printed, or trust Captain's authority on the device so there's no warning at all: **Settings → Access → Download Captain's certificate**, with the steps for Windows, macOS, Linux, iPhone and Android beside it. That authority can only vouch for private addresses (`10.x`, `172.16–31.x`, `192.168.x`, `100.64.x`–`100.127.x`, IPv6 ULA) and local names (`localhost`, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, and the names you gave it), so trusting it can't be used to fake any site on the internet. Its key never leaves Captain's data volume.
+**The first visit** shows a browser warning, since the browser doesn't know Captain's authority yet. Either accept it once, after checking that the fingerprint matches the one `install.sh` printed, or trust Captain's authority on the device so there's no warning at all: **Settings → Access → Download the certificate**, with the steps for Windows, macOS, Linux, iPhone and Android beside it. That authority can only vouch for private addresses (`10.x`, `172.16–31.x`, `192.168.x`, `100.64.x`–`100.127.x`, IPv6 ULA) and local names (`localhost`, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, and the names you gave it), so trusting it can't be used to fake any site on the internet. Its key never leaves Captain's data volume.
 
 The fingerprint is in Captain's log too:
 
@@ -80,7 +80,7 @@ By default (`--stacks auto`) the script mounts, on every run:
 
 A folder inside another one on the list is covered by it, and Captain's own folder is left out: its container settings are changed on the [Settings](settings.md#captains-container) page instead. Folders are mounted writable, so the compose editor can save, unless you pass `--no-compose-edit`. Paths with `,` `:` `"` `\` or `$` are skipped, since they would break the compose file.
 
-The Settings page's **Container** tab can change the same list later, with **Every project found**, **Only these** or **None**.
+The Settings page's **Container** tab can change the same list later, with **All found**, **Only these** or **None**.
 
 ## Install without the script
 

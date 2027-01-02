@@ -53,11 +53,10 @@ export function draftChanges(items = [], draft = {}) {
   return out;
 }
 
-/** Where a value comes from, for its badge. */
+/** Where a value comes from, when that is not the default: '' needs no mention. */
 export function sourceLabel(item) {
-  if (item.source === 'captain') return { text: 'set here', tone: 'on' };
-  if (item.source === 'env') return { text: '.env', tone: '' };
-  return { text: 'default', tone: 'muted' };
+  if (item.source === 'captain') return 'Set here';
+  return item.source === 'env' ? 'From .env' : '';
 }
 
 /**

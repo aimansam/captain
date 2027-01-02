@@ -6,9 +6,9 @@ import { Close } from './Icons.jsx';
  * A panel that slides in from the right over the page, for one item's details. The page behind
  * stays visible; Escape, the close button or a click outside closes it. Tabs are optional:
  * `tabs` is a list of [key, label, count?] and `tab`/`onTab` choose one; `wide` makes room for an
- * editor.
+ * editor; `foot` holds its buttons, which stay in view at the bottom.
  */
-export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClose, actions, wide = false, children }) {
+export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClose, actions, foot, wide = false, children }) {
   const ref = useRef(null);
   useFocusTrap(ref, true, { focusContainer: true });
   useEffect(() => {
@@ -19,7 +19,7 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
 
   return (
     <div className="drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <aside className={`side-drawer ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} tabIndex={-1} ref={ref}>
+      <div className={`side-drawer ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} tabIndex={-1} ref={ref}>
         <header className="sd-head">
           <div className="sd-title">
             {head}
@@ -28,10 +28,8 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
               {subtitle && <div className="sub" title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</div>}
             </div>
           </div>
-          <div className="sd-actions">
-            {actions}
-            <button className="icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><Close /></button>
-          </div>
+          {actions && <div className="sd-actions">{actions}</div>}
+          <button className="btn btn-icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><Close /></button>
         </header>
         {tabs && (
           <nav className="sd-tabs" aria-label="Sections">
@@ -43,7 +41,8 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
           </nav>
         )}
         <div className="sd-body">{children}</div>
-      </aside>
+        {foot && <footer className="sd-foot">{foot}</footer>}
+      </div>
     </div>
   );
 }

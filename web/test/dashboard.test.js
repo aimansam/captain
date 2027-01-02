@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attentionItems, containerHealth, projectStates, pushSample, sparkPoints, topBy } from '../src/dashboard.js';
+import { attentionItems, containerHealth, projectStates, pushSample, sparkPoints, statusWords, topBy } from '../src/dashboard.js';
 
 const c = (name, state, status, extra = {}) => ({ id: name, name, state, status, ports: [], ...extra });
 
@@ -90,4 +90,18 @@ test('topBy, pushSample and sparkPoints', () => {
   assert.equal(sparkPoints([5]), '');
   assert.equal(sparkPoints([0, 10], 100, 20), '0.0,20.0 100.0,0.0');
   assert.equal(sparkPoints([3, 3], 10, 10), '0.0,0.0 10.0,0.0');
+});
+
+test('statusWords says what is wrong first, and only colours what needs a person', () => {
+  const of = (state, status) => statusWords(c('a', state, status));
+  assert.deepEqual(of('running', 'Up 5 days (unhealthy)'), { text: 'Unhealthy', detail: 'Up 5 days', tone: 'bad' });
+  assert.deepEqual(of('running', 'Up 3 days (healthy)'), { text: 'Up 3 days', detail: '', tone: '' });
+  assert.deepEqual(of('running', 'Up 5 seconds (health: starting)'), { text: 'Starting', detail: 'Up 5 seconds', tone: 'warn' });
+  assert.deepEqual(of('restarting', 'Restarting (1) 3 seconds ago'), { text: 'Keeps restarting', detail: 'error 1', tone: 'bad' });
+  assert.deepEqual(of('paused', 'Up 2 hours (Paused)'), { text: 'Paused', detail: 'Up 2 hours', tone: 'warn' });
+  assert.deepEqual(of('exited', 'Exited (137) 2 hours ago'), { text: 'Stopped', detail: '2 hours ago', tone: '' });
+  assert.deepEqual(of('exited', 'Exited (1) 5 minutes ago'), { text: 'Error 1', detail: '5 minutes ago', tone: 'bad' });
+  assert.deepEqual(of('exited', 'Exited (1) 3 days ago'), { text: 'Error 1', detail: '3 days ago', tone: 'warn' });
+  assert.deepEqual(of('created', 'Created'), { text: 'Created', detail: '', tone: '' });
+  assert.deepEqual(statusWords({}), { text: '', detail: '', tone: '' });
 });

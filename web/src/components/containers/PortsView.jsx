@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { External, Lock, Search } from '../layout/Icons.jsx';
 import FilterChips from '../layout/FilterChips.jsx';
-import { StatStrip } from '../layout/TopBar.jsx';
+import Section from '../layout/Section.jsx';
 import {
   bindLabel, clashCount, hostLabel, insideLabel, internalLabel, internalTitle, portEntries, portMatches, portTitle,
   portUrl, withProto,
@@ -12,15 +12,21 @@ const CLASH_TIP = 'Two containers can’t publish the same host port at once: wh
 const matches = (c, q) =>
   c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q) || (c.project || '').toLowerCase().includes(q);
 
-/** The container cell: state, name (a button that opens its drawer) and project. */
-function Who({ c, running, onShow }) {
+// Keeps the dot with the word after it when the line wraps.
+const NBSP = '\u00a0';
+
+/** The container cell: state, name (a button that opens its drawer) and project; then `children`. */
+function Who({ c, running, onShow, children }) {
   return (
-    <>
-      <span className={`dot ${c.state}`} title={c.state} />
-      <button className="link pt-name" onClick={() => onShow(c.name)}>{c.name}</button>
-      {c.project && !c.name.startsWith(c.project) && <span className="muted small project" title={c.project}>· {c.project}</span>}
-      {!running && <span className="muted small"> (stopped)</span>}
-    </>
+    <div className="who">
+      <span className={`dot ${['running', 'paused', 'restarting'].includes(c.state) ? c.state : ''}`} title={c.state} />
+      <div>
+        <button className="link pt-name" onClick={() => onShow(c.name)}>{c.name}</button>
+        {c.project && !c.name.startsWith(c.project) && <span className="muted small"> ·{NBSP}{c.project}</span>}
+        {!running && <span className="muted small"> ·{NBSP}stopped</span>}
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -62,16 +68,6 @@ export default function PortsView({ containers, onShow, filter: linkedFilter }) 
 
   return (
     <div className="ports-view">
-      <section className="panel strip-panel">
-        <StatStrip items={[
-          { label: 'Open ports', value: entries.length, hint: `${users} ${users === 1 ? 'container' : 'containers'}` },
-          { label: 'All networks', value: open, hint: 'reachable from your network' },
-          { label: 'This machine only', value: entries.length - open },
-          { label: 'Internal only', value: internalOnly.length, hint: 'other containers only' },
-          clashing > 0 && { label: 'Conflicts', value: clashing, tone: 'warn', hint: 'same host port' },
-        ]} />
-      </section>
-
       {clashing > 0 && filter !== 'conflicts' && (
         <p className="banner warn-banner">
           {clashing} {clashing === 1 ? 'port is' : 'ports are'} wanted by more than one container. Only one of them can run with it at a time.{' '}
@@ -100,7 +96,10 @@ export default function PortsView({ containers, onShow, filter: linkedFilter }) 
         </p>
       )}
 
-      <div className="panel flush">
+      <Section
+        title="Open ports" count={visible.length}
+        hint={`Published on the host by ${users} ${users === 1 ? 'container' : 'containers'}. Other machines can reach those open to all networks.`}
+      >
         <table className="tbl ports-tbl">
           <thead>
             <tr><th>Open port</th><th>Container</th><th>Internal port</th><th>Reachable from</th></tr>
@@ -117,12 +116,14 @@ export default function PortsView({ containers, onShow, filter: linkedFilter }) 
                       : <span className="host-port" title={portTitle(p, running)}>{label}</span>}
                   </td>
                   <td>
-                    <Who c={c} running={running} onShow={onShow} />
-                    {clashes.length > 0 && (
-                      <span className="tag warn-tag" title={`${CLASH_TIP} Also wanted by ${clashes.map((x) => x.name).join(', ')}.`}>
-                        also {clashes.map((x) => x.name).join(', ')}
-                      </span>
-                    )}
+                    <Who c={c} running={running} onShow={onShow}>
+                      {clashes.length > 0 && (
+                        <span className="tag warn-tag" title={`${CLASH_TIP} Also wanted by ${clashes.map((x) => x.name).join(', ')}.`}>
+                          also {clashes.map((x) => x.name).join(', ')}
+                        </span>
+                      )}
+                      <span className="pt-more">{bindLabel(p)}{withProto(insideLabel(p), p.proto) !== label && `, ${withProto(insideLabel(p), p.proto)} inside`}</span>
+                    </Who>
                   </td>
                   <td className="num muted">{withProto(insideLabel(p), p.proto)}</td>
                   <td>{p.bind === 'local' ? <span className="inline"><Lock /> {bindLabel(p)}</span> : bindLabel(p)}</td>
@@ -132,28 +133,25 @@ export default function PortsView({ containers, onShow, filter: linkedFilter }) 
           </tbody>
         </table>
         {visible.length === 0 && <p className="empty">No open ports match.</p>}
-      </div>
+      </Section>
 
       {visibleInternal.length > 0 && (
-        <>
-          <h2 className="ports-section">Internal only</h2>
-          <p className="muted small ports-summary">
-            Ports containers listen on but don&apos;t open on the host. Only other containers on the same Docker network can reach them.
-          </p>
-          <div className="panel flush">
-            <table className="tbl ports-tbl">
-              <thead><tr><th>Internal port</th><th>Container</th></tr></thead>
-              <tbody>
-                {visibleInternal.map(({ c, i, running }) => (
-                  <tr key={`${c.id}|${i.proto}|${i.port}`} onClick={rowClick(c.name, onShow)} className={`pt-row ${running ? '' : 'idle'}`}>
-                    <td className="num"><span className="host-port internal-port" title={internalTitle(i)}>{withProto(internalLabel(i), i.proto)}</span></td>
-                    <td><Who c={c} running={running} onShow={onShow} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <Section
+          title="Internal only" count={visibleInternal.length}
+          hint="Ports containers listen on but don’t open on the host. Only other containers on the same Docker network can reach them."
+        >
+          <table className="tbl ports-tbl">
+            <thead><tr><th>Internal port</th><th>Container</th></tr></thead>
+            <tbody>
+              {visibleInternal.map(({ c, i, running }) => (
+                <tr key={`${c.id}|${i.proto}|${i.port}`} onClick={rowClick(c.name, onShow)} className={`pt-row ${running ? '' : 'idle'}`}>
+                  <td className="num"><span className="host-port internal-port" title={internalTitle(i)}>{withProto(internalLabel(i), i.proto)}</span></td>
+                  <td><Who c={c} running={running} onShow={onShow} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
       )}
 
       {hostNetwork.length > 0 && (

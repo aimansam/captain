@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Dialog from '../layout/Dialog.jsx';
 import { api, fmtBytes, UnauthorizedError } from '../../api.js';
 import { useAccess } from '../../hooks/useAccess.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { activityCounts, ACTIVITY_GROUPS, backupSummary, diskParts, filterActivity } from '../../system.js';
-import { StatStrip } from '../layout/TopBar.jsx';
+import Section from '../layout/Section.jsx';
 import FilterChips from '../layout/FilterChips.jsx';
 import { Broom } from '../layout/Icons.jsx';
 import CleanupModal from '../cleanup/CleanupModal.jsx';
@@ -18,120 +18,103 @@ const today = () => new Date().toISOString().slice(0, 10);
 function Disk({ disk, readOnly, onCleanup }) {
   const parts = diskParts(disk);
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2>Disk</h2>
-        <span className="muted small">what Docker uses{disk?.free != null && `, and free space where Captain keeps its data`}</span>
-        {!readOnly && <button className="ghost" onClick={onCleanup}><Broom /> Cleanup</button>}
-      </div>
-      {!disk ? <p className="muted small">Docker didn’t report disk use.</p> : (
+    <Section title="Disk" hint={`What Docker uses${disk?.free != null ? ', and the free space where Captain keeps its data' : ''}.`}
+      actions={!readOnly && <button className="btn" onClick={onCleanup}><Broom /> Cleanup</button>}>
+      {!disk ? <p className="muted">Docker didn’t report disk use.</p> : (
         <>
-          <div className="disk-bar" role="img" aria-label={parts.map((p) => `${p.label} ${fmtBytes(p.bytes)}`).join(', ')}>
-            {parts.map((p) => <span key={p.key} className={`seg-${p.key}`} style={{ flexGrow: p.share }} title={`${p.label}: ${fmtBytes(p.bytes)}`} />)}
-          </div>
-          <ul className="disk-legend">
-            {parts.map((p) => (
-              <li key={p.key}><i className={`seg-${p.key}`} />{p.label} <b>{fmtBytes(p.bytes)}</b></li>
-            ))}
-          </ul>
           {disk.low && (
             <p className="banner">
               Only {fmtBytes(disk.free)} free: patching and rebuilds need {fmtBytes(disk.minFree)} (<code>MIN_FREE_DISK_MB</code>). Cleanup can free unused images and build cache.
             </p>
           )}
+          <p className="disk-sums">
+            <span><b>{fmtBytes(disk.used)}</b> used by Docker</span>
+            {disk.free != null && <span className={disk.low ? 'bad-text' : ''}><b>{fmtBytes(disk.free)}</b> free</span>}
+          </p>
+          <div className="disk-bar" role="img" aria-label={parts.map((p) => `${p.label} ${fmtBytes(p.bytes)}`).join(', ')}>
+            {parts.map((p) => <span key={p.key} style={{ flexGrow: p.share }} title={`${p.label}: ${fmtBytes(p.bytes)}`} />)}
+          </div>
+          <ul className="disk-parts">
+            {parts.map((p) => (
+              <li key={p.key}><i />{p.label}<span className="muted">{p.share >= 0.01 ? `${Math.round(p.share * 100)}%` : 'under 1%'}</span><b>{fmtBytes(p.bytes)}</b></li>
+            ))}
+          </ul>
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
+const Protection = ({ on, bad = false, yes = 'On', no = 'Off' }) => <dd className={on ? 'ok-text' : bad ? 'bad-text' : ''}>{on ? yes : no}</dd>;
+
 function Docker({ d }) {
   return (
-    <section className="panel">
-      <div className="panel-head"><h2>Docker</h2><span className="muted small">{d.os}</span></div>
-      <div className="daemon-chips">
-        <span className={`chip ${d.seccomp ? 'good' : 'bad'}`}>seccomp {d.seccomp ? 'on' : 'off'}</span>
-        <span className={`chip ${d.apparmor ? 'good' : ''}`}>AppArmor {d.apparmor ? 'on' : 'off'}</span>
-        <span className={`chip ${d.rootless ? 'good' : ''}`}>{d.rootless ? 'rootless' : 'runs as root'}</span>
-        {d.userns && <span className="chip good">user namespaces</span>}
-        {d.liveRestore && <span className="chip good">live restore</span>}
-      </div>
+    <Section title="Docker" hint={d.os}>
+      {d.findings.map((f) => <p key={f.title} className="banner">{f.title}. {f.fix}</p>)}
       <dl className="facts">
         <dt>Version</dt><dd>{d.version}</dd>
+        <dt>Containers</dt><dd>{d.running} of {d.containers} running</dd>
+        <dt>Images</dt><dd>{d.images}</dd>
+        <dt>Hardware</dt><dd>{d.cpus} cores, {fmtBytes(d.memTotal)} memory</dd>
         <dt>Kernel</dt><dd>{d.kernel || '—'} <span className="muted">{d.arch}</span></dd>
-        <dt>Hardware</dt><dd>{d.cpus} cores · {fmtBytes(d.memTotal)} memory</dd>
         <dt>Storage</dt><dd>{d.storageDriver}{d.cgroup && <span className="muted"> · cgroup {d.cgroup}</span>}</dd>
         <dt>Data root</dt><dd><code>{d.rootDir || '—'}</code></dd>
       </dl>
-      {d.findings.map((f) => <p key={f.title} className="banner">{f.title}. {f.fix}</p>)}
-    </section>
+      <div className="group-head"><h3>Protection</h3></div>
+      <dl className="facts">
+        <dt>Seccomp</dt><Protection on={d.seccomp} bad />
+        <dt>AppArmor</dt><Protection on={d.apparmor} />
+        <dt>Runs as</dt><Protection on={d.rootless} yes="A normal user (rootless)" no="Root" />
+        {d.userns && <><dt>User namespaces</dt><Protection on /></>}
+        {d.liveRestore && <><dt>Live restore</dt><Protection on /></>}
+      </dl>
+    </Section>
   );
 }
 
 function Captain({ c }) {
   const { admin } = useAccess();
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2>Captain</h2>
-        <span className="muted small">{c.version ? `version ${c.version}` : 'a development build'}</span>
-        {admin && <a className="btn-link ghost small-btn" href={href('settings')}>Settings</a>}
-        <a className="btn-link ghost small-btn" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
-      </div>
+    <Section title="Captain" hint={c.version ? `Version ${c.version}` : 'A development build'}
+      actions={<>
+        {admin && <a className="btn btn-sm" href={href('settings')}>Settings</a>}
+        <a className="btn btn-sm" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
+      </>}>
       <dl className="facts">
         <dt>Scanner</dt><dd>Trivy {c.trivy || <span className="muted">version unknown</span>}</dd>
         <dt>Patcher</dt><dd>copa {c.copa || <span className="muted">version unknown</span>}</dd>
         <dt>Runtime</dt><dd>Node {c.node}</dd>
         <dt>Data</dt><dd><code>{c.dataDir}</code></dd>
       </dl>
-    </section>
+    </Section>
   );
 }
 
 function RestoreDialog({ summary, onRestore, onClose, busy, error }) {
-  const ref = useRef(null);
-  useFocusTrap(ref);
-  useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !busy) onClose(); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [busy, onClose]);
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Restore a backup" ref={ref}>
-        <div className="modal-head">
-          <h2>Restore a backup</h2>
-          <button className="ghost" onClick={onClose} disabled={busy}>Close</button>
-        </div>
-        <div className="modal-body">
-          {!summary.ok ? <p className="banner" role="alert">{summary.error}</p> : (
-            <>
-              <p>
-                From {summary.createdAt ? new Date(summary.createdAt).toLocaleString() : 'an unknown date'}. It replaces Captain’s own records with the backup’s:
-              </p>
-              <ul className="restore-files">
-                {summary.files.map((f) => (
-                  <li key={f.name}><b>{f.label}</b> <span className="muted small">{f.items} {f.items === 1 ? 'entry' : 'entries'} · <code>{f.name}</code></span></li>
-                ))}
-              </ul>
-              {summary.ignored.length > 0 && <p className="muted small">Ignored, not Captain state: {summary.ignored.join(', ')}.</p>}
-              <p className="muted small">
-                Containers, images and compose files are not touched. Records missing from the backup stay as they are.
-                Captain needs a restart afterwards to load them. <a href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download the current state first</a>.
-              </p>
-            </>
-          )}
-          {error && <p className="banner" role="alert">{error}</p>}
-        </div>
-        <div className="modal-foot">
-          <span />
-          <div className="confirm-actions">
-            <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-            <button className="danger-btn" disabled={!summary.ok || busy} onClick={onRestore}>{busy ? 'Restoring…' : 'Replace Captain’s records'}</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <Dialog label="Restore a backup" busy={busy} onClose={onClose} foot={<>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-danger" disabled={!summary.ok || busy} onClick={onRestore}>{busy ? 'Restoring…' : 'Replace Captain’s records'}</button>
+    </>}>
+      {!summary.ok ? <p className="banner" role="alert">{summary.error}</p> : (
+        <>
+          <p>
+            From {summary.createdAt ? new Date(summary.createdAt).toLocaleString() : 'an unknown date'}. It replaces Captain’s own records with the backup’s:
+          </p>
+          <ul className="restore-files">
+            {summary.files.map((f) => (
+              <li key={f.name}><b>{f.label}</b> <span className="muted small">{f.items} {f.items === 1 ? 'entry' : 'entries'} · <code>{f.name}</code></span></li>
+            ))}
+          </ul>
+          {summary.ignored.length > 0 && <p className="muted small">Ignored, not Captain state: {summary.ignored.join(', ')}.</p>}
+          <p className="muted small">
+            Containers, images and compose files are not touched. Records missing from the backup stay as they are.
+            Captain needs a restart afterwards to load them. <a href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download the current state first</a>.
+          </p>
+        </>
+      )}
+      {error && <p className="banner" role="alert">{error}</p>}
+    </Dialog>
   );
 }
 
@@ -164,15 +147,14 @@ function Backup() {
   };
 
   return (
-    <section className="panel">
-      <div className="panel-head"><h2>Backup</h2><span className="muted small">Captain’s own records, as one JSON file</span></div>
-      <p className="small">
+    <Section title="Backup" hint="Captain’s own records, as one JSON file.">
+      <p>
         Scan results, patch records, deploy records, the security score history, review notes and actions.
         Passwords, tokens and the Trivy database are never included.
       </p>
       <div className="backup-actions">
-        <a className="btn-link" href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download backup</a>
-        <button className="ghost" disabled={Boolean(blocked)} title={blocked} onClick={() => input.current?.click()}>Restore…</button>
+        <a className="btn" href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download backup</a>
+        <button className="btn" disabled={Boolean(blocked)} title={blocked} onClick={() => input.current?.click()}>Restore…</button>
         <input ref={input} type="file" accept="application/json,.json" hidden onChange={pick} />
       </div>
       {done && (
@@ -182,7 +164,7 @@ function Backup() {
       )}
       <p className="muted small">To move Captain to another host with everything, copy its data volume while it is stopped: see <code>docs/backup.md</code>.</p>
       {summary && <RestoreDialog summary={summary} busy={busy} error={error} onRestore={restore} onClose={() => { setSummary(null); setError(''); }} />}
-    </section>
+    </Section>
   );
 }
 
@@ -295,16 +277,6 @@ export default function SystemPage({ tab, readOnly, onUnauthorized, focus, group
   }
   return (
     <>
-      <section className="panel strip-panel">
-        <StatStrip items={[
-          { label: 'Docker', value: d.version, hint: d.storageDriver },
-          { label: 'Containers', value: <>{d.running}<small> / {d.containers}</small></>, hint: 'running' },
-          { label: 'Images', value: d.images },
-          disk && { label: 'Docker disk', value: fmtBytes(disk.used) },
-          disk?.free != null && { label: 'Free', value: fmtBytes(disk.free), tone: disk.low ? 'bad' : undefined, hint: disk.low ? 'below MIN_FREE_DISK_MB' : 'for Captain’s data' },
-          { label: 'Captain', to: href('system', 'captain'), value: captain.version || 'dev' },
-        ]} />
-      </section>
       <div className="sys-grid">
         <div className="sys-col"><Disk disk={disk} readOnly={readOnly} onCleanup={() => setCleanup(true)} /></div>
         <div className="sys-col"><Docker d={d} /></div>

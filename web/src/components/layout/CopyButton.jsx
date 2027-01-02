@@ -26,5 +26,5 @@ export default function CopyButton({ text, label = 'Copy' }) {
     try { await copyText(text); setState('Copied'); } catch { setState('Select and copy it'); }
     setTimeout(() => setState(''), 1600);
   };
-  return <button type="button" className="ghost small-btn" aria-live="polite" onClick={copy}>{state || label}</button>;
+  return <button type="button" className="btn btn-sm" aria-live="polite" onClick={copy}>{state || label}</button>;
 }

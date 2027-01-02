@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, UnauthorizedError } from '../../api.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import Dialog from '../layout/Dialog.jsx';
+import Section from '../layout/Section.jsx';
+import Switch from '../layout/Switch.jsx';
+import Field from './Field.jsx';
 import { ReviewDiff } from '../compose/ComposeEditor.jsx';
 import {
   BIND_CHOICES, addressFor, containerBody, containerDirty, containerForm, stacksSummary,
@@ -12,88 +15,95 @@ const GIVE_UP_MS = 5 * 60_000;
 // can't see the host's addresses.
 const withHost = (body) => ({ ...body, browserHost: window.location.hostname });
 
-/** Port, address, mounted projects, stacks folder and compose editing: shared with the setup wizard. */
-export function ContainerFields({ info, form, setForm, disabled, only = null }) {
+const MODES = [['auto', 'All found'], ['chosen', 'Only these'], ['none', 'None']];
+
+function Projects({ info, form, set, disabled }) {
   const [adding, setAdding] = useState('');
-  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const show = (k) => !only || only.includes(k);
   const known = [...new Set([...info.detected, ...form.chosen])].sort();
   const toggle = (d) => set({ chosen: form.chosen.includes(d) ? form.chosen.filter((x) => x !== d) : [...form.chosen, d] });
+  const add = (e) => {
+    e.preventDefault();
+    const d = adding.trim().replace(/\/+$/, '');
+    if (d && !form.chosen.includes(d)) set({ chosen: [...form.chosen, d] });
+    setAdding('');
+  };
   return (
-    <div className="cfg-fields">
+    <>
+      <div className="seg plain" role="group" aria-label="Projects">
+        {MODES.map(([k, label]) => (
+          <button key={k} type="button" className={form.stacksMode === k ? 'active' : ''} aria-pressed={form.stacksMode === k}
+            disabled={disabled} onClick={() => set({ stacksMode: k })}>{label}</button>
+        ))}
+      </div>
+      {form.stacksMode === 'auto' && (
+        info.detected.length ? (
+          <>
+            <ul className="cfg-list">{info.detected.map((d) => <li key={d}><code>{d}</code></li>)}</ul>
+            <p className="muted small">Projects added later are picked up when these settings are applied again.</p>
+          </>
+        ) : <p className="muted small">No compose projects found yet.</p>
+      )}
+      {form.stacksMode === 'chosen' && (
+        <div className="cfg-list">
+          {known.map((d) => (
+            <label key={d}>
+              <input type="checkbox" checked={form.chosen.includes(d)} disabled={disabled} onChange={() => toggle(d)} />
+              <code>{d}</code>{!info.detected.includes(d) && <span className="muted small">no containers now</span>}
+            </label>
+          ))}
+          <form className="cfg-add" onSubmit={add}>
+            <input placeholder="/path/to/project" value={adding} disabled={disabled} onChange={(e) => setAdding(e.target.value)} aria-label="Add a folder" />
+            <button className="btn" type="submit" disabled={disabled || !adding.trim()}>Add</button>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Port, address, mounted projects, stacks folder and compose editing: shared with the setup wizard. */
+export function ContainerFields({ info, form, setForm, disabled, only = null }) {
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const show = (k) => !only || only.includes(k);
+  return (
+    <>
       {show('address') && (
         <>
-          <label className="cfg-field">
-            <span>Port <span className="muted small">on the host</span></span>
-            <input type="number" min={1} max={65535} className="num" value={form.port} disabled={disabled}
+          <Field id="cfg-port" label="Port" help="On the host.">
+            <input id="cfg-port" type="number" min={1} max={65535} className="num" value={form.port} disabled={disabled}
               onChange={(e) => set({ port: e.target.value })} />
-          </label>
-          <div className="cfg-field">
-            <span>Listen on</span>
-            <select value={form.bindChoice} disabled={disabled} onChange={(e) => set({ bindChoice: e.target.value })} aria-label="Listen on">
+          </Field>
+          <Field id="cfg-bind" label="Listen on" help="The host’s addresses Captain answers on.">
+            <select id="cfg-bind" value={form.bindChoice} disabled={disabled} onChange={(e) => set({ bindChoice: e.target.value })}>
               {BIND_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             </select>
             {form.bindChoice === 'custom' && (
               <input placeholder="for example 192.168.1.10" value={form.bindCustom} disabled={disabled}
                 onChange={(e) => set({ bindCustom: e.target.value })} aria-label="Address to listen on" />
             )}
-          </div>
-          <label className="cfg-check">
-            <input type="checkbox" checked={form.https} disabled={disabled} onChange={(e) => set({ https: e.target.checked })} />
-            Serve HTTPS with Captain’s own certificate <span className="muted small">(browsers ask once to trust it: see Access)</span>
-          </label>
+          </Field>
+          <Field id="cfg-https" label="Serve HTTPS" flip help="With Captain’s own certificate. Browsers ask once to trust it: see Access.">
+            <Switch id="cfg-https" checked={form.https} disabled={disabled} onChange={(https) => set({ https })} />
+          </Field>
         </>
       )}
       {show('projects') && (
-        <div className="cfg-field cfg-projects">
-          <span>Projects Captain can see <span className="muted small">their folders are mounted into Captain, so it can rebuild them</span></span>
-          <div className="seg plain" role="group" aria-label="Projects">
-            {[['auto', 'Every project found'], ['chosen', 'Only these'], ['none', 'None']].map(([k, label]) => (
-              <button key={k} type="button" className={form.stacksMode === k ? 'active' : ''} aria-pressed={form.stacksMode === k}
-                disabled={disabled} onClick={() => set({ stacksMode: k })}>{label}</button>
-            ))}
-          </div>
-          {form.stacksMode === 'auto' && (
-            <p className="muted small">
-              {info.detected.length ? <>Now: {info.detected.map((d) => <code key={d}>{d}</code>).reduce((a, b) => [a, ', ', b])}. Projects added later are picked up when these settings are applied again.</> : 'No compose projects found yet.'}
-            </p>
-          )}
-          {form.stacksMode === 'chosen' && (
-            <div className="cfg-list">
-              {known.map((d) => (
-                <label key={d} className="cfg-check">
-                  <input type="checkbox" checked={form.chosen.includes(d)} disabled={disabled} onChange={() => toggle(d)} />
-                  <code>{d}</code>{!info.detected.includes(d) && <span className="muted small">no containers now</span>}
-                </label>
-              ))}
-              <form className="cfg-add" onSubmit={(e) => {
-                e.preventDefault();
-                const d = adding.trim().replace(/\/+$/, '');
-                if (d && !form.chosen.includes(d)) set({ chosen: [...form.chosen, d] });
-                setAdding('');
-              }}>
-                <input placeholder="/path/to/project" value={adding} disabled={disabled} onChange={(e) => setAdding(e.target.value)} aria-label="Add a folder" />
-                <button className="ghost small-btn" type="submit" disabled={disabled || !adding.trim()}>Add</button>
-              </form>
-            </div>
-          )}
-        </div>
+        <Field label="Projects Captain can see" help="Their folders are mounted into Captain, so it can rebuild them.">
+          <Projects info={info} form={form} set={set} disabled={disabled} />
+        </Field>
       )}
       {show('stacks') && (
         <>
-          <label className="cfg-field">
-            <span>Stacks folder <span className="muted small">where the Compose page creates new projects; empty: none</span></span>
-            <input className="wide" placeholder="/srv/stacks" value={form.composeRoot} disabled={disabled}
+          <Field id="cfg-root" label="Stacks folder" help="Where the Compose page creates new projects. Empty: none.">
+            <input id="cfg-root" className="wide" placeholder="/srv/stacks" value={form.composeRoot} disabled={disabled}
               onChange={(e) => set({ composeRoot: e.target.value })} />
-          </label>
-          <label className="cfg-check">
-            <input type="checkbox" checked={form.composeEdit} disabled={disabled || info.config.readOnly}
-              onChange={(e) => set({ composeEdit: e.target.checked })} />
-            Let Captain edit compose files and create projects <span className="muted small">(mounts the folders writable)</span>
-          </label>
+          </Field>
+          <Field id="cfg-edit" label="Edit compose files and create projects" flip help="Mounts the folders writable.">
+            <Switch id="cfg-edit" checked={form.composeEdit} disabled={disabled || info.config.readOnly} onChange={(composeEdit) => set({ composeEdit })} />
+          </Field>
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -115,8 +125,8 @@ export function ReviewContainer({ body, onClose, onStarted, demo }) {
   const next = p && addressFor({ protocol: window.location.protocol, hostname: window.location.hostname, ...p.to });
   return (
     <Dialog label="Review Captain’s new container settings" wide busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button onClick={apply} disabled={!p || p.nothing || busy}>{busy ? 'Starting…' : 'Apply and restart Captain'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" onClick={apply} disabled={!p || p.nothing || busy}>{busy ? 'Starting…' : 'Apply and restart Captain'}</button>
     </>}>
       {!p && !error && <p className="muted">Working out the change…</p>}
       {p && (
@@ -136,7 +146,7 @@ export function ReviewContainer({ body, onClose, onStarted, demo }) {
                   otherwise Captain goes back to the current settings by itself, so a wrong address can’t lock you out.
                 </p>
               )}
-              <h3 className="small">Compose file</h3>
+              <div className="group-head"><h3>Compose file</h3></div>
               {p.before === p.after
                 ? <p className="muted small">Stays as it is: it reads the port and address from <code>.env</code>.</p>
                 : <ReviewDiff before={p.before} after={p.after} />}
@@ -183,7 +193,7 @@ export function FollowRestart({ started, onDone, onUnauthorized }) {
       {phase === 'confirm' && <p>Applied. Confirm the new address in the banner at the top within 3 minutes.</p>}
       {phase === 'failed' && <p className="banner">The new settings didn’t work: {result?.detail || 'see Activity'}. The previous ones are back.</p>}
       {phase === 'lost' && <p className="banner">Captain hasn’t answered for 5 minutes. On the host, <code>docker ps -a</code> and <code>docker logs captain-self-update</code> show what happened.</p>}
-      {phase !== 'restarting' && <button className="ghost small-btn" onClick={onDone}>Close</button>}
+      {phase !== 'restarting' && <button className="btn btn-sm" onClick={onDone}>Close</button>}
     </div>
   );
 }
@@ -210,15 +220,12 @@ export default function ContainerPanel({ readOnly, demo, onUnauthorized, onAppli
 
   const blocked = readOnly || Boolean(info?.confirm) || info?.applying;
   return (
-    <section className="panel" id="settings-container">
-      <div className="panel-head">
-        <h2>Captain’s container</h2>
-        <span className="muted small">fixed when Captain’s container is made: applying them restarts Captain</span>
-      </div>
+    <div id="settings-container">
+    <Section title="Captain’s container" className="set-sec" hint="Fixed when Captain’s container is made, so applying a change restarts Captain.">
       {error && <p className="banner" role="alert">{error}</p>}
-      {!info && !error && <p className="muted small">Loading…</p>}
+      {!info && !error && <p className="muted">Loading…</p>}
       {info && !info.available && (
-        <p className="small">{info.reason} Edit <code>PORT</code>, <code>BIND</code>, <code>STACKS</code> and <code>COMPOSE_ROOT</code> in Captain’s <code>.env</code> and run <code>install.sh</code> again, or change the compose file by hand.</p>
+        <p>{info.reason} Edit <code>PORT</code>, <code>BIND</code>, <code>STACKS</code> and <code>COMPOSE_ROOT</code> in Captain’s <code>.env</code> and run <code>install.sh</code> again, or change the compose file by hand.</p>
       )}
       {info?.available && form && (
         <>
@@ -232,8 +239,8 @@ export default function ContainerPanel({ readOnly, demo, onUnauthorized, onAppli
             <FollowRestart started={started} onUnauthorized={onUnauthorized} onDone={() => { setStarted(null); load(); onApplied?.(); }} />
           ) : (
             <div className="cfg-actions">
-              <button className="ghost" disabled={!containerDirty(form, info.config, info.detected)} onClick={() => setForm(containerForm(info.config, info.detected))}>Discard</button>
-              <button disabled={blocked || !containerDirty(form, info.config, info.detected)} onClick={() => setReview(containerBody(form))}>Review change…</button>
+              <button className="btn" disabled={!containerDirty(form, info.config, info.detected)} onClick={() => setForm(containerForm(info.config, info.detected))}>Discard</button>
+              <button className="btn btn-main" disabled={blocked || !containerDirty(form, info.config, info.detected)} onClick={() => setReview(containerBody(form))}>Review change…</button>
             </div>
           )}
           {info.lastResult && !started && (
@@ -251,6 +258,7 @@ export default function ContainerPanel({ readOnly, demo, onUnauthorized, onAppli
             onApplied?.();
           }} />
       )}
-    </section>
+    </Section>
+    </div>
   );
 }

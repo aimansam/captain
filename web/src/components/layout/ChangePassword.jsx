@@ -23,15 +23,15 @@ export default function ChangePassword({ user, onClose }) {
   };
   if (done) {
     return (
-      <Dialog label="Change your password" onClose={onClose} foot={<button onClick={onClose}>Done</button>}>
+      <Dialog label="Change your password" onClose={onClose} foot={<button className="btn btn-main" onClick={onClose}>Done</button>}>
         <p className="ok-text" role="status">Password changed. Your other browsers have to sign in again.</p>
       </Dialog>
     );
   }
   return (
     <Dialog label="Change your password" busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button type="submit" form="change-password" disabled={busy || !current || next.length < 8 || next !== again}>{busy ? 'Saving…' : 'Change password'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" type="submit" form="change-password" disabled={busy || !current || next.length < 8 || next !== again}>{busy ? 'Saving…' : 'Change password'}</button>
     </>}>
       <form id="change-password" className="user-form" onSubmit={submit}>
         <p className="small">You’re signed in as <b>{user}</b>. Changing the password signs you out everywhere else.</p>

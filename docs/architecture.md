@@ -74,6 +74,12 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 ```
 web/src/
   main.jsx / App.jsx         entry + shell
+  app.css                    the stylesheet: Tailwind CSS + daisyUI, theme.css (colours, shared
+                             with the website), base.css (elements, text), controls.css (buttons,
+                             fields, pills, rows, windows), shell.css (menu, top bar, containers),
+                             security.css (Security and Patch), compose.css (Compose, Ports,
+                             Cleanup), system.css (System, Settings, setup wizard),
+                             auth.css (sign-in)
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
                              search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
                              containerState.js, updates.js, access.js (what the signed-in role may do)
@@ -81,10 +87,11 @@ web/src/
                              useRowNav, useUpdateStatus, useAccess
   components/
     layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, SearchPalette, Icons, Login,
-                             ThemeToggle
+                             AccountMenu, Choice, ThemeToggle, TextSize, Dialog,
+                             Section, CopyButton
     containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
                              RebuildModal, ContainerDrawer, LogView
-    security/                SecurityView, SecurityOverview, ConfigChecks,
+    security/                SecurityView, SecurityOverview, Score, ConfigChecks,
                              Vulnerabilities, ImageRow, SeverityTally, ImageBits,
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              AppliedNote, Remedy, Changes
@@ -96,7 +103,8 @@ web/src/
                              Captain with updates and backup, Activity),
                              UpdatePanel (updating Captain itself, automatic switch)
     deploy/                  Updates (advisory update list), UpdateHistory
-                             (RecentActions for System → Activity)
+                             (RecentActions for System → Activity; its Action
+                             row is also the Patch page's history)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
     compose/                 ComposeProjects (Compose tab: list, new project, delete),
                              ComposeEditor (view, edit, review diff, history/restore),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ago, api } from '../../api.js';
+import { api } from '../../api.js';
 import { appPatchedRef } from '../../patchedRef.js';
 import {
   appPatchable, hasUpdate, osPatchable, patchBlocked, patchFixes, patchGroups, patchSource, patchStage, staleUpstream,
@@ -8,37 +8,16 @@ import { useAccess } from '../../hooks/useAccess.js';
 import { useSecurity } from '../../hooks/useSecurity.js';
 import { go, href } from '../../router.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
+import { Action } from '../deploy/UpdateHistory.jsx';
 import FilterChips from '../layout/FilterChips.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
-import { Counts, Exposure, imageName } from '../security/ImageBits.jsx';
+import Section from '../layout/Section.jsx';
+import { Counts, ImageName, imageName } from '../security/ImageBits.jsx';
 import PatchDrawer from './PatchDrawer.jsx';
 
 const HISTORY_KINDS = new Set(['patch', 'apply', 'revert']);
-
-function Name({ i, onOpen }) {
-  return (
-    <div className="cell img-name">
-      <div className="title">
-        <button className="link name-btn" title={i.imageId} onClick={() => onOpen(i)}>{imageName(i)}</button>
-        <Exposure e={i.exposure} />
-      </div>
-      <div className="sub">{i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`}</div>
-    </div>
-  );
-}
-
-function Section({ title, hint, children, actions }) {
-  return (
-    <section className="panel">
-      <div className="panel-head">
-        <h2>{title}</h2>
-        {hint && <span className="muted small">{hint}</span>}
-        {actions}
-      </div>
-      {children}
-    </section>
-  );
-}
+// What went wrong, apart from what only waits to be done.
+const BROKEN = new Set(['failed', 'switch', 'app']);
 
 /** Everything about patching images: what needs attention, can be patched, is running, is in use. */
 export default function PatchPage({ readOnly, imageId, view: linkedView }) {
@@ -139,28 +118,24 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
             ['blocked', 'Can’t patch', g.blocked.length],
           ]}
         />
-        <span className="muted small">
-          {fixable} fixable {fixable === 1 ? 'finding' : 'findings'} across {g.patchable.length} patchable {g.patchable.length === 1 ? 'image' : 'images'}
-        </span>
       </div>
       {notice && <p className="muted small" role="status">{notice}</p>}
 
       {show('attention') && (
-        <Section title="Needs attention" hint="stale patches, failed jobs and unfinished switches">
+        <Section title="Needs attention" count={g.attention.length} hint="Stale patches, failed jobs and unfinished switches.">
           {g.attention.map(({ image: i, kind, text }) => (
             <div key={`${i.imageId}|${kind}`} className={`prow attn ${busyRow(i) ? 'busy' : ''}`}>
-              <span className={`attn-dot ${kind}`} />
-              <Name i={i} onOpen={open} />
-              <span className="small attn-text">{text}</span>
+              <ImageName image={i} onOpen={open} />
+              <span className={`small attn-text ${BROKEN.has(kind) ? 'bad-text' : ''}`}>{text}</span>
               <div className="cell actions">
-                {!readOnly && kind === 'stale' && hasUpdate(i) && <a className="btn-link small-btn" href={href('security', 'vulns', i.imageId)}>Update</a>}
-                {!readOnly && kind === 'stale' && <button className="ghost small-btn" onClick={() => patchOne(i, true)}>Re-patch</button>}
-                {!readOnly && kind === 'stale' && <button className="ghost small-btn" onClick={() => revertOne(i)}>Revert</button>}
-                {!readOnly && kind === 'recreate' && <button className="small-btn" onClick={() => switchOne(i)}>Retry recreate</button>}
-                {!readOnly && kind === 'failed' && <button className="small-btn" onClick={() => patchOne(i)}>Patch again</button>}
-                {!readOnly && ['switch', 'ready'].includes(kind) && <button className="small-btn" onClick={() => switchOne(i)}>Switch to it</button>}
+                {!readOnly && kind === 'stale' && hasUpdate(i) && <a className="btn btn-main btn-sm" href={href('security', 'vulns', i.imageId)}>Update</a>}
+                {!readOnly && kind === 'stale' && <button className="btn btn-sm" onClick={() => patchOne(i, true)}>Re-patch</button>}
+                {!readOnly && kind === 'stale' && <button className="btn btn-sm" onClick={() => revertOne(i)}>Revert</button>}
+                {!readOnly && kind === 'recreate' && <button className="btn btn-main btn-sm" onClick={() => switchOne(i)}>Retry recreate</button>}
+                {!readOnly && kind === 'failed' && <button className="btn btn-main btn-sm" onClick={() => patchOne(i)}>Patch again</button>}
+                {!readOnly && ['switch', 'ready'].includes(kind) && <button className="btn btn-main btn-sm" onClick={() => switchOne(i)}>Switch to it</button>}
                 {['failed', 'switch'].includes(kind) && logLink(i.patch?.result?.jobId, `Patch ${imageName(i)}`)}
-                <button className="ghost small-btn" onClick={() => open(i)}>Details</button>
+                <button className="btn btn-sm" onClick={() => open(i)}>Details</button>
               </div>
             </div>
           ))}
@@ -169,15 +144,15 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
 
       {show('patchable') && (
         <Section
-          title="Patchable"
-          hint="system packages with copa, app libraries with a build; the original image is kept"
+          title="Patchable" count={g.patchable.length}
+          hint={`${fixable} ${fixable === 1 ? 'finding' : 'findings'} a patch can fix: system packages with copa, app libraries with a build. The original image is kept.`}
           actions={!readOnly && (
             <>
               <label className="opt inline small" title="Retag each patched copy onto the image's tag and recreate its containers">
                 <input type="checkbox" checked={autoSwitch} onChange={() => setAutoSwitch(!autoSwitch)} />
                 Switch automatically
               </label>
-              <button disabled={!picked.size} onClick={patchPicked}>Patch selected{picked.size ? ` (${picked.size})` : ''}</button>
+              <button className="btn btn-main" disabled={!picked.size} onClick={patchPicked}>Patch selected{picked.size ? ` (${picked.size})` : ''}</button>
             </>
           )}
         >
@@ -186,25 +161,25 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
               ? <input type="checkbox" aria-label="Select every patchable image" checked={allPicked}
                 onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((i) => i.imageId)))} />
               : <span />}
-            <span>Image</span><span>System</span><span>App</span><span>Findings</span><span>Note</span><span />
+            <span>Image</span><span>Findings</span><span>System</span><span>App</span><span>Newer image</span><span />
           </div>
           {g.patchable.map((i) => (
             <div key={i.imageId} className={`prow ptable ${busyRow(i) ? 'busy' : ''}`}>
               {!readOnly
                 ? <input type="checkbox" aria-label={`Select ${imageName(i)}`} checked={picked.has(i.imageId)} onChange={() => toggle(i.imageId)} />
                 : <span />}
-              <Name i={i} onOpen={open} />
+              <ImageName image={i} onOpen={open} />
+              <Counts counts={i.counts} />
               <span className="num c-sys" data-label="System">{osPatchable(i) ? i.patch.plan.fixable : '—'}</span>
               <span className="num c-app" data-label="App">{appPatchable(i) ? i.patch.appPlan.fixable : '—'}</span>
-              <Counts counts={i.counts} />
-              <span className="small c-note">
+              <span className="small c-note" data-label="Newer image">
                 {hasUpdate(i)
                   ? <a href={href('security', 'vulns', i.imageId)} className="fix-link" title="A newer upstream image is the supported fix; patch only if you can't update yet">
                     <span className="fix-chip on">Update available</span></a>
-                  : <span className="muted">no newer image</span>}
+                  : <span className="muted">none</span>}
               </span>
               <div className="cell actions">
-                {!readOnly && <button className="ghost small-btn" disabled={busyRow(i)} onClick={() => patchOne(i)}>Patch</button>}
+                {!readOnly && <button className="btn btn-sm" disabled={busyRow(i)} onClick={() => patchOne(i)}>Patch</button>}
                 <RowMenu label={`More for ${imageName(i)}`} items={[
                   { label: 'Details', onSelect: () => open(i) },
                   { label: 'Image page', href: href('security', 'vulns', i.imageId) },
@@ -217,12 +192,11 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
       )}
 
       {show('progress') && (
-        <Section title="In progress" hint="one image at a time">
+        <Section title="In progress" count={g.progress.length} hint="One image at a time.">
           {g.progress.map((i) => (
             <div key={i.imageId} className="prow attn">
-              <span className="spinner" />
-              <Name i={i} onOpen={open} />
-              <span className="small attn-text">{patchStage(i)}{i.patch?.result?.output && <> into <code>{i.patch.result.output}</code></>}</span>
+              <ImageName image={i} onOpen={open} />
+              <span className="small attn-text"><span className="spinner" /> {patchStage(i)}{i.patch?.result?.output && <> into <code>{i.patch.result.output}</code></>}</span>
               <div className="cell actions">{logLink(i.patch?.result?.jobId, `Patch ${imageName(i)}`)}</div>
             </div>
           ))}
@@ -230,7 +204,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
       )}
 
       {show('patched') && (
-        <Section title="Patched copies in use" hint="the original is kept, so each can be reverted">
+        <Section title="Patched copies in use" count={g.patched.length} hint="The original is kept, so each can be reverted.">
           <div className="prow ptable-head patched" aria-hidden="true">
             <span>Image</span><span>Patched copy</span><span>Source</span><span>Age</span><span>Status</span><span />
           </div>
@@ -240,7 +214,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
             const stale = s.expired || newer;
             return (
               <div key={i.imageId} className={`prow ptable patched ${busyRow(i) ? 'busy' : ''}`}>
-                <Name i={i} onOpen={open} />
+                <ImageName image={i} onOpen={open} />
                 <code className="small trunc c-copy" title={i.patch?.result?.output || appPatchedRef(i.ref || i.tags[0])}>
                   {i.patch?.result?.output || appPatchedRef(i.ref || i.tags[0])}
                 </code>
@@ -265,15 +239,14 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
       )}
 
       {show('blocked') && (
-        <Section title="Can’t patch" hint="fixable findings that a patch here can't reach">
+        <Section title="Can’t patch" count={g.blocked.length} hint="Fixable findings that a patch here can’t reach.">
           {g.blocked.map((i) => (
             <div key={i.imageId} className="prow attn">
-              <span className="attn-dot" />
-              <Name i={i} onOpen={open} />
+              <ImageName image={i} onOpen={open} />
               <span className="small attn-text muted">{patchBlocked(i)}</span>
               <div className="cell actions">
-                {hasUpdate(i) && <a className="btn-link small-btn" href={href('security', 'vulns', i.imageId)}>Update</a>}
-                <button className="ghost small-btn" onClick={() => open(i)}>Details</button>
+                {hasUpdate(i) && <a className="btn btn-main btn-sm" href={href('security', 'vulns', i.imageId)}>Update</a>}
+                <button className="btn btn-sm" onClick={() => open(i)}>Details</button>
               </div>
             </div>
           ))}
@@ -293,18 +266,10 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
       )}
 
       {view === 'all' && history?.length > 0 && (
-        <Section title="History" hint="patches, switches and reverts">
-          <div className="action-list">
-            {history.map((a) => (
-              <div key={a.id} className="action-row">
-                <span className="tag">{a.kind}</span>
-                <span className="small"><b>{a.target}</b>{a.detail ? ` · ${a.detail}` : ''}</span>
-                <span className={`small ${a.status === 'done' ? 'ok-text' : ['running', 'queued'].includes(a.status) ? 'muted' : 'err-text'}`}>{a.status}</span>
-                <span className="muted small">{ago(a.at)}{a.by && ` · by ${a.by}`}</span>
-                {logLink(a.jobId, `${a.kind} ${a.target}`)}
-              </div>
-            ))}
-          </div>
+        <Section title="History" hint="Patches, switches and reverts.">
+          <ul className="acts">
+            {history.map((a) => <Action key={a.id} a={a} onLog={({ jobId, title }) => setLog({ jobId, title })} />)}
+          </ul>
         </Section>
       )}
 

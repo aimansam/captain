@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Choice from './Choice.jsx';
 import { Monitor, Moon, Sun } from './Icons.jsx';
 
 const KEY = 'captain-theme';
@@ -24,6 +25,16 @@ function apply(theme) {
   } catch { /* storage unavailable: the choice just won't persist */ }
 }
 
+/** The three choices side by side, for the account menu. */
+export function ThemeChoice() {
+  const [theme, setTheme] = useState(read);
+  return (
+    <Choice label="Theme" value={theme} onChange={(t) => { apply(t); setTheme(t); }}
+      options={[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]} />
+  );
+}
+
+/** One button that goes through them, for the sign-in page. */
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(read);
   const Icon = ICONS[theme];
@@ -36,7 +47,7 @@ export default function ThemeToggle() {
   };
 
   return (
-    <button className="ghost icon theme-toggle" title={label} aria-label={label} onClick={next}>
+    <button className="btn btn-icon theme-toggle" title={label} aria-label={label} onClick={next}>
       <Icon />
     </button>
   );

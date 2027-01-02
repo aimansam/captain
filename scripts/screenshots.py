@@ -250,7 +250,7 @@ def demo_gif(browser):
 
     # 2. vulnerability scan: mid-scan, then the CVE list
     sec(page, "Vulnerabilities")
-    page.wait_for_selector(".irow")
+    page.wait_for_selector(".irow:not(.irow-head)")
     web = page.locator('.irow:has(.img-link:text-is("acme/shop-web:2.4.1"))')
     web.locator(".actions button").last.click()
     page.wait_for_selector(".spinner")
@@ -298,17 +298,17 @@ def social_preview(browser):
     font = data_uri(WEB / "src/assets/fonts/InterVariable.woff2", "font/woff2")
     html = f"""<html><head><style>
       @font-face {{ font-family: Inter; src: url({font}) format("woff2"); font-weight: 100 900; }}
-      body {{ margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative; color: #e6edf3;
-        background: linear-gradient(135deg, #0d1117 0%, #12233f 100%); font-family: Inter, sans-serif; }}
+      body {{ margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative; color: #ffffff;
+        background: #000000; font-family: Inter, sans-serif; }}
       .text {{ position: absolute; left: 64px; top: 0; width: 530px; height: 640px;
         display: flex; flex-direction: column; justify-content: center; }}
       .brand {{ display: flex; align-items: center; gap: 20px; font-size: 76px; font-weight: 750; letter-spacing: -2.5px; }}
       .brand img {{ width: 84px; height: 84px; }}
       .head {{ font-size: 38px; line-height: 1.2; font-weight: 650; letter-spacing: -.8px; margin-top: 30px; }}
-      .sub {{ font-size: 25px; line-height: 1.4; color: #a9bbd3; margin-top: 18px; }}
-      .url {{ font-size: 24px; font-weight: 600; color: #60a5fa; margin-top: 32px; }}
+      .sub {{ font-size: 25px; line-height: 1.4; color: #a3a3a3; margin-top: 18px; }}
+      .url {{ font-size: 24px; font-weight: 600; color: #8badff; margin-top: 32px; }}
       .shot {{ position: absolute; left: 650px; top: 76px; width: 1100px; border-radius: 14px;
-        border: 1px solid #2a313c; box-shadow: 0 30px 80px rgba(0, 0, 0, .6); }}
+        border: 1px solid #3a3a3a; }}
       </style></head><body>
       <div class="text">
         <div class="brand"><img src="{logo}" alt="">Captain</div>
@@ -318,7 +318,7 @@ def social_preview(browser):
       </div>
       <img class="shot" src="{shot}" alt="">
       </body></html>"""
-    page = browser.new_page(viewport={"width": 1280, "height": 640})
+    page = browser.new_page(viewport={"width": 1280, "height": 640}, color_scheme="dark")  # the logo's white version
     page.set_content(html)
     page.evaluate("document.fonts.ready")
     if not page.evaluate("[...document.fonts].some((f) => f.status === 'loaded')"):

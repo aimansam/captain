@@ -7,6 +7,12 @@ import { Chevron } from '../layout/Icons.jsx';
 import { FixBlock, Text } from './Remedy.jsx';
 
 export const SEVERITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
+const GROUPS = [
+  ['high', 'High', 'Could let someone take over the host or your data. Fix these first.'],
+  ['medium', 'Medium', 'More open than it needs to be.'],
+  ['low', 'Low', 'Good practice: limits the damage when something else goes wrong.'],
+  ['accepted', 'Accepted', 'Nothing left open: the ignore label accepts these on every container listed.'],
+];
 
 // "5432, 80 accepted": what is open, then what the label already accepts.
 const detailOf = (c) => [c.detail, !c.ignored && c.accepted?.length > 0 && `${c.accepted.join(', ')} accepted`].filter(Boolean).join(' · ');
@@ -17,28 +23,29 @@ function CheckRow({ check, items, open, onToggle }) {
   const linked = useRef(open);
   useEffect(() => { if (linked.current) ref.current?.scrollIntoView({ block: 'center' }); }, []);
   const openCount = items.filter((c) => !c.ignored).length;
+  const names = items.map((c) => c.name);
 
   return (
     <div className="check" ref={ref}>
       <button className="check-head" aria-expanded={open} onClick={onToggle}>
         <Chevron open={open} />
-        <span className={`sev ${check.severity}`}>{SEVERITY_LABEL[check.severity]}</span>
         <b>{check.title}</b>
-        <span className="muted small">
-          {openCount} {openCount === 1 ? 'container' : 'containers'}
-          {items.length > openCount && `, ${items.length - openCount} accepted`}
+        <span className="check-on">
+          {names.length > 2
+            ? `${openCount || names.length} containers${openCount && names.length > openCount ? `, ${names.length - openCount} accepted` : ''}`
+            : names.join(', ')}
         </span>
       </button>
       {open && (
         <div className="check-body">
-          <p className="muted small"><Text>{check.why}</Text></p>
+          <p className="muted"><Text>{check.why}</Text></p>
           <ul className="check-items">
             {items.map((c) => (
               <li key={c.id}>
-                <span className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
-                  {c.name}{detailOf(c) && <span className="muted"> · {detailOf(c)}</span>}{c.ignored && ' · accepted'}
+                <span className="min-w-0 flex-1 wrap-anywhere" title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
+                  <b>{c.name}</b>{detailOf(c) && <span className="muted"> {detailOf(c)}</span>}{c.ignored && <span className="tag">accepted</span>}
                 </span>
-                <a className="btn-link ghost small-btn" href={href('security', 'config', check.check, c.name)}>
+                <a className="btn btn-sm" href={href('security', 'config', check.check, c.name)}>
                   {c.ignored ? 'Details' : 'Fix'}
                 </a>
               </li>
@@ -111,6 +118,7 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
     }))
     .filter((r) => r.items.length);
   const rows = rowsOf(false);
+  const groupOf = (r) => (r.items.every((x) => x.ignored) ? 'accepted' : r.check.severity);
   const stoppedRows = rowsOf(true);
   const stoppedCount = new Set(stoppedRows.flatMap((r) => r.items.map((x) => x.id))).size;
   const toggle = (k) => setOpen((s) => {
@@ -125,21 +133,12 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
 
   return (
     <>
-      <section className="panel daemon-line">
-        <h2>Docker daemon</h2>
-        <span className="muted small">{d.version}</span>
-        <span className={`chip ${d.seccomp ? 'good' : 'bad'}`}>seccomp {d.seccomp ? 'on' : 'off'}</span>
-        <span className={`chip ${d.apparmor ? 'good' : ''}`}>AppArmor {d.apparmor ? 'on' : 'off'}</span>
-        <span className={`chip ${d.rootless ? 'good' : ''}`}>{d.rootless ? 'rootless' : 'runs as root'}</span>
-        <span className="chip">{d.storageDriver}</span>
-        {d.cgroup && <span className="chip">cgroup {d.cgroup}</span>}
-      </section>
       {d.findings.map((f) => (
         <p key={f.title} className="banner">{f.title}. <Text>{f.fix}</Text></p>
       ))}
 
-      <section className="panel">
-        <div className="panel-head">
+      <section className="panel sec">
+        <div className="sec-head">
           <FilterChips
             label="Severity"
             value={sev}
@@ -152,24 +151,35 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
               ['accepted', 'Accepted', accepted],
             ]}
           />
-          <input className="mini-search" placeholder="Filter by container" aria-label="Filter by container" value={filter} onChange={(e) => onFilter(e.target.value)} />
-          <button className="ghost" onClick={load}>Re-check</button>
+          <div className="sec-actions">
+            <input className="w-50" placeholder="Filter by container" aria-label="Filter by container" value={filter} onChange={(e) => onFilter(e.target.value)} />
+            <button className="btn" onClick={load}>Re-check</button>
+          </div>
         </div>
         {data.checks.length === 0 && <p className="empty">No findings. Nice.</p>}
         {data.checks.length > 0 && rows.length === 0 && (
           <p className="empty">{stoppedRows.length > 0 ? 'Nothing on running containers.' : 'Nothing matches.'}</p>
         )}
-        {rows.map(({ check, items }) => (
-          <CheckRow key={check.check} check={check} items={items} open={open.has(check.check)} onToggle={() => toggle(check.check)} />
-        ))}
+        {GROUPS.map(([g, title, hint]) => {
+          const list = rows.filter((r) => groupOf(r) === g);
+          if (!list.length) return null;
+          return (
+            <div key={g} className="check-group">
+              <div className="group-head"><h2 className={`sev-h ${g}`}>{title}</h2><p>{hint}</p></div>
+              {list.map(({ check, items }) => (
+                <CheckRow key={check.check} check={check} items={items} open={open.has(check.check)} onToggle={() => toggle(check.check)} />
+              ))}
+            </div>
+          );
+        })}
       </section>
 
       {stoppedRows.length > 0 && (
-        <section className="panel stopped-checks">
+        <section className="panel sec stopped-checks">
           <button className="check-head" aria-expanded={stoppedOpen} onClick={() => setShowStopped(!stoppedOpen)} disabled={Boolean(q)}>
             <Chevron open={stoppedOpen} />
             <b>Stopped containers</b>
-            <span className="muted small">
+            <span className="check-on">
               {stoppedCount} {stoppedCount === 1 ? 'container' : 'containers'} with findings. They don’t count in the score until they run.
             </span>
           </button>
@@ -182,6 +192,20 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
           ))}
         </section>
       )}
+
+      <section className="panel sec daemon">
+        <h2>Docker daemon</h2>
+        <dl>
+          {[
+            ['Version', d.version],
+            ['Seccomp', d.seccomp ? 'on' : 'off', d.seccomp ? 'ok-text' : 'bad-text'],
+            ['AppArmor', d.apparmor ? 'on' : 'off', d.apparmor ? 'ok-text' : ''],
+            ['Runs as', d.rootless ? 'rootless' : 'root', d.rootless ? 'ok-text' : ''],
+            ['Storage', d.storageDriver],
+            d.cgroup && ['Cgroup', d.cgroup],
+          ].filter(Boolean).map(([k, v, tone]) => <div key={k}><dt>{k}</dt><dd className={tone}>{v}</dd></div>)}
+        </dl>
+      </section>
 
       {container && (drawerItem
         ? <FixDrawer check={drawerCheck} item={drawerItem} onClose={() => go('security', 'config', linkedCheck)} />

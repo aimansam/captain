@@ -28,14 +28,14 @@ export default function ProjectGroup({ name, isProject, readOnly, containers, st
           <Chevron open={open} />
           <h2>{isProject ? name : 'Standalone'}</h2>
         </button>
-        <span className={`pill ${running === containers.length ? 'ok' : running ? 'warn' : ''}`}>
-          {running}/{containers.length} running
+        <span className={`text-sm ${running && running < containers.length ? 'font-medium text-warn' : 'text-quiet'}`}>
+          {running === containers.length ? `${running} running` : running ? `${running} of ${containers.length} running` : 'stopped'}
         </span>
         {isProject && (
           <div className="actions">
-            {admin && <a className="btn-link ghost small-btn" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>}
+            {admin && <a className="btn btn-sm" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>}
             {!readOnly && canRebuild && (
-              <button className="ghost small-btn" disabled={busy} onClick={() => onRebuild(name)} title="Run docker compose up -d --build for this project">
+              <button className="btn btn-sm" disabled={busy} onClick={() => onRebuild(name)} title="Run docker compose up -d --build for this project">
                 <Layers /> Rebuild
               </button>
             )}

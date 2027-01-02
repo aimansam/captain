@@ -22,12 +22,12 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: blue
+      primary: black
       accent: blue
       toggle: { icon: material/weather-night, name: Dark theme }
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: blue
+      primary: black
       accent: blue
       toggle: { icon: material/weather-sunny, name: Light theme }
   features:

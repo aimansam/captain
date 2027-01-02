@@ -1,31 +1,23 @@
 import { alwaysOn, fieldValue, randomToken, sourceLabel } from '../../settings.js';
 import CopyButton from '../layout/CopyButton.jsx';
+import Section from '../layout/Section.jsx';
+import Switch from '../layout/Switch.jsx';
+import Field from './Field.jsx';
 
+/** Says where a value comes from when it isn't the default, with the way back for one set here. */
 function Source({ item, onReset, disabled }) {
-  const s = sourceLabel(item);
+  const from = sourceLabel(item);
+  const inEnv = item.envValue != null || item.envSet;
+  if (!from) return null;
   return (
     <span className="set-source">
-      <span className={`chip ${s.tone === 'on' ? 'good' : ''} ${s.tone === 'muted' ? 'muted' : ''}`}>{s.text}</span>
+      {from}
       {item.source === 'captain' && (
-        <button className="link-btn small" disabled={disabled} onClick={onReset}
-          title={item.envValue != null || item.envSet ? 'Use the value from .env again' : 'Use the default again'}>
-          {item.envValue != null || item.envSet ? 'use .env' : 'use default'}
+        <button className="link-btn" disabled={disabled} onClick={onReset} title={inEnv ? 'Use the value from .env again' : 'Use the default again'}>
+          {inEnv ? 'use .env' : 'use default'}
         </button>
       )}
     </span>
-  );
-}
-
-// On because of how Captain runs, so there is nothing to switch here.
-function AlwaysOn({ item }) {
-  return (
-    <>
-      <label className="switch-row" htmlFor={`set-${item.key}`}>
-        <input id={`set-${item.key}`} type="checkbox" checked disabled readOnly />
-        <span>On</span>
-      </label>
-      <span className="set-source"><span className="chip good">Captain’s own HTTPS</span></span>
-    </>
   );
 }
 
@@ -35,12 +27,10 @@ function Input({ item, value, onChange, disabled, https }) {
     // Turning the secure cookie on over plain HTTP would lock everyone out.
     const blocked = item.https && !https && !value;
     return (
-      <label className="switch-row" htmlFor={id}>
-        <input id={id} type="checkbox" checked={Boolean(value)} disabled={disabled || blocked}
-          onChange={(e) => onChange(e.target.checked)} />
-        <span>{value ? 'On' : 'Off'}</span>
-        {blocked && <span className="muted small">open Captain over HTTPS to turn this on</span>}
-      </label>
+      <span className="switch-row">
+        <Switch id={id} checked={value} disabled={disabled || blocked} onChange={onChange} />
+        {blocked && <span className="muted small">Open Captain over HTTPS to turn this on.</span>}
+      </span>
     );
   }
   if (item.type === 'secret') {
@@ -54,11 +44,11 @@ function Input({ item, value, onChange, disabled, https }) {
           placeholder={cleared ? 'will be cleared' : item.set ? 'set: type to replace' : 'not set'}
           onChange={(e) => onChange(e.target.value)} aria-label={item.label} />
         {item.kind === 'token' && (
-          <button className="ghost small-btn" disabled={disabled} onClick={() => onChange(randomToken())}>Generate</button>
+          <button className="btn" disabled={disabled} onClick={() => onChange(randomToken())}>Generate</button>
         )}
         {newToken && <CopyButton text={value} />}
         {item.set && !cleared && (
-          <button className="ghost small-btn" disabled={disabled} onClick={() => onChange(null)}>Clear</button>
+          <button className="btn" disabled={disabled} onClick={() => onChange(null)}>Clear</button>
         )}
         {newToken && <span className="muted small secret-note">Copy it before you save: Captain never shows it again.</span>}
       </span>
@@ -77,56 +67,61 @@ function Input({ item, value, onChange, disabled, https }) {
 }
 
 /**
- * Settings Captain applies while running, for the groups one tab shows. The draft lives in the
- * Settings page, so edits on one tab are kept while another is open, and saved together.
+ * Settings Captain applies while running, a panel for each group the tab shows. The draft lives in
+ * the Settings page, so edits on one tab are kept while another is open, and saved together.
  */
 export function LiveGroups({ groups, data, draft, changes, disabled, onChange, onReset }) {
   return (
-    <section className="panel settings-live">
-      <p className="muted small settings-note">Used straight away, no restart. A value set here replaces the one in Captain’s <code>.env</code>.</p>
+    <div className="settings-live">
       {groups.map((g) => (
-        <div key={g.key} className="set-group">
-          <h3>{g.label}</h3>
+        <Section key={g.key} title={g.label} className="set-sec">
           {g.items.map((item) => {
-            const value = item.key in draft ? draft[item.key] : fieldValue(item);
+            const on = alwaysOn(item, data.tls);
             return (
-              <div key={item.key} className={`set-field ${item.key in changes ? 'dirty' : ''}`}>
-                <div className="set-label">
-                  <label htmlFor={`set-${item.key}`}>{item.label}</label>
-                  {item.help && <span className="muted small">{item.help}</span>}
-                  <code className="muted set-key">{item.key}</code>
-                </div>
-                <div className="set-input">
-                  {alwaysOn(item, data.tls) ? <AlwaysOn item={item} /> : (
-                    <>
-                      <Input item={item} value={value} disabled={disabled} https={data.https} onChange={(v) => onChange(item.key, v)} />
-                      <Source item={item} disabled={disabled} onReset={() => onReset(item.key)} />
-                    </>
-                  )}
-                </div>
-              </div>
+              <Field key={item.key} id={`set-${item.key}`} label={item.label} help={item.help} code={item.key}
+                dirty={item.key in changes} flip={item.type === 'bool'}>
+                {on ? (
+                  <span className="switch-row">
+                    <Switch id={`set-${item.key}`} checked disabled onChange={() => {}} />
+                    <span className="muted small">On with Captain’s own HTTPS.</span>
+                  </span>
+                ) : (
+                  <>
+                    <Input item={item} value={item.key in draft ? draft[item.key] : fieldValue(item)} disabled={disabled} https={data.https} onChange={(v) => onChange(item.key, v)} />
+                    <Source item={item} disabled={disabled} onReset={() => onReset(item.key)} />
+                  </>
+                )}
+              </Field>
             );
           })}
-        </div>
+        </Section>
       ))}
-    </section>
+      <p className="set-note">These are used straight away, without a restart. A value set here replaces the one in Captain’s <code>.env</code>.</p>
+    </div>
   );
 }
 
-/** Save or discard every unsaved change, on any tab. `elsewhere` counts those not on this tab. */
+/**
+ * Save or discard every unsaved change, on any tab; there only when there is something to save or to
+ * say. `elsewhere` counts the changes not on this tab.
+ */
 export function SaveBar({ count, elsewhere, error, saved, busy, disabled, onDiscard, onSave }) {
+  const note = error ? <span className="bad-text" role="alert">{error}</span>
+    : saved ? <span className="ok-text">{saved}</span>
+      : count ? <span>{`${count} unsaved ${count === 1 ? 'change' : 'changes'}${elsewhere ? ` (${elsewhere} on other tabs)` : ''}`}</span> : null;
   return (
-    <div className={`save-bar panel ${count ? 'on' : ''}`} aria-live="polite">
-      {error && <span className="bad-text small" role="alert">{error}</span>}
-      {!error && saved && <span className="ok-text small">{saved}</span>}
-      {!error && !saved && (
-        <span className="muted small">
-          {count ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}${elsewhere ? ` (${elsewhere} on other tabs)` : ''}` : 'No unsaved changes'}
-        </span>
+    <div className="save-dock" aria-live="polite">
+      {note && (
+        <div className="save-bar">
+          {note}
+          {count > 0 && (
+            <span className="save-do">
+              <button className="btn" disabled={busy} onClick={onDiscard}>Discard</button>
+              <button className="btn btn-main" disabled={disabled} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
+            </span>
+          )}
+        </div>
       )}
-      <span className="grow" />
-      <button className="ghost" disabled={!count || busy} onClick={onDiscard}>Discard</button>
-      <button disabled={!count || disabled} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
     </div>
   );
 }
