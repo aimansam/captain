@@ -40,7 +40,7 @@ function ReviewPanel({ changes, onReviewed }) {
       <div className="panel-head">
         <h2>Since your last review</h2>
         <span className="muted small" title={new Date(changes.since).toLocaleString()}>{ago(changes.since)}</span>
-        {scan && <button className="ghost" disabled={busy || none} onClick={review}>Mark as reviewed</button>}
+        {scan && <button className="btn" disabled={busy || none} onClick={review}>Mark as reviewed</button>}
       </div>
       {error && <p className="banner">{error}</p>}
       {none ? (
@@ -60,7 +60,7 @@ function ImageChange({ image, onOpenImage }) {
   return (
     <div className="img">
       <div className="img-row change-row">
-        <button className="ghost icon" aria-label="Show which" onClick={() => setOpen(!open)}><Chevron open={open} /></button>
+        <button className="btn btn-icon" aria-label="Show which" onClick={() => setOpen(!open)}><Chevron open={open} /></button>
         <div className="img-name">
           <button className="link img-link" onClick={() => onOpenImage(image.imageId)} title="Open its findings">{imageName(image)}</button>
           <div className="sub">used by {image.containers.slice(0, 3).join(', ')}{image.containers.length > 3 && ` +${image.containers.length - 3}`}</div>

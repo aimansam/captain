@@ -73,7 +73,7 @@ export function ContainerFields({ info, form, setForm, disabled, only = null }) 
                 setAdding('');
               }}>
                 <input placeholder="/path/to/project" value={adding} disabled={disabled} onChange={(e) => setAdding(e.target.value)} aria-label="Add a folder" />
-                <button className="ghost small-btn" type="submit" disabled={disabled || !adding.trim()}>Add</button>
+                <button className="btn btn-sm" type="submit" disabled={disabled || !adding.trim()}>Add</button>
               </form>
             </div>
           )}
@@ -115,8 +115,8 @@ export function ReviewContainer({ body, onClose, onStarted, demo }) {
   const next = p && addressFor({ protocol: window.location.protocol, hostname: window.location.hostname, ...p.to });
   return (
     <Dialog label="Review Captain’s new container settings" wide busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button onClick={apply} disabled={!p || p.nothing || busy}>{busy ? 'Starting…' : 'Apply and restart Captain'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" onClick={apply} disabled={!p || p.nothing || busy}>{busy ? 'Starting…' : 'Apply and restart Captain'}</button>
     </>}>
       {!p && !error && <p className="muted">Working out the change…</p>}
       {p && (
@@ -183,7 +183,7 @@ export function FollowRestart({ started, onDone, onUnauthorized }) {
       {phase === 'confirm' && <p>Applied. Confirm the new address in the banner at the top within 3 minutes.</p>}
       {phase === 'failed' && <p className="banner">The new settings didn’t work: {result?.detail || 'see Activity'}. The previous ones are back.</p>}
       {phase === 'lost' && <p className="banner">Captain hasn’t answered for 5 minutes. On the host, <code>docker ps -a</code> and <code>docker logs captain-self-update</code> show what happened.</p>}
-      {phase !== 'restarting' && <button className="ghost small-btn" onClick={onDone}>Close</button>}
+      {phase !== 'restarting' && <button className="btn btn-sm" onClick={onDone}>Close</button>}
     </div>
   );
 }
@@ -232,8 +232,8 @@ export default function ContainerPanel({ readOnly, demo, onUnauthorized, onAppli
             <FollowRestart started={started} onUnauthorized={onUnauthorized} onDone={() => { setStarted(null); load(); onApplied?.(); }} />
           ) : (
             <div className="cfg-actions">
-              <button className="ghost" disabled={!containerDirty(form, info.config, info.detected)} onClick={() => setForm(containerForm(info.config, info.detected))}>Discard</button>
-              <button disabled={blocked || !containerDirty(form, info.config, info.detected)} onClick={() => setReview(containerBody(form))}>Review change…</button>
+              <button className="btn" disabled={!containerDirty(form, info.config, info.detected)} onClick={() => setForm(containerForm(info.config, info.detected))}>Discard</button>
+              <button className="btn btn-main" disabled={blocked || !containerDirty(form, info.config, info.detected)} onClick={() => setReview(containerBody(form))}>Review change…</button>
             </div>
           )}
           {info.lastResult && !started && (

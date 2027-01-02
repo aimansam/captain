@@ -69,7 +69,7 @@ function SetupForm({ onDone }) {
             onChange={(e) => { setAgain(e.target.value); setError(''); }} />
         </div>
         {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
-        <button type="submit" className="auth-submit" disabled={loading || password.length < 8 || !code.trim() || !name.trim()}>
+        <button type="submit" className="btn btn-main auth-submit" disabled={loading || password.length < 8 || !code.trim() || !name.trim()}>
           {loading ? 'Setting up...' : 'Create account and sign in'}
           {!loading && <ArrowRight />}
         </button>
@@ -128,7 +128,7 @@ function ChooseName({ onDone }) {
             value={password} {...field('password')} onChange={(e) => { setPassword(e.target.value); setError(''); }} />
         </div>
         {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
-        <button type="submit" className="auth-submit" disabled={loading || !name.trim() || !password}>
+        <button type="submit" className="btn btn-main auth-submit" disabled={loading || !name.trim() || !password}>
           {loading ? 'Saving...' : 'Save and sign in'}
           {!loading && <ArrowRight />}
         </button>
@@ -232,7 +232,7 @@ export default function Login({ onDone, demo, setup = null }) {
 
             {error && <p className="error auth-error" id="captain-login-error" role="alert">{error}</p>}
 
-            <button type="submit" className="auth-submit" disabled={loading}>
+            <button type="submit" className="btn btn-main auth-submit" disabled={loading}>
               {loading ? 'Signing in...' : 'Sign in'}
               {!loading && <ArrowRight />}
             </button>

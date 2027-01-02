@@ -24,8 +24,8 @@ export default function ConfirmBanner({ confirm, onDone }) {
       </p>
       {error && <span className="bad-text small">{error}</span>}
       <div className="confirm-actions">
-        <button className="ghost" disabled={Boolean(busy)} onClick={() => act('undo')}>{busy === 'undo' ? 'Going back…' : 'Go back now'}</button>
-        <button disabled={Boolean(busy)} onClick={() => act('keep')}>{busy === 'keep' ? 'Keeping…' : 'Keep'}</button>
+        <button className="btn" disabled={Boolean(busy)} onClick={() => act('undo')}>{busy === 'undo' ? 'Going back…' : 'Go back now'}</button>
+        <button className="btn btn-main" disabled={Boolean(busy)} onClick={() => act('keep')}>{busy === 'keep' ? 'Keeping…' : 'Keep'}</button>
       </div>
     </div>
   );

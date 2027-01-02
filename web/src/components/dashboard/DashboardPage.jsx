@@ -107,7 +107,7 @@ function Attention({ items, loading }) {
                       </span>
                     ) : <span className="block truncate text-sm text-quiet">{i.detail}</span>}
                   </span>
-                  <a className="attn-go flex-none rounded-md bg-idle px-2.5 py-1 text-sm font-medium whitespace-nowrap text-body no-underline group-hover:bg-primary group-hover:text-primary-content" href={i.to}>{i.action}</a>
+                  <a className="attn-go btn btn-sm" href={i.to}>{i.action}</a>
                 </li>
               ))}
             </ul>

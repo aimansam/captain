@@ -67,8 +67,8 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
           {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
           <Exposure e={image.exposure} />
           <UpdateBadge u={image.update} />
-          <a className="btn-link ghost" href={href('patch', image.imageId)}>Patch</a>
-          {scan && <button className="ghost" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>}
+          <a className="btn" href={href('patch', image.imageId)}>Patch</a>
+          {scan && <button className="btn" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>}
         </div>
         <p className="muted small img-meta">
           Used by {image.containers.join(', ')} · {fmtBytes(image.size)}

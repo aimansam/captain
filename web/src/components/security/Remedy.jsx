@@ -123,7 +123,7 @@ export function FixBlock({ id, check }) {
         <p className="muted small">
           {admin ? (
             <>
-              <a className="btn-link small-btn" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>{' '}
+              <a className="btn btn-main btn-sm" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>{' '}
               Captain makes this change in the file for you to review and save, or copy it and apply it yourself:{' '}
             </>
           ) : 'An admin can make this change in Captain. On the host: '}
@@ -144,7 +144,7 @@ export function FixBlock({ id, check }) {
           {acceptRemoves && <p className="muted small">Remove the lines marked −, then add the lines marked +.</p>}
           {c && admin && (
             <p className="muted small">
-              <a className="btn-link ghost small-btn" href={composeHref(c.project, { fix: { container: id, check, accept: true } })}>Edit in compose</a>{' '}
+              <a className="btn btn-sm" href={composeHref(c.project, { fix: { container: id, check, accept: true } })}>Edit in compose</a>{' '}
               to add the label in the file.
             </p>
           )}

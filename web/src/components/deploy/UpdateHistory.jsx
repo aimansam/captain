@@ -17,8 +17,8 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
           latest {all.length}; Captain keeps {actions?.retention?.max ?? 200} for up to {actions?.retention?.maxAgeDays ?? 90} days, all in the export
           {loading && <span className="status-line"> <span className="spinner" />refreshing…</span>}
         </span>
-        <a className="btn-link ghost small-btn" href="/api/security/audit" target="_blank" rel="noreferrer">Export JSON</a>
-        <a className="btn-link ghost small-btn" href="/api/security/audit.csv" download>Export CSV</a>
+        <a className="btn btn-sm" href="/api/security/audit" target="_blank" rel="noreferrer">Export JSON</a>
+        <a className="btn btn-sm" href="/api/security/audit.csv" download>Export CSV</a>
       </div>
       {toolbar}
       {error && (
@@ -66,7 +66,7 @@ export function RecentActions({ title = 'Recent actions', actions, items: shown,
                   </button>
                 )}
                 {canRollback && (
-                  <button className="ghost small-btn" disabled={!!rolling || readOnly}
+                  <button className="btn btn-sm" disabled={!!rolling || readOnly}
                     title="Restore the image tags from before this deploy and recreate the project"
                     onClick={() => onRollback(a.project)}>
                     {rolling === a.project ? 'Rolling back…' : 'Rollback'}

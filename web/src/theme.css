@@ -7,7 +7,7 @@
   color-scheme: light;
   --rail: #0a0a0a; --bg: #ffffff; --panel: #ffffff; --panel-2: #f5f5f5; --line: #e2e2e2; --idle-bg: #f0f0f0;
   --text: #0a0a0a; --muted: #5c5c5c;
-  --primary: #0a0a0a; --primary-hover: #333333; --primary-text: #ffffff; --accent: #0047ff;
+  --primary: #0a0a0a; --primary-hover: #333333; --primary-text: #ffffff; --accent: #0047ff; --field: #8f8f8f;
   --ok: #157a3d; --warn: #9a5400; --bad: #c9222b;
   --add-bg: #dcf5e4; --del-bg: #fde4e4;
   --ok-fill: #22a558; --warn-fill: #e08a0b; --bad-fill: #e0353e;
@@ -19,7 +19,7 @@
   color-scheme: dark;
   --rail: #000000; --bg: #0a0a0a; --panel: #141414; --panel-2: #1d1d1d; --line: #2b2b2b; --idle-bg: #262626;
   --text: #fafafa; --muted: #a3a3a3;
-  --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #8badff;
+  --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #8badff; --field: #6e6e6e;
   --ok: #55d086; --warn: #f0b04a; --bad: #ff8a8a;
   --add-bg: #12301f; --del-bg: #421a20;
   --ok-fill: #2fb567; --warn-fill: #e39a25; --bad-fill: #f04e57;
@@ -32,7 +32,7 @@
     color-scheme: dark;
     --rail: #000000; --bg: #0a0a0a; --panel: #141414; --panel-2: #1d1d1d; --line: #2b2b2b; --idle-bg: #262626;
     --text: #fafafa; --muted: #a3a3a3;
-    --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #8badff;
+    --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #8badff; --field: #6e6e6e;
     --ok: #55d086; --warn: #f0b04a; --bad: #ff8a8a;
     --add-bg: #12301f; --del-bg: #421a20;
     --ok-fill: #2fb567; --warn-fill: #e39a25; --bad-fill: #f04e57;
@@ -48,7 +48,7 @@
   --text: #ffffff; --muted: #ababab;
   --primary: #ffffff; --primary-hover: #d6d6d6; --primary-text: #0a0a0a; --accent: #a3beff;
   --ok: #55d086; --warn: #f0b04a; --bad: #ff8a8a;
-  --shadow: none;
+ --field: #6e6e6e; --shadow: none;
   background: var(--rail); color: var(--text);
 }
 :root, .ink {
@@ -59,6 +59,8 @@
   --color-neutral: var(--text); --color-neutral-content: var(--bg);
 }
 :root {
+  /* What deletes something, and a critical count: white words on it in either theme. */
+  --danger: #c9222b; --danger-hover: #a51a22;
   --color-success: var(--ok-fill); --color-warning: var(--warn-fill); --color-error: var(--bad-fill);
   --radius-selector: .5rem; --radius-field: .5rem; --radius-box: .875rem;
   --size-selector: .25rem; --size-field: .25rem; --border: 1px; --depth: 0; --noise: 0;

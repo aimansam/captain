@@ -47,7 +47,7 @@ export default function ThemeToggle() {
   };
 
   return (
-    <button className="ghost icon theme-toggle" title={label} aria-label={label} onClick={next}>
+    <button className="btn btn-icon theme-toggle" title={label} aria-label={label} onClick={next}>
       <Icon />
     </button>
   );

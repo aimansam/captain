@@ -55,7 +55,7 @@ function CompareResult({ c, available, onCompare }) {
   if (c.status === 'never' && !scan) return <span className="muted small">Not compared yet</span>;
   if (c.status === 'never') {
     return (
-      <button className="ghost small-btn" disabled={!available} onClick={() => onCompare(c.tag)} title="Scans it from the registry without pulling it into Docker">
+      <button className="btn btn-sm" disabled={!available} onClick={() => onCompare(c.tag)} title="Scans it from the registry without pulling it into Docker">
         Scan to compare
       </button>
     );
@@ -118,7 +118,7 @@ export function UpdateSection({ image, detail, available, onCheck, onCompare }) 
     return (
       <p className="small">
         <span className="muted">See whether a newer build or version of <code>{image.ref}</code> fixes these. </span>
-        <button className="ghost small-btn" onClick={onCheck}>Check for updates</button>
+        <button className="btn btn-sm" onClick={onCheck}>Check for updates</button>
       </p>
     );
   }
@@ -183,7 +183,7 @@ export function UpdateSection({ image, detail, available, onCheck, onCompare }) 
                   <span className="small"><code>{line}</code> <CopyButton text={line} /></span>
                   <span className="small compose-links">
                     {admin && detail.apply.projects.filter((p) => !p.self).map((p) => (
-                      <a key={p.project} className="btn-link ghost small-btn" href={composeHref(p.project, { image: { from: u.ref, to: `${u.name}:${c.tag}` } })}>
+                      <a key={p.project} className="btn btn-sm" href={composeHref(p.project, { image: { from: u.ref, to: `${u.name}:${c.tag}` } })}>
                         Edit in {p.project}’s compose
                       </a>
                     ))}

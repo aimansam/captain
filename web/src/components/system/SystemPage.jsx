@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Dialog from '../layout/Dialog.jsx';
 import { api, fmtBytes, UnauthorizedError } from '../../api.js';
 import { useAccess } from '../../hooks/useAccess.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { activityCounts, ACTIVITY_GROUPS, backupSummary, diskParts, filterActivity } from '../../system.js';
 import { StatStrip } from '../layout/TopBar.jsx';
 import FilterChips from '../layout/FilterChips.jsx';
@@ -22,7 +22,7 @@ function Disk({ disk, readOnly, onCleanup }) {
       <div className="panel-head">
         <h2>Disk</h2>
         <span className="muted small">what Docker uses{disk?.free != null && `, and free space where Captain keeps its data`}</span>
-        {!readOnly && <button className="ghost" onClick={onCleanup}><Broom /> Cleanup</button>}
+        {!readOnly && <button className="btn" onClick={onCleanup}><Broom /> Cleanup</button>}
       </div>
       {!disk ? <p className="muted small">Docker didn’t report disk use.</p> : (
         <>
@@ -75,8 +75,8 @@ function Captain({ c }) {
       <div className="panel-head">
         <h2>Captain</h2>
         <span className="muted small">{c.version ? `version ${c.version}` : 'a development build'}</span>
-        {admin && <a className="btn-link ghost small-btn" href={href('settings')}>Settings</a>}
-        <a className="btn-link ghost small-btn" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
+        {admin && <a className="btn btn-sm" href={href('settings')}>Settings</a>}
+        <a className="btn btn-sm" href={RELEASES} target="_blank" rel="noreferrer">Releases</a>
       </div>
       <dl className="facts">
         <dt>Scanner</dt><dd>Trivy {c.trivy || <span className="muted">version unknown</span>}</dd>
@@ -89,49 +89,30 @@ function Captain({ c }) {
 }
 
 function RestoreDialog({ summary, onRestore, onClose, busy, error }) {
-  const ref = useRef(null);
-  useFocusTrap(ref);
-  useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !busy) onClose(); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [busy, onClose]);
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Restore a backup" ref={ref}>
-        <div className="modal-head">
-          <h2>Restore a backup</h2>
-          <button className="ghost" onClick={onClose} disabled={busy}>Close</button>
-        </div>
-        <div className="modal-body">
-          {!summary.ok ? <p className="banner" role="alert">{summary.error}</p> : (
-            <>
-              <p>
-                From {summary.createdAt ? new Date(summary.createdAt).toLocaleString() : 'an unknown date'}. It replaces Captain’s own records with the backup’s:
-              </p>
-              <ul className="restore-files">
-                {summary.files.map((f) => (
-                  <li key={f.name}><b>{f.label}</b> <span className="muted small">{f.items} {f.items === 1 ? 'entry' : 'entries'} · <code>{f.name}</code></span></li>
-                ))}
-              </ul>
-              {summary.ignored.length > 0 && <p className="muted small">Ignored, not Captain state: {summary.ignored.join(', ')}.</p>}
-              <p className="muted small">
-                Containers, images and compose files are not touched. Records missing from the backup stay as they are.
-                Captain needs a restart afterwards to load them. <a href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download the current state first</a>.
-              </p>
-            </>
-          )}
-          {error && <p className="banner" role="alert">{error}</p>}
-        </div>
-        <div className="modal-foot">
-          <span />
-          <div className="confirm-actions">
-            <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-            <button className="danger-btn" disabled={!summary.ok || busy} onClick={onRestore}>{busy ? 'Restoring…' : 'Replace Captain’s records'}</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <Dialog label="Restore a backup" busy={busy} onClose={onClose} foot={<>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-danger" disabled={!summary.ok || busy} onClick={onRestore}>{busy ? 'Restoring…' : 'Replace Captain’s records'}</button>
+    </>}>
+      {!summary.ok ? <p className="banner" role="alert">{summary.error}</p> : (
+        <>
+          <p>
+            From {summary.createdAt ? new Date(summary.createdAt).toLocaleString() : 'an unknown date'}. It replaces Captain’s own records with the backup’s:
+          </p>
+          <ul className="restore-files">
+            {summary.files.map((f) => (
+              <li key={f.name}><b>{f.label}</b> <span className="muted small">{f.items} {f.items === 1 ? 'entry' : 'entries'} · <code>{f.name}</code></span></li>
+            ))}
+          </ul>
+          {summary.ignored.length > 0 && <p className="muted small">Ignored, not Captain state: {summary.ignored.join(', ')}.</p>}
+          <p className="muted small">
+            Containers, images and compose files are not touched. Records missing from the backup stay as they are.
+            Captain needs a restart afterwards to load them. <a href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download the current state first</a>.
+          </p>
+        </>
+      )}
+      {error && <p className="banner" role="alert">{error}</p>}
+    </Dialog>
   );
 }
 
@@ -171,8 +152,8 @@ function Backup() {
         Passwords, tokens and the Trivy database are never included.
       </p>
       <div className="backup-actions">
-        <a className="btn-link" href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download backup</a>
-        <button className="ghost" disabled={Boolean(blocked)} title={blocked} onClick={() => input.current?.click()}>Restore…</button>
+        <a className="btn btn-main" href="/api/system/backup" download={`captain-backup-${today()}.json`}>Download backup</a>
+        <button className="btn" disabled={Boolean(blocked)} title={blocked} onClick={() => input.current?.click()}>Restore…</button>
         <input ref={input} type="file" accept="application/json,.json" hidden onChange={pick} />
       </div>
       {done && (

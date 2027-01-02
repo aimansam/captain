@@ -33,9 +33,9 @@ export default function ProjectGroup({ name, isProject, readOnly, containers, st
         </span>
         {isProject && (
           <div className="actions">
-            {admin && <a className="btn-link ghost small-btn" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>}
+            {admin && <a className="btn btn-sm" href={composeHref(name)} title="View and edit this project's compose files">Compose</a>}
             {!readOnly && canRebuild && (
-              <button className="ghost small-btn" disabled={busy} onClick={() => onRebuild(name)} title="Run docker compose up -d --build for this project">
+              <button className="btn btn-sm" disabled={busy} onClick={() => onRebuild(name)} title="Run docker compose up -d --build for this project">
                 <Layers /> Rebuild
               </button>
             )}

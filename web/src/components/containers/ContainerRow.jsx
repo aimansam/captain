@@ -104,12 +104,12 @@ export default function ContainerRow({ c, stat, busy, readOnly, ...handlers }) {
       <div className="cell actions">
         <span className="quick">
           {!readOnly && running && (
-            <button className="icon" title="Restart" aria-label={`Restart ${c.name}`} disabled={busy || c.self} onClick={() => onAction(c, 'restart')}><Restart /></button>
+            <button className="btn btn-icon" title="Restart" aria-label={`Restart ${c.name}`} disabled={busy || c.self} onClick={() => onAction(c, 'restart')}><Restart /></button>
           )}
           {!readOnly && !running && (
-            <button className="icon ok" title="Start" aria-label={`Start ${c.name}`} disabled={busy} onClick={() => onAction(c, 'start')}><Play /></button>
+            <button className="btn btn-icon ok" title="Start" aria-label={`Start ${c.name}`} disabled={busy} onClick={() => onAction(c, 'start')}><Play /></button>
           )}
-          <button className="icon" title="Logs" aria-label={`Logs for ${c.name}`} onClick={() => onLogs(c)}><Logs /></button>
+          <button className="btn btn-icon" title="Logs" aria-label={`Logs for ${c.name}`} onClick={() => onLogs(c)}><Logs /></button>
         </span>
         <RowMenu label={`More actions for ${c.name}`} items={containerMenu(c, { readOnly, admin, ...handlers })} />
       </div>

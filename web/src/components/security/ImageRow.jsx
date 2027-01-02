@@ -47,7 +47,7 @@ export function ImageRow({ image: i, available, onOpen, onScan }) {
       <div className="cell muted small" data-label="Scanned">{i.status === 'done' ? ago(i.scannedAt) : '—'}</div>
       <div className="cell actions">
         {scan && (
-          <button className="ghost small-btn" disabled={!available || busy(i)} onClick={() => onScan(i.imageId)}>
+          <button className="btn btn-sm" disabled={!available || busy(i)} onClick={() => onScan(i.imageId)}>
             {i.status === 'done' ? 'Rescan' : 'Scan'}
           </button>
         )}

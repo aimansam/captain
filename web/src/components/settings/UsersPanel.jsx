@@ -17,7 +17,7 @@ function NewPassword({ value, onChange, disabled, autoFocus = false }) {
       <div className="secret-row">
         <input id="user-password" data-autofocus={autoFocus || undefined} className="mono" autoComplete="off" spellCheck={false} minLength={8} required
           value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
-        <button type="button" className="ghost small-btn" disabled={disabled} onClick={() => onChange(randomToken(12))}>Generate</button>
+        <button type="button" className="btn btn-sm" disabled={disabled} onClick={() => onChange(randomToken(12))}>Generate</button>
         {value && <CopyButton text={value} />}
       </div>
       <span className="muted small">Copy it before you save: Captain never shows it again. They can change it after signing in.</span>
@@ -44,8 +44,8 @@ function AddUser({ onSave, onClose }) {
   const { busy, error, save } = useSave(onSave);
   return (
     <Dialog label="Add a user" busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button type="submit" form="add-user" disabled={busy || !name.trim() || password.length < 8}>{busy ? 'Adding…' : 'Add user'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" type="submit" form="add-user" disabled={busy || !name.trim() || password.length < 8}>{busy ? 'Adding…' : 'Add user'}</button>
     </>}>
       <form id="add-user" className="user-form" onSubmit={(e) => { e.preventDefault(); save({ name, role, password }); }}>
         <div className="user-field">
@@ -74,8 +74,8 @@ function SetPassword({ user, onSave, onClose }) {
   const { busy, error, save } = useSave(onSave);
   return (
     <Dialog label={`New password for ${user.name}`} busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button type="submit" form="set-password" disabled={busy || password.length < 8}>{busy ? 'Saving…' : 'Set password'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" type="submit" form="set-password" disabled={busy || password.length < 8}>{busy ? 'Saving…' : 'Set password'}</button>
     </>}>
       <form id="set-password" className="user-form" onSubmit={(e) => { e.preventDefault(); save(password); }}>
         <p className="small">Their old password stops working, and they’re signed out everywhere.</p>
@@ -90,8 +90,8 @@ function RemoveUser({ user, onSave, onClose }) {
   const { busy, error, save } = useSave(onSave);
   return (
     <Dialog label={`Remove ${user.name}?`} busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button className="danger-btn" onClick={() => save()} disabled={busy}>{busy ? 'Removing…' : 'Remove'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-danger" onClick={() => save()} disabled={busy}>{busy ? 'Removing…' : 'Remove'}</button>
     </>}>
       <p>They’re signed out and can’t sign in again. What they did stays in Activity under their name.</p>
       {error && <p className="banner" role="alert">{error}</p>}
@@ -127,7 +127,7 @@ export default function UsersPanel({ readOnly, demo, onUnauthorized }) {
       <div className="panel-head">
         <h2>Users</h2>
         <span className="muted small">each with their own username, password and role</span>
-        <button disabled={readOnly} onClick={() => setDialog({ kind: 'add' })}>Add user</button>
+        <button className="btn btn-main" disabled={readOnly} onClick={() => setDialog({ kind: 'add' })}>Add user</button>
       </div>
       {error && <p className="banner" role="alert">{error}</p>}
       {notice && <p className="ok-text small" role="status">{notice}</p>}
@@ -149,7 +149,7 @@ export default function UsersPanel({ readOnly, demo, onUnauthorized }) {
                 </select>
               </span>
               <span className="user-seen muted small">{u.signedInAt ? `signed in ${ago(u.signedInAt)}` : 'never signed in'}</span>
-              {you && !demo && <button className="ghost small-btn" disabled={readOnly} onClick={() => setDialog({ kind: 'own', user: u })}>Change password</button>}
+              {you && !demo && <button className="btn btn-sm" disabled={readOnly} onClick={() => setDialog({ kind: 'own', user: u })}>Change password</button>}
               {!you && !readOnly && (
                 <RowMenu label={`More actions for ${u.name}`} items={[
                   { label: 'Set a new password', onSelect: () => setDialog({ kind: 'password', user: u }) },

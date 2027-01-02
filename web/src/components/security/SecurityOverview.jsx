@@ -138,7 +138,7 @@ export default function SecurityOverview() {
             </p>
           )}
         </div>
-        <button className="ghost score-refresh" onClick={load}>Refresh</button>
+        <button className="btn score-refresh" onClick={load}>Refresh</button>
       </section>
 
       {score.fixFirst.length > 0 && (

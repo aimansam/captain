@@ -25,7 +25,7 @@ export default function LogView({ container }) {
     <div className="log-view">
       <div className="log-bar">
         <span className="muted small">Last {TAIL} lines</span>
-        <button className="ghost small-btn" onClick={load}>Refresh</button>
+        <button className="btn btn-sm" onClick={load}>Refresh</button>
       </div>
       <pre ref={ref} className="log-text" tabIndex={0} aria-label={`Logs for ${container.name}`}>{text}</pre>
     </div>

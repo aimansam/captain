@@ -33,7 +33,7 @@ export default function HttpsPanel({ tls = { on: false }, https = false }) {
                 fingerprint is the one above, which <code>install.sh</code> and <code>docker logs captain</code> show too. It can only vouch for
                 private addresses and local names (<code>.lan</code>, <code>.home.arpa</code>, <code>.local</code>…), never for a site on the internet.
               </p>
-              <p><a className="btn-link" href="/api/https/ca.crt" download="captain-ca.crt">Download Captain’s certificate</a></p>
+              <p><a className="btn btn-main" href="/api/https/ca.crt" download="captain-ca.crt">Download Captain’s certificate</a></p>
               <div className="trust-steps">
                 {TRUST_STEPS.map(([os, steps]) => (
                   <details key={os}>

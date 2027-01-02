@@ -69,7 +69,7 @@ function UpdateRow({ image, onOpen, onOpenImage }) {
           : <span className="muted small">not scanned</span>}
       </div>
       <div className="cell actions">
-        <button className="ghost small-btn" onClick={() => onOpen(image.imageId)}>Details</button>
+        <button className="btn btn-sm" onClick={() => onOpen(image.imageId)}>Details</button>
       </div>
     </div>
   );
@@ -143,7 +143,7 @@ export default function Updates({ onOpenImage, openId = null }) {
           <h2>Image updates</h2>
           <span className="muted small">{checking ? 'asking the registries…' : checked.length ? `checked ${ago(lastChecked)}` : 'not checked yet'}</span>
           {scan && (
-            <button className="ghost" disabled={checking} onClick={() => check({ all: true })}>
+            <button className="btn" disabled={checking} onClick={() => check({ all: true })}>
               {checking ? 'Checking…' : 'Check for updates'}
             </button>
           )}
@@ -207,7 +207,7 @@ export default function Updates({ onOpenImage, openId = null }) {
           title={imageName(drawerImage)}
           subtitle={`used by ${drawerImage.containers.join(', ')}`}
           onClose={() => go('security', 'updates')}
-          actions={<button className="ghost small-btn" onClick={() => onOpenImage(drawerImage.imageId)}>Findings</button>}
+          actions={<button className="btn btn-sm" onClick={() => onOpenImage(drawerImage.imageId)}>Findings</button>}
         >
           {whatsNew(drawerImage.update) && <p className="small"><b>New upstream:</b> {whatsNew(drawerImage.update)}</p>}
           <UpdateDetail image={drawerImage} available={available} onCheck={() => check({ imageId: drawerImage.imageId })} />

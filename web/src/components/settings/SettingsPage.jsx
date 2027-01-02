@@ -35,7 +35,7 @@ function FirstSetup({ onboarding, readOnly, onSetup }) {
       <div className="panel-head">
         <h2>First setup</h2>
         <span className="muted small">{onboarding.done ? `done${onboarding.at ? ` ${new Date(onboarding.at).toLocaleDateString()}` : ''}` : 'not done yet'}</span>
-        <button className="ghost small-btn" disabled={readOnly} onClick={onSetup}>Run setup again</button>
+        <button className="btn btn-sm" disabled={readOnly} onClick={onSetup}>Run setup again</button>
       </div>
       <p className="muted small">The guided setup: password, projects, scans and updates, and how Captain is reached.</p>
     </section>

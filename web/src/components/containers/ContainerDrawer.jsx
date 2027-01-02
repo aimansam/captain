@@ -48,11 +48,11 @@ export default function ContainerDrawer({ name, c, stat, tab, busy, readOnly, on
   const autoStart = c.restart !== 'no';
   const actions = !readOnly && (running ? (
     <>
-      <button className="ghost small-btn" disabled={busy || c.self} onClick={() => onAction(c, 'restart')}><Restart /> Restart</button>
-      <button className="ghost small-btn danger-text" disabled={busy || c.self} onClick={() => onAction(c, 'stop')}><Stop /> Stop</button>
+      <button className="btn btn-sm" disabled={busy || c.self} onClick={() => onAction(c, 'restart')}><Restart /> Restart</button>
+      <button className="btn btn-sm danger-text" disabled={busy || c.self} onClick={() => onAction(c, 'stop')}><Stop /> Stop</button>
     </>
   ) : (
-    <button className="small-btn" disabled={busy} onClick={() => onAction(c, 'start')}><Play /> Start</button>
+    <button className="btn btn-main btn-sm" disabled={busy} onClick={() => onAction(c, 'start')}><Play /> Start</button>
   ));
 
   return (

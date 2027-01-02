@@ -5,6 +5,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "./theme.css" layer(theme);
 @import "./styles.css" layer(legacy);
+@import "./controls.css" layer(components);
 @import "./shell.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
 /* Names the old stylesheet uses for something else. */

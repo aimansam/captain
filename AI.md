@@ -328,7 +328,7 @@ Web (`web/src/`): React app grouped by feature.
   `SettingsPage`, with one save bar and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
   shell when `GET /api/settings` says `onboarding.show`, or by **Run setup again**) and the banner
   asking to keep a new address (`ConfirmBanner`, shown by the shell). `components/layout/Dialog.jsx`
-  is the shared modal; mark the field to start in with `data-autofocus`, not `autoFocus`.
+  is the frame of every window (title, ✕, Escape, click outside, buttons in `foot`): don't build another; mark the field to start in with `data-autofocus`, not `autoFocus`.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
@@ -342,10 +342,14 @@ Web (`web/src/`): React app grouped by feature.
 - `app.css` is the stylesheet's entry: Tailwind CSS 4 with daisyUI 5 (both only at build time; its
   classes start with `d-`), in the layers `theme, base, legacy, components, utilities`. New and
   converted parts use Tailwind classes with the names set there (`bg-card`, `text-quiet`,
-  `shadow-card`…); `shell.css` holds the menu, the top bar and the containers table, which are easier as rules.
+  `shadow-card`…). `controls.css` holds what every page shares: `.btn` (outlined; `.btn-main` for the
+  one thing to do next, `.btn-danger` for what deletes or replaces, `.btn-icon`, `.btn-sm` in rows;
+  a button always gets one of these, or a class of its own), fields, tick boxes and switches, rows of
+  tables, pills, notices, the ⋯ menu, windows and side panels. It builds on daisyUI with `@apply`,
+  whose own variables are prefixed too (`--d-btn-bg`). `shell.css` holds the menu, the top bar and the containers table, which are easier as rules.
   Pages are moved over one at a time: `styles.css` is the old stylesheet, in the `legacy` layer, and
   shrinks as they are. Tailwind's reset stays out until it is gone, and names it also uses are
-  listed in `@source not inline`. The containers table and the top bar adapt to their own width in
+  listed in `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in
   `rem` (container queries), so large text counts as less room.
 - `styles.css`: the parts not moved over yet. Use the CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).

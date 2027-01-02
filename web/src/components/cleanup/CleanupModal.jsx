@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, fmtBytes } from '../../api.js';
 import { danglingPick } from '../../cleanup.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
+import Dialog from '../layout/Dialog.jsx';
 import { groupBy, plural, sum } from './CleanupBits.jsx';
 import { CleanupRows } from './CleanupRows.jsx';
-import { CleanupFoot, CleanupResult } from './CleanupSummary.jsx';
+import { CleanupNote, CleanupResult } from './CleanupSummary.jsx';
 
 export default function CleanupModal({ onClose }) {
   const [data, setData] = useState(null);
@@ -14,8 +14,6 @@ export default function CleanupModal({ onClose }) {
   const [sel, setSel] = useState({
     containers: new Set(), unusedImages: new Set(), images: false, networks: new Set(), volumes: new Set(), buildCache: false,
   });
-  const dialogRef = useRef(null);
-  useFocusTrap(dialogRef);
 
   const load = useCallback(async () => {
     try {
@@ -36,11 +34,6 @@ export default function CleanupModal({ onClose }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const toggle = (key, value) => setSel((s) => {
     const next = new Set(s[key]);
@@ -109,38 +102,29 @@ export default function CleanupModal({ onClose }) {
   const anonymous = data ? data.volumes.filter((v) => v.anonymous).map((v) => v.name) : [];
 
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label="Cleanup" ref={dialogRef}>
-        <div className="modal-head">
-          <h2>Clean up Docker</h2>
-          <button className="ghost" onClick={onClose}>Close</button>
-        </div>
+    <Dialog label="Cleanup" title="Clean up Docker" wide onClose={onClose} note={<CleanupNote picked={picked} />} foot={
+      <button className="btn btn-danger" disabled={busy || !picked?.count} onClick={run}>{busy ? 'Cleaning…' : 'Clean up'}</button>
+    }>
+      {error && <p className="banner" role="alert">{error}</p>}
+      {result && <CleanupResult result={result} />}
+      {!data && !error && (
+        <p className="status-line muted"><span className="spinner" /> Scanning containers, images and volumes… this can take a few seconds.</p>
+      )}
+      {nothing && <p className="empty">Everything is clean.</p>}
 
-        <div className="modal-body">
-          {error && <p className="banner" role="alert">{error}</p>}
-          {result && <CleanupResult result={result} />}
-          {!data && !error && (
-            <p className="status-line muted"><span className="spinner" /> Scanning containers, images and volumes… this can take a few seconds.</p>
-          )}
-          {nothing && <p className="empty">Everything is clean.</p>}
-
-          {data && (
-            <CleanupRows
-              data={data}
-              sel={sel}
-              dangling={picked.dangling}
-              toggle={toggle}
-              setMany={setMany}
-              setSel={setSel}
-              containerGroups={containerGroups}
-              volumeGroups={volumeGroups}
-              anonymous={anonymous}
-            />
-          )}
-        </div>
-
-        <CleanupFoot picked={picked} busy={busy} onRun={run} />
-      </div>
-    </div>
+      {data && (
+        <CleanupRows
+          data={data}
+          sel={sel}
+          dangling={picked.dangling}
+          toggle={toggle}
+          setMany={setMany}
+          setSel={setSel}
+          containerGroups={containerGroups}
+          volumeGroups={volumeGroups}
+          anonymous={anonymous}
+        />
+      )}
+    </Dialog>
   );
 }

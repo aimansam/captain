@@ -54,11 +54,11 @@ function Input({ item, value, onChange, disabled, https }) {
           placeholder={cleared ? 'will be cleared' : item.set ? 'set: type to replace' : 'not set'}
           onChange={(e) => onChange(e.target.value)} aria-label={item.label} />
         {item.kind === 'token' && (
-          <button className="ghost small-btn" disabled={disabled} onClick={() => onChange(randomToken())}>Generate</button>
+          <button className="btn btn-sm" disabled={disabled} onClick={() => onChange(randomToken())}>Generate</button>
         )}
         {newToken && <CopyButton text={value} />}
         {item.set && !cleared && (
-          <button className="ghost small-btn" disabled={disabled} onClick={() => onChange(null)}>Clear</button>
+          <button className="btn btn-sm" disabled={disabled} onClick={() => onChange(null)}>Clear</button>
         )}
         {newToken && <span className="muted small secret-note">Copy it before you save: Captain never shows it again.</span>}
       </span>
@@ -125,8 +125,8 @@ export function SaveBar({ count, elsewhere, error, saved, busy, disabled, onDisc
         </span>
       )}
       <span className="grow" />
-      <button className="ghost" disabled={!count || busy} onClick={onDiscard}>Discard</button>
-      <button disabled={!count || disabled} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
+      <button className="btn" disabled={!count || busy} onClick={onDiscard}>Discard</button>
+      <button className="btn btn-main" disabled={!count || disabled} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
     </div>
   );
 }

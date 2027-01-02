@@ -1,0 +1,135 @@
+/* The parts every page shares: buttons, fields, tables, pills and notices, menus, windows and side
+   panels. Buttons, tick boxes, switches and lists to choose from are daisyUI's, in Captain's sizes and
+   colours; daisyUI's own variables start with --d-, as its classes do. */
+
+/* ---- buttons ----
+   .btn is outlined; .btn-main is the one thing to do next (one in a group), .btn-danger deletes or
+   replaces something; .btn-icon is a picture alone; .btn-sm is for rows. Links can have them too. */
+.btn {
+  @apply d-btn;
+  --d-size: 2.25rem; --d-btn-p: .875rem; --d-fontsize: .9375rem;
+  --d-btn-bg: transparent; --d-btn-border: var(--line); --d-btn-fg: var(--text); --d-btn-shadow: none;
+  gap: .4rem; font-weight: 500; white-space: nowrap; text-decoration: none; text-transform: none; filter: none;
+}
+.btn:hover { --d-btn-bg: var(--panel-2); --d-btn-border: var(--field); }
+.btn-main { --d-btn-bg: var(--primary); --d-btn-border: var(--primary); --d-btn-fg: var(--primary-text); }
+.btn-main:hover { --d-btn-bg: var(--primary-hover); --d-btn-border: var(--primary-hover); }
+.btn-danger { --d-btn-bg: var(--danger); --d-btn-border: var(--danger); --d-btn-fg: #fff; }
+.btn-danger:hover { --d-btn-bg: var(--danger-hover); --d-btn-border: var(--danger-hover); }
+.btn-sm { --d-size: 1.875rem; --d-btn-p: .625rem; --d-fontsize: .8571rem; }
+.btn-icon { --d-size: 2rem; --d-btn-border: transparent; --d-btn-fg: var(--muted); width: var(--d-size); padding: 0; flex: none; }
+.btn-icon:hover { --d-btn-border: transparent; --d-btn-bg: var(--idle-bg); --d-btn-fg: var(--text); }
+.btn.ok { --d-btn-fg: var(--ok); }
+.btn.danger-text { --d-btn-fg: var(--bad); }
+.btn.danger-text:hover { --d-btn-border: var(--bad); }
+/* Off, but still there to hover: its title says why. */
+.btn:is(:disabled, [aria-disabled="true"]) { pointer-events: auto; cursor: not-allowed; opacity: .4; background-color: var(--d-btn-bg); border-color: var(--d-btn-border); color: var(--d-btn-fg); transform: none; }
+.btn:is(:disabled, [aria-disabled="true"]):not(.btn-main, .btn-danger) { --d-btn-bg: transparent; }
+.btn-main:disabled { --d-btn-bg: var(--primary); }
+
+/* ---- fields ---- */
+input, select { font: inherit; }
+input:not([type="checkbox"], [type="radio"], [type="file"], .search *, .auth-field *) {
+  height: 2.25rem; padding: 0 .75rem; border: 1px solid var(--field); border-radius: .5rem; background: var(--panel); color: var(--text);
+}
+select {
+  @apply d-select;
+  --d-size: 2.25rem; --d-input-color: var(--field);
+  width: auto; max-width: 100%; min-width: 4.5rem; padding-inline: .75rem 2rem; border: 1px solid var(--field); border-radius: .5rem;
+  background-color: var(--panel); color: var(--text); font-size: inherit; box-shadow: none;
+}
+input[type="checkbox"] { @apply d-checkbox; }
+input[type="radio"] { @apply d-radio; }
+input:is([type="checkbox"], [type="radio"]) {
+  --d-size: 1.125rem; --d-input-color: var(--primary); flex: none; border-color: var(--field); color: var(--primary-text); box-shadow: none; vertical-align: -.2em;
+}
+input[type="checkbox"] { --radius-selector: .3rem; }
+input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) { border-color: var(--primary); background-color: var(--primary); }
+input[type="radio"]:checked { background-color: var(--panel); color: var(--primary); }
+.search:not(.search-input), .code-area { border-color: var(--field); }
+.search:not(.search-input) { min-height: 2.25rem; border-radius: .5rem; }
+:is(input:not([type="checkbox"], [type="radio"], .search *), select):focus, .search:not(.search-input):focus-within, .code-area:focus-within {
+  border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+:is(input, select):disabled { opacity: .5; cursor: not-allowed; }
+::placeholder { color: var(--muted); opacity: 1; }
+.switch {
+  @apply d-toggle;
+  --d-size: 1.375rem; --d-input-color: var(--muted); flex: none; border-color: var(--field); box-shadow: none;
+}
+.switch[aria-checked="true"] { --d-input-color: var(--primary-text); border-color: var(--primary); background-color: var(--primary); }
+
+/* ---- tables and lists of rows ----
+   Rows stack (in styles.css) by the room their own panel has, in rem, so large text counts too. */
+.panel:has(.irow, .prow, .cprow) { container: rows / inline-size; }
+/* Such a panel is a layer of its own: the one with the open menu goes over the next. */
+.panel:has(.menu) { position: relative; z-index: 3; }
+:is(.irow-head, .ptable-head, .cprow-head, .tbl th, .split-head) { font-size: .857rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.tbl th { background: var(--panel); box-shadow: inset 0 -1px 0 var(--line); }
+.tbl td { border-top-color: color-mix(in srgb, var(--line) 60%, transparent); }
+.tbl tbody tr:first-child td { border-top: 0; }
+:is(.irow, .prow, .cprow) { border-top-color: color-mix(in srgb, var(--line) 60%, transparent); }
+/* The shade under the pointer reaches the edges of the panel the row lies in. */
+.panel > .irow:not(.irow-head), .panel > .prow:not(.ptable-head), .panel > .cprow:not(.cprow-head) { margin-inline: -16px; padding-inline: 16px; transition: background .12s; }
+:is(.irow, .prow, .cprow):not(.irow-head, .ptable-head, .cprow-head):hover { background: var(--panel-2); }
+/* Small headings over a group. */
+:is(.sd-h, .day-head, .stat-label, .port-kind, .search-kind) { font-size: .857rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+.stat-label::first-letter { text-transform: uppercase; }
+
+/* ---- pills and notices ----
+   One shape and one grey for all of them; what differs is the colour of the words. */
+:is(.pill, .badge, .sev, .risk, .chip, .cve-chip, .delta-chip, .fix-chip, .upd-badge, .expo, .kind, .tag, .proto) {
+  border-radius: .375rem; padding: .1rem .45rem; font-size: .821rem; font-weight: 500; line-height: 1.35; letter-spacing: 0;
+}
+.cve-chip.critical:not(.zero) { background: var(--danger); font-weight: 600; }
+:is(.banner, .note, .compose-note, .free-port, .demo-hint, .confirm-banner, .confirm-box, .fix-strip) { border: 0; border-radius: .625rem; }
+
+/* ---- ⋯ menu ---- */
+.menu { min-width: 12rem; gap: 1px; padding: .375rem; border: 0; border-radius: .75rem; box-shadow: var(--shadow-pop); animation: pop .14s ease-out; transform-origin: top right; }
+.menu [role="menuitem"] { padding: .45rem .625rem; border-radius: .5rem; font-size: .9375rem; }
+.menu [role="menuitem"]:is(:hover:not(:disabled), :focus-visible) { background: var(--idle-bg); }
+
+/* ---- windows ---- */
+.modal-back { background: rgb(0 0 0 / .55); animation: fade .14s ease-out; }
+.modal { border: 0; border-radius: 1rem; box-shadow: var(--shadow-pop); animation: rise .16s ease-out; }
+.modal-head { padding: 1rem 1rem .75rem 1.5rem; border: 0; }
+.modal-head h2 { min-width: 0; font-size: 1.214rem; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.modal-body { padding: 0 1.5rem 1.25rem; overscroll-behavior: contain; }
+.modal-body > p { margin: 0 0 .75rem; }
+.modal-foot { flex-wrap: wrap; padding: .875rem 1.5rem; border-top: 1px solid var(--line); }
+.modal-foot > span { flex: 1 1 12rem; min-width: 0; }
+.modal-foot > span:empty { flex-basis: 0; }
+.modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-left: auto; }
+.modal-actions:empty, .modal-foot:has(> span:empty):has(> .modal-actions:empty) { display: none; }
+.search-box { border: 0; border-radius: 1rem; box-shadow: var(--shadow-pop); animation: rise .16s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---- side panel ---- */
+.drawer-back { background: rgb(0 0 0 / .45); animation: fade .14s ease-out; }
+.side-drawer { border: 0; border-radius: 1rem 0 0 1rem; box-shadow: var(--shadow-pop); overflow: hidden; }
+.sd-head { flex-wrap: nowrap; align-items: center; padding: 1rem 1rem .75rem 1.5rem; }
+.sd-text h2 { font-size: 1.214rem; letter-spacing: -.01em; }
+.sd-tabs { gap: 1.25rem; padding: 0 1.5rem; overflow-x: auto; }
+.sd-tabs button { padding: .5rem 0 .6rem; border-width: 0 0 2px; white-space: nowrap; }
+.sd-tabs button.active { color: var(--text); font-weight: 600; }
+.sd-body { padding: 1rem 1.5rem 1.75rem; overscroll-behavior: contain; }
+
+/* On a phone a window comes up from the bottom edge and a side panel takes the whole screen. */
+@media (max-width: 640px) {
+  .modal-back:not(.search-back) { place-items: end stretch; padding: 0; }
+  .modal { max-width: none; max-height: 92dvh; border-radius: 1rem 1rem 0 0; }
+  .modal-head { padding-left: 1rem; }
+  .modal-body { padding-inline: 1rem; }
+  .modal-foot { padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); }
+  .side-drawer { border-radius: 0; }
+  /* The name gets the width; the buttons go below it. */
+  .sd-head { flex-wrap: wrap; row-gap: .5rem; padding-left: 1rem; }
+  .sd-actions { order: 1; flex-basis: 100%; }
+  .sd-actions:empty { display: none; }
+  .sd-tabs, .sd-body { padding-inline: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu, .modal-back, .modal, .search-box, .drawer-back, .side-drawer { animation: none; }
+}

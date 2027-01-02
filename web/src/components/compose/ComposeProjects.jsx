@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Dialog from '../layout/Dialog.jsx';
 import { ago, api, fmtBytes, UnauthorizedError } from '../../api.js';
 import { composeHref, go, href } from '../../router.js';
 import { usePolling } from '../../hooks/usePolling.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
 import Drawer from '../layout/Drawer.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
@@ -102,8 +102,8 @@ export default function ComposeProjects({ create, template, readOnly, onUnauthor
           <span className="muted small">{data.projects.length}{notStarted ? ` · ${notStarted} not started` : ''}</span>
           <span className="compose-head-actions">
             {data.canCreate
-              ? <a className="btn-link small-btn" href={href('compose', 'new')}>New project</a>
-              : <button className="small-btn" disabled title={data.reason || ''}>New project</button>}
+              ? <a className="btn btn-main btn-sm" href={href('compose', 'new')}>New project</a>
+              : <button className="btn btn-main btn-sm" disabled title={data.reason || ''}>New project</button>}
           </span>
         </div>
         {data.projects.length === 0 ? (
@@ -199,11 +199,11 @@ function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete,
       </span>
       <span className="actions" role="cell">
         {p.fileState === 'unmounted' ? (
-          <button className="ghost small-btn" onClick={onMount} title={p.reason || ''}>How to mount</button>
+          <button className="btn btn-sm" onClick={onMount} title={p.reason || ''}>How to mount</button>
         ) : p.canAdopt && !readOnly ? (
-          <button className="small-btn" onClick={onAdopt} disabled={busy} title={`${p.reason || ''} Write a compose file from its containers.`}>Adopt</button>
+          <button className="btn btn-main btn-sm" onClick={onAdopt} disabled={busy} title={`${p.reason || ''} Write a compose file from its containers.`}>Adopt</button>
         ) : (
-          <a className="btn-link ghost small-btn" href={composeHref(p.name)} title={p.editable ? undefined : p.reason || 'View only'}>
+          <a className="btn btn-sm" href={composeHref(p.name)} title={p.editable ? undefined : p.reason || 'View only'}>
             {p.editable ? 'Edit' : 'View'}
           </a>
         )}
@@ -310,17 +310,17 @@ function NewProject({ data, templates, from, onCreated, onUnauthorized }) {
         ) : (
           <div className="banner compose-err" role="alert">
             <pre>{check.error}</pre>
-            {check.line && <button className="ghost small-btn" onClick={() => goToLine(area.current, check.line)}>Go to line {check.line}</button>}
+            {check.line && <button className="btn btn-sm" onClick={() => goToLine(area.current, check.line)}>Go to line {check.line}</button>}
           </div>
         ))}
 
         <div className="confirm-actions compose-actions">
-          <button className="ghost" onClick={close}>Cancel</button>
-          <button className="ghost" disabled={!nameOk || busy} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
+          <button className="btn" onClick={close}>Cancel</button>
+          <button className="btn" disabled={!nameOk || busy} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
             {busy ? 'Checking…' : 'Check'}
           </button>
-          <button className="ghost" disabled={!nameOk || busy} onClick={() => submit({})}>Create</button>
-          <button disabled={!nameOk || busy} onClick={() => submit({ deploy: true })} title="Create it, then run docker compose up -d">
+          <button className="btn" disabled={!nameOk || busy} onClick={() => submit({})}>Create</button>
+          <button className="btn btn-main" disabled={!nameOk || busy} onClick={() => submit({ deploy: true })} title="Create it, then run docker compose up -d">
             Create and deploy
           </button>
         </div>
@@ -337,41 +337,22 @@ function NewProject({ data, templates, from, onCreated, onUnauthorized }) {
  * Captain: how to mount it (install.sh installs find it by themselves).
  */
 function MountHelp({ p, onClose, onAdopt }) {
-  const ref = useRef(null);
-  useFocusTrap(ref);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   const line = `      - ${p.dir}:${p.dir}`;
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={`Mount the folder of ${p.name}`} ref={ref}>
-        <div className="modal-head">
-          <h2>Mount {p.name}’s folder</h2>
-          <button className="ghost" onClick={onClose}>Close</button>
-        </div>
-        <div className="modal-body mount-help">
-          {p.fileState === 'unmounted' ? (
-            <p>Its compose files are still on the host in <code>{p.dir}</code>, but Captain only sees the folders mounted into it. Mount that folder at the same path and Captain can edit, rebuild and patch it.</p>
-          ) : (
-            <p>Captain can’t see <code>{p.dir}</code>, and Docker can’t say whether its files are still on the host. If they are, mount the folder at the same path. If they are gone, adopt the project instead.</p>
-          )}
-          <p><b>Installed with install.sh?</b> Run it again, or open <a href={href('settings', 'container')} onClick={onClose}>Settings → Container</a> with “every project found”: both find this project and mount its folder.</p>
-          <p><b>Otherwise</b> add this line under <code>volumes:</code> of Captain’s service in its compose file, then run <code>docker compose up -d</code> there:</p>
-          <pre className="mount-line"><span className="muted">{'services:\n  captain:\n    volumes:\n'}</span>{line}</pre>
-          <p className="muted small">Add <code>:ro</code> at the end to only view and rebuild it; editing it in Captain needs the folder writable.</p>
-        </div>
-        <div className="modal-foot">
-          <span />
-          <div className="confirm-actions">
-            {p.canAdopt && <button className="ghost" onClick={onAdopt}>Adopt instead…</button>}
-            <CopyButton text={line.trim()} label="Copy the line" />
-          </div>
-        </div>
-      </div>
-    </div>
+    <Dialog label={`Mount the folder of ${p.name}`} title={`Mount ${p.name}’s folder`} onClose={onClose} foot={<>
+      {p.canAdopt && <button className="btn" onClick={onAdopt}>Adopt instead…</button>}
+      <CopyButton text={line.trim()} label="Copy the line" />
+    </>}>
+      {p.fileState === 'unmounted' ? (
+        <p>Its compose files are still on the host in <code>{p.dir}</code>, but Captain only sees the folders mounted into it. Mount that folder at the same path and Captain can edit, rebuild and patch it.</p>
+      ) : (
+        <p>Captain can’t see <code>{p.dir}</code>, and Docker can’t say whether its files are still on the host. If they are, mount the folder at the same path. If they are gone, adopt the project instead.</p>
+      )}
+      <p><b>Installed with install.sh?</b> Run it again, or open <a href={href('settings', 'container')} onClick={onClose}>Settings → Container</a> with “every project found”: both find this project and mount its folder.</p>
+      <p><b>Otherwise</b> add this line under <code>volumes:</code> of Captain’s service in its compose file, then run <code>docker compose up -d</code> there:</p>
+      <pre className="mount-line"><span className="muted">{'services:\n  captain:\n    volumes:\n'}</span>{line}</pre>
+      <p className="muted small">Add <code>:ro</code> at the end to only view and rebuild it; editing it in Captain needs the folder writable.</p>
+    </Dialog>
   );
 }
 
@@ -454,17 +435,17 @@ function AdoptProject({ name, onClose, onAdopted, onUnauthorized }) {
             ) : (
               <div className="banner compose-err" role="alert">
                 <pre>{check.error}</pre>
-                {check.line && <button className="ghost small-btn" onClick={() => goToLine(area.current, check.line)}>Go to line {check.line}</button>}
+                {check.line && <button className="btn btn-sm" onClick={() => goToLine(area.current, check.line)}>Go to line {check.line}</button>}
               </div>
             ))}
 
             <div className="confirm-actions compose-actions">
-              <button className="ghost" onClick={close}>Cancel</button>
-              <button className="ghost" disabled={!can} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
+              <button className="btn" onClick={close}>Cancel</button>
+              <button className="btn" disabled={!can} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
                 {busy ? 'Checking…' : 'Check'}
               </button>
-              <button className="ghost" disabled={!can} onClick={() => submit({})} title="Write the files; the containers keep running as they are">Adopt</button>
-              <button disabled={!can} onClick={() => submit({ deploy: true })} title="Write the files, then run docker compose up -d">
+              <button className="btn" disabled={!can} onClick={() => submit({})} title="Write the files; the containers keep running as they are">Adopt</button>
+              <button className="btn btn-main" disabled={!can} onClick={() => submit({ deploy: true })} title="Write the files, then run docker compose up -d">
                 Adopt and deploy
               </button>
             </div>
@@ -482,8 +463,6 @@ function AdoptProject({ name, onClose, onAdopted, onUnauthorized }) {
 
 /** Shows what goes (containers, volumes, the folder) and needs the name typed before deleting. */
 function DeleteDialog({ name, onClose, onDeleted, onUnauthorized }) {
-  const ref = useRef(null);
-  useFocusTrap(ref);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
   const [typed, setTyped] = useState('');
@@ -496,11 +475,6 @@ function DeleteDialog({ name, onClose, onDeleted, onUnauthorized }) {
       else setError({ message: e.message });
     });
   }, [name, onUnauthorized]);
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && !busy && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy]);
 
   const doDelete = async () => {
     setBusy(true);
@@ -518,63 +492,51 @@ function DeleteDialog({ name, onClose, onDeleted, onUnauthorized }) {
   };
 
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={`Delete project ${name}`} ref={ref}>
-        <div className="modal-head">
-          <h2>Delete {name}</h2>
-          <button className="ghost" onClick={onClose} disabled={busy}>Close</button>
-        </div>
-        <div className="modal-body">
-          {!preview && !error && <p className="muted">Checking what this removes…</p>}
-          {preview && (
-            <>
-              {preview.containers.length > 0 ? (
-                <p>
-                  Stops and removes {preview.containers.length === 1 ? 'its container' : `its ${preview.containers.length} containers`}{' '}
-                  (<code>docker compose down</code>): {preview.containers.map((c) => c.name).join(', ')}.
-                </p>
-              ) : <p>It has no containers.</p>}
-              <p>
-                Deletes the folder <code>{preview.dir}</code> ({preview.size.files} file{preview.size.files === 1 ? '' : 's'}, {fmtBytes(preview.size.bytes)}),
-                including any data kept in it, such as bind mounts like <code>./data</code>.
-              </p>
-              {preview.volumes.length > 0 && (
-                <label className="compose-check-row">
-                  <input type="checkbox" checked={volumes} onChange={(e) => setVolumes(e.target.checked)} />
-                  <span>
-                    Also delete its volumes: {preview.volumes.join(', ')}. <b className="bad-text">Their data is gone for good.</b>
-                    {!volumes && <span className="muted"> Left unticked, they stay and show up under unused volumes in Cleanup.</span>}
-                  </span>
-                </label>
-              )}
-              <p className="muted small">Captain’s change history for this project goes too. This can’t be undone.</p>
-              {preview.reason ? (
-                <p className="banner" role="alert">{preview.reason}</p>
-              ) : (
-                <label className="compose-confirm">
-                  <span>Type <b>{name}</b> to confirm</span>
-                  <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
-                </label>
-              )}
-            </>
+    <Dialog label={`Delete project ${name}`} title={`Delete ${name}`} busy={busy} onClose={onClose} foot={<>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-danger" disabled={!preview || preview.reason || typed !== name || busy} onClick={doDelete}>
+        {busy ? 'Deleting…' : volumes ? 'Delete project and volumes' : 'Delete project'}
+      </button>
+    </>}>
+      {!preview && !error && <p className="muted">Checking what this removes…</p>}
+      {preview && (
+        <>
+          {preview.containers.length > 0 ? (
+            <p>
+              Stops and removes {preview.containers.length === 1 ? 'its container' : `its ${preview.containers.length} containers`}{' '}
+              (<code>docker compose down</code>): {preview.containers.map((c) => c.name).join(', ')}.
+            </p>
+          ) : <p>It has no containers.</p>}
+          <p>
+            Deletes the folder <code>{preview.dir}</code> ({preview.size.files} file{preview.size.files === 1 ? '' : 's'}, {fmtBytes(preview.size.bytes)}),
+            including any data kept in it, such as bind mounts like <code>./data</code>.
+          </p>
+          {preview.volumes.length > 0 && (
+            <label className="compose-check-row">
+              <input type="checkbox" checked={volumes} onChange={(e) => setVolumes(e.target.checked)} />
+              <span>
+                Also delete its volumes: {preview.volumes.join(', ')}. <b className="bad-text">Their data is gone for good.</b>
+                {!volumes && <span className="muted"> Left unticked, they stay and show up under unused volumes in Cleanup.</span>}
+              </span>
+            </label>
           )}
-          {error && (
-            <div className="banner compose-err" role="alert">
-              {error.message}
-              {error.output && <pre>{error.output}</pre>}
-            </div>
+          <p className="muted small">Captain’s change history for this project goes too. This can’t be undone.</p>
+          {preview.reason ? (
+            <p className="banner" role="alert">{preview.reason}</p>
+          ) : (
+            <label className="compose-confirm">
+              <span>Type <b>{name}</b> to confirm</span>
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+            </label>
           )}
+        </>
+      )}
+      {error && (
+        <div className="banner compose-err" role="alert">
+          {error.message}
+          {error.output && <pre>{error.output}</pre>}
         </div>
-        <div className="modal-foot">
-          <span />
-          <div className="confirm-actions">
-            <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-            <button className="danger-btn" disabled={!preview || preview.reason || typed !== name || busy} onClick={doDelete}>
-              {busy ? 'Deleting…' : volumes ? 'Delete project and volumes' : 'Delete project'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 }

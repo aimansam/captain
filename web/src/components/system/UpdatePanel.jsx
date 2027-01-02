@@ -74,8 +74,8 @@ function ConfirmUpdate({ s, onStatus, onStart, onClose }) {
   };
   return (
     <Dialog label={button || 'Update Captain'} busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button onClick={go} disabled={busy || checking || action !== 'update'}>{busy ? 'Starting…' : 'Update now'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" onClick={go} disabled={busy || checking || action !== 'update'}>{busy ? 'Starting…' : 'Update now'}</button>
     </>}>
       {!checking && action !== 'update' ? <p>What can be installed changed since the last check. Close this to see it.</p> : (
         <>
@@ -105,8 +105,8 @@ function ReviewEdit({ s, onStatus, onStarted, onClose }) {
   };
   return (
     <Dialog label={s.newVersion ? `Update to ${s.newVersion}` : 'Update Captain'} busy={busy} onClose={onClose} foot={<>
-      <button className="ghost" onClick={onClose} disabled={busy}>Cancel</button>
-      <button onClick={go} disabled={busy || !edit}>{busy ? 'Starting…' : 'Change it and update'}</button>
+      <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-main" onClick={go} disabled={busy || !edit}>{busy ? 'Starting…' : 'Change it and update'}</button>
     </>}>
       <p>
         Captain is pinned to <code>{s.ref}</code>, so pulling it again won’t get {s.newVersion}.
@@ -156,7 +156,7 @@ function Progress({ s, startedAt, phase, onDone }) {
       {slow && (
         <p className="banner">
           Captain hasn’t answered for 5 minutes. On the host, <code>docker ps -a</code> and <code>docker logs captain-self-update</code> show what happened.
-          {' '}<button className="ghost small-btn" onClick={onDone}>Stop waiting</button>
+          {' '}<button className="btn btn-sm" onClick={onDone}>Stop waiting</button>
         </p>
       )}
     </div>
@@ -273,7 +273,7 @@ export default function UpdatePanel({ onUnauthorized }) {
           {s.checkedAt ? `checked ${ago(s.checkedAt)}` : 'not checked yet'}
           {!s.checkEnabled && ' · the automatic check is off'}
         </span>
-        {scan && <button className="ghost small-btn" onClick={check} disabled={checking || Boolean(follow)}>{checking ? 'Checking…' : 'Check now'}</button>}
+        {scan && <button className="btn btn-sm" onClick={check} disabled={checking || Boolean(follow)}>{checking ? 'Checking…' : 'Check now'}</button>}
       </div>
       {follow ? <Progress s={s} startedAt={follow} phase={phase} onDone={() => { setFollow(null); load(); }} /> : (
         <>
@@ -289,10 +289,10 @@ export default function UpdatePanel({ onUnauthorized }) {
           )}
           {s.checkError && <p className="muted small">Couldn’t ask GitHub: {s.checkError}.</p>}
           {sum.action === 'update' && (
-            <button onClick={() => setDialog('update')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
+            <button className="btn btn-main" onClick={() => setDialog('update')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
           )}
           {sum.action === 'review' && (
-            <button onClick={() => setDialog('review')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
+            <button className="btn btn-main" onClick={() => setDialog('review')} disabled={Boolean(blocked)} title={blocked}>{sum.button}</button>
           )}
           {sum.action === 'manual' && <Manual s={s} />}
           {!s.available && s.reason && <p className="muted small">{s.reason}</p>}

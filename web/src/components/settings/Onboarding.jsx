@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
-import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { ContainerFields, FollowRestart, ReviewContainer } from './ContainerPanel.jsx';
+import Dialog from '../layout/Dialog.jsx';
 import { alwaysOn, containerBody, containerDirty, containerForm } from '../../settings.js';
 
 const STEPS = [
@@ -19,10 +19,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
  * Skip marks it done.
  */
 export default function Onboarding({ data, onClose }) {
-  const ref = useRef(null);
   const [review, setReview] = useState(null);
-  // The review dialog on top keeps the focus while it's open.
-  useFocusTrap(ref, !review);
   const [step, setStep] = useState(0);
   const [info, setInfo] = useState(null);
   const [form, setForm] = useState(null);
@@ -79,20 +76,25 @@ export default function Onboarding({ data, onClose }) {
   const key = STEPS[step][0];
   const containerChanged = info?.available && form && containerDirty(form, info.config, info.detected);
   return (
-    <div className="modal-back">
-      <div className="modal wide onboard" role="dialog" aria-modal="true" aria-label="Set up Captain" ref={ref}>
-        <div className="modal-head">
-          <h2>Set up Captain</h2>
-          <button className="ghost" onClick={() => finish(false)} disabled={busy || Boolean(started)}>Skip setup</button>
-        </div>
-        <ol className="onboard-steps" aria-label="Steps">
-          {STEPS.map(([k, label], i) => (
-            <li key={k} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-              <button className="link-btn" disabled={Boolean(started)} onClick={() => setStep(i)}>{i + 1}. {label}</button>
-            </li>
-          ))}
-        </ol>
-        <div className="modal-body">
+    <>
+      <Dialog label="Set up Captain" wide active={!review} onClose={() => finish(false)} leave={{ label: 'Skip setup', disabled: busy || Boolean(started) }}
+        note="Everything here can be changed later on the Settings page."
+        head={(
+          <ol className="onboard-steps" aria-label="Steps">
+            {STEPS.map(([k, label], i) => (
+              <li key={k} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
+                <button className="link-btn" disabled={Boolean(started)} onClick={() => setStep(i)}>{i + 1}. {label}</button>
+              </li>
+            ))}
+          </ol>
+        )}
+        foot={<>
+          <button className="btn" disabled={step === 0 || busy || Boolean(started)} onClick={() => setStep((s) => s - 1)}>Back</button>
+          {step < STEPS.length - 1
+            ? <button className="btn btn-main" onClick={() => setStep((s) => s + 1)} disabled={busy}>Next</button>
+            : <button className="btn btn-main" onClick={() => finish(true)} disabled={busy || Boolean(started)}>{busy ? 'Saving…' : containerChanged ? 'Save and review restart…' : 'Finish'}</button>}
+        </>}>
+        <div className="onboard">
           {key === 'projects' && (
             <>
               <p>Which compose projects should Captain manage? Their folders are mounted into Captain so it can rebuild, update and edit them.</p>
@@ -153,20 +155,11 @@ export default function Onboarding({ data, onClose }) {
           {started && <FollowRestart started={started} onDone={() => onClose(true)} />}
           {error && <p className="banner" role="alert">{error}</p>}
         </div>
-        <div className="modal-foot">
-          <span className="muted small">Everything here can be changed later on the Settings page.</span>
-          <div className="confirm-actions">
-            <button className="ghost" disabled={step === 0 || busy || Boolean(started)} onClick={() => setStep((s) => s - 1)}>Back</button>
-            {step < STEPS.length - 1
-              ? <button onClick={() => setStep((s) => s + 1)} disabled={busy}>Next</button>
-              : <button onClick={() => finish(true)} disabled={busy || Boolean(started)}>{busy ? 'Saving…' : containerChanged ? 'Save and review restart…' : 'Finish'}</button>}
-          </div>
-        </div>
-      </div>
+      </Dialog>
       {review && (
         <ReviewContainer body={review} demo={data.demo} onClose={() => { setReview(null); onClose(true); }}
           onStarted={(r, p) => { setReview(null); setStarted({ ...r, to: p.to, demo: data.demo, prevAt: info.lastResult?.at || 0 }); }} />
       )}
-    </div>
+    </>
   );
 }

@@ -38,7 +38,7 @@ function CheckRow({ check, items, open, onToggle }) {
                 <span className={`chip ${c.ignored ? 'accepted' : ''}`} title={c.ignored ? 'Accepted via captain.security.ignore' : undefined}>
                   {c.name}{detailOf(c) && <span className="muted"> · {detailOf(c)}</span>}{c.ignored && ' · accepted'}
                 </span>
-                <a className="btn-link ghost small-btn" href={href('security', 'config', check.check, c.name)}>
+                <a className="btn btn-sm" href={href('security', 'config', check.check, c.name)}>
                   {c.ignored ? 'Details' : 'Fix'}
                 </a>
               </li>
@@ -153,7 +153,7 @@ export default function ConfigChecks({ filter, onFilter, check: linkedCheck, con
             ]}
           />
           <input className="mini-search" placeholder="Filter by container" aria-label="Filter by container" value={filter} onChange={(e) => onFilter(e.target.value)} />
-          <button className="ghost" onClick={load}>Re-check</button>
+          <button className="btn" onClick={load}>Re-check</button>
         </div>
         {data.checks.length === 0 && <p className="empty">No findings. Nice.</p>}
         {data.checks.length > 0 && rows.length === 0 && (

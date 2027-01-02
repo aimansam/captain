@@ -19,7 +19,7 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
 
   return (
     <div className="drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <aside className={`side-drawer ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} tabIndex={-1} ref={ref}>
+      <div className={`side-drawer ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} tabIndex={-1} ref={ref}>
         <header className="sd-head">
           <div className="sd-title">
             {head}
@@ -28,10 +28,8 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
               {subtitle && <div className="sub" title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</div>}
             </div>
           </div>
-          <div className="sd-actions">
-            {actions}
-            <button className="icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><Close /></button>
-          </div>
+          {actions && <div className="sd-actions">{actions}</div>}
+          <button className="btn btn-icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><Close /></button>
         </header>
         {tabs && (
           <nav className="sd-tabs" aria-label="Sections">
@@ -43,7 +41,7 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
           </nav>
         )}
         <div className="sd-body">{children}</div>
-      </aside>
+      </div>
     </div>
   );
 }

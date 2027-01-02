@@ -102,9 +102,9 @@ export default function Vulnerabilities({ demo, readOnly, openId, onOpen }) {
               {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
-          <a className="btn-link ghost" href={href('patch')}>Patch images</a>
+          <a className="btn" href={href('patch')}>Patch images</a>
           {mayScan && (
-            <button disabled={!available || scanning} onClick={async () => {
+            <button className="btn btn-main" disabled={!available || scanning} onClick={async () => {
               const r = await scan({ all: true });
               if (r) setNotice(r.queued ? `Queued ${r.queued} ${r.queued === 1 ? 'image' : 'images'} to scan.` : 'Every image in use was scanned in the last day. Rescan on an image scans it anyway.');
             }}>

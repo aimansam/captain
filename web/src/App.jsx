@@ -247,7 +247,7 @@ function Shell({ onLogout, access, demo, user, account }) {
             </button>
           ))}
         </div>
-        {!readOnly && <button className="ghost" onClick={() => setShowCleanup(true)}><Broom /> Cleanup</button>}
+        {!readOnly && <button className="btn" onClick={() => setShowCleanup(true)}><Broom /> Cleanup</button>}
       </div>
       )}
 

@@ -153,14 +153,14 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
               <Name i={i} onOpen={open} />
               <span className="small attn-text">{text}</span>
               <div className="cell actions">
-                {!readOnly && kind === 'stale' && hasUpdate(i) && <a className="btn-link small-btn" href={href('security', 'vulns', i.imageId)}>Update</a>}
-                {!readOnly && kind === 'stale' && <button className="ghost small-btn" onClick={() => patchOne(i, true)}>Re-patch</button>}
-                {!readOnly && kind === 'stale' && <button className="ghost small-btn" onClick={() => revertOne(i)}>Revert</button>}
-                {!readOnly && kind === 'recreate' && <button className="small-btn" onClick={() => switchOne(i)}>Retry recreate</button>}
-                {!readOnly && kind === 'failed' && <button className="small-btn" onClick={() => patchOne(i)}>Patch again</button>}
-                {!readOnly && ['switch', 'ready'].includes(kind) && <button className="small-btn" onClick={() => switchOne(i)}>Switch to it</button>}
+                {!readOnly && kind === 'stale' && hasUpdate(i) && <a className="btn btn-main btn-sm" href={href('security', 'vulns', i.imageId)}>Update</a>}
+                {!readOnly && kind === 'stale' && <button className="btn btn-sm" onClick={() => patchOne(i, true)}>Re-patch</button>}
+                {!readOnly && kind === 'stale' && <button className="btn btn-sm" onClick={() => revertOne(i)}>Revert</button>}
+                {!readOnly && kind === 'recreate' && <button className="btn btn-main btn-sm" onClick={() => switchOne(i)}>Retry recreate</button>}
+                {!readOnly && kind === 'failed' && <button className="btn btn-main btn-sm" onClick={() => patchOne(i)}>Patch again</button>}
+                {!readOnly && ['switch', 'ready'].includes(kind) && <button className="btn btn-main btn-sm" onClick={() => switchOne(i)}>Switch to it</button>}
                 {['failed', 'switch'].includes(kind) && logLink(i.patch?.result?.jobId, `Patch ${imageName(i)}`)}
-                <button className="ghost small-btn" onClick={() => open(i)}>Details</button>
+                <button className="btn btn-sm" onClick={() => open(i)}>Details</button>
               </div>
             </div>
           ))}
@@ -177,7 +177,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
                 <input type="checkbox" checked={autoSwitch} onChange={() => setAutoSwitch(!autoSwitch)} />
                 Switch automatically
               </label>
-              <button disabled={!picked.size} onClick={patchPicked}>Patch selected{picked.size ? ` (${picked.size})` : ''}</button>
+              <button className="btn btn-main" disabled={!picked.size} onClick={patchPicked}>Patch selected{picked.size ? ` (${picked.size})` : ''}</button>
             </>
           )}
         >
@@ -204,7 +204,7 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
                   : <span className="muted">no newer image</span>}
               </span>
               <div className="cell actions">
-                {!readOnly && <button className="ghost small-btn" disabled={busyRow(i)} onClick={() => patchOne(i)}>Patch</button>}
+                {!readOnly && <button className="btn btn-sm" disabled={busyRow(i)} onClick={() => patchOne(i)}>Patch</button>}
                 <RowMenu label={`More for ${imageName(i)}`} items={[
                   { label: 'Details', onSelect: () => open(i) },
                   { label: 'Image page', href: href('security', 'vulns', i.imageId) },
@@ -272,8 +272,8 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
               <Name i={i} onOpen={open} />
               <span className="small attn-text muted">{patchBlocked(i)}</span>
               <div className="cell actions">
-                {hasUpdate(i) && <a className="btn-link small-btn" href={href('security', 'vulns', i.imageId)}>Update</a>}
-                <button className="ghost small-btn" onClick={() => open(i)}>Details</button>
+                {hasUpdate(i) && <a className="btn btn-main btn-sm" href={href('security', 'vulns', i.imageId)}>Update</a>}
+                <button className="btn btn-sm" onClick={() => open(i)}>Details</button>
               </div>
             </div>
           ))}

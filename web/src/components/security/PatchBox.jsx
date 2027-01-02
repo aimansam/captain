@@ -84,7 +84,7 @@ export function ApplyPatchedButton({ imageId, source, onLog, label }) {
   };
   return (
     <div className="apply">
-      <button className="small-btn" disabled={busy} onClick={go}>{busy ? 'Switching…' : label}</button>
+      <button className="btn btn-main btn-sm" disabled={busy} onClick={go}>{busy ? 'Switching…' : label}</button>
       {msg && <span className="muted small"> {msg}</span>}
       {error && <p className="banner">{error}</p>}
     </div>
@@ -116,7 +116,7 @@ export function RevertButton({ imageId, onLog }) {
   };
   return (
     <div className="apply">
-      <button className="small-btn" disabled={busy} onClick={go}>{busy ? 'Reverting…' : 'Revert to original image'}</button>
+      <button className="btn btn-main btn-sm" disabled={busy} onClick={go}>{busy ? 'Reverting…' : 'Revert to original image'}</button>
       {msg && <span className="muted small"> {msg}</span>}
       {error && <p className="banner">{error}</p>}
     </div>
@@ -244,7 +244,7 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
                 ? <p className="muted small">{captainReadOnly ? 'Read-only mode: patching is off.' : 'An operator or an admin can patch this.'}</p>
                 : (
                   <>
-                    <button className="small-btn" disabled={busy} onClick={start}>{patchLabel}</button>
+                    <button className="btn btn-main btn-sm" disabled={busy} onClick={start}>{patchLabel}</button>
                     <label className="opt inline small patch-switch">
                       <input type="checkbox" checked={autoApply} onChange={() => setAutoApply(!autoApply)} />
                       Switch to the patched copy automatically

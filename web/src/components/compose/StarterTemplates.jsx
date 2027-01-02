@@ -18,7 +18,7 @@ export default function StarterTemplates({ templates, canCreate }) {
               <pre className="small">{t.compose}</pre>
               <CopyButton text={t.compose} label={`Copy ${t.name} compose`} />
             </details>
-            {canCreate && <a className="btn-link ghost small-btn" href={href('compose', 'new', t.id)} aria-label={`New project from ${t.name}`}>Use</a>}
+            {canCreate && <a className="btn btn-sm" href={href('compose', 'new', t.id)} aria-label={`New project from ${t.name}`}>Use</a>}
           </li>
         ))}
       </ul>

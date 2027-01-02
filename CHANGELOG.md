@@ -3,9 +3,10 @@
 ## Unreleased
 
 - **A new look, in the app and on the website**: a black menu, plain white (or near-black) pages with thin outlines, and colour only where it means something. The menu is grouped into Run, Secure and Manage, search sits in the middle of the top bar, and theme, text size, password and log out are in one account menu.
+- **Buttons, fields, tick boxes, tables, menus, windows and side panels match everywhere.** Each window has one clear button for what it does, red when it deletes something, and on a phone it opens from the bottom edge.
 - **The Dashboard sorts Needs attention** into Now, Soon and When you have time.
 - **Containers says what is wrong first**: an unhealthy or failed container is named in red, one you stopped yourself stays grey.
-- **Fixed: the page or its top bar could run too wide** with larger text on small screens.
+- **Fixed: pages, tables and the top bar could run too wide** with larger text or in a small window. Tables now stack when they run out of room.
 - **Fixed: the number of critical findings was hard to read** on the Patch page in the dark theme.
 - **Fixed: some links had the browser's default blue or purple** instead of Captain's colour: "Fix" and "Scan them" on the Security page, "System → Activity" under Changes, and the project names under Recent changes on the Compose page.
 
