@@ -304,7 +304,7 @@ def social_preview(browser):
         display: flex; flex-direction: column; justify-content: center; }}
       .brand {{ display: flex; align-items: center; gap: 20px; font-size: 76px; font-weight: 750; letter-spacing: -2.5px; }}
       .brand img {{ width: 84px; height: 84px; }}
-      .head {{ font-size: 38px; line-height: 1.2; font-weight: 650; letter-spacing: -.8px; margin-top: 30px; }}
+      .head {{ font-size: 54px; line-height: 1.1; font-weight: 700; letter-spacing: -1.8px; margin-top: 30px; }}
       .sub {{ font-size: 25px; line-height: 1.4; color: #a3a3a3; margin-top: 18px; }}
       .url {{ font-size: 24px; font-weight: 600; color: #8badff; margin-top: 32px; }}
       .shot {{ position: absolute; left: 650px; top: 76px; width: 1100px; border-radius: 14px;
@@ -312,8 +312,8 @@ def social_preview(browser):
       </style></head><body>
       <div class="text">
         <div class="brand"><img src="{logo}" alt="">Captain</div>
-        <div class="head">Secure your Docker containers from one small dashboard</div>
-        <div class="sub">See what to fix first, and fix it in the same place. Self-hosted and open source.</div>
+        <div class="head">Ship secure Docker containers</div>
+        <div class="sub">Find vulnerable packages and risky settings, and fix them in the same place. Self-hosted and open source.</div>
         <div class="url">captain.aimansam.my</div>
       </div>
       <img class="shot" src="{shot}" alt="">

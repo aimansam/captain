@@ -40,7 +40,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked --mount=type=cache,targ
 
 FROM node:26-alpine
 LABEL org.opencontainers.image.title="Captain" \
-      org.opencontainers.image.description="Secure your Docker containers: audit risky settings, scan images for vulnerabilities, and manage everything from one small dashboard." \
+      org.opencontainers.image.description="Ship secure Docker containers: find vulnerable packages and risky settings in the containers you build and run, and fix them in the same place." \
       org.opencontainers.image.source="https://github.com/aimansam/captain" \
       org.opencontainers.image.licenses="MIT"
 # Upgrade the base image's packages too, so a rebuild picks up Alpine fixes the base image
