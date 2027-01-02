@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Choice from './Choice.jsx';
 
 const KEY = 'captain-text';
 // [key, label]; 'default' is 16px text, the others scale everything from it.
@@ -24,15 +25,11 @@ function apply(size) {
   } catch { /* storage unavailable: the choice just won't persist */ }
 }
 
-/** Cycles the interface's text size (Compact, Default, Large, Larger); remembered per browser. */
+/** The interface's text size (Compact, Default, Large, Larger), for the account menu; remembered per browser. */
 export default function TextSize() {
   const [size, setSize] = useState(read);
-  const at = KEYS.indexOf(size);
-  const next = KEYS[(at + 1) % KEYS.length];
-  const label = `Text size: ${TEXT_SIZES[at][1]}. Click for ${TEXT_SIZES[KEYS.indexOf(next)][1]}.`;
   return (
-    <button className="ghost icon text-size" title={label} aria-label={label} onClick={() => { apply(next); setSize(next); }}>
-      <span aria-hidden="true" className="text-size-glyph">A<small>A</small></span>
-    </button>
+    <Choice label="Text size" value={size} onChange={(k) => { apply(k); setSize(k); }}
+      options={TEXT_SIZES.map(([k, label], i) => [k, <span key={k} style={{ fontSize: `${12 + i * 2}px` }}>A</span>, label])} />
   );
 }

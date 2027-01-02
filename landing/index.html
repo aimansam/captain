@@ -7,8 +7,8 @@
   <meta name="description" content="Captain is a lightweight, self-hosted Docker security dashboard: a security score, config checks, vulnerability scans with Trivy, image patching with copa and compose projects, in one small container.">
   <link rel="canonical" href="https://captain.aimansam.my/">
   <link rel="icon" href="docs/assets/favicon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Captain">
   <meta property="og:title" content="Captain: secure your Docker containers from one small dashboard">
@@ -20,7 +20,7 @@
     // The theme picked with the button, before anything is drawn; without one the page follows the system.
     try {
       const theme = localStorage.getItem('theme');
-      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = `captain-${theme}`;
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
     } catch { /* storage is off */ }
   </script>
   <link rel="stylesheet" href="site.css">
@@ -40,10 +40,10 @@
   }
   </script>
 </head>
-<body class="bg-base-100">
-  <header class="sticky top-0 z-10 border-b border-base-300 bg-base-100/90 backdrop-blur">
+<body class="bg-rail">
+  <header class="ink sticky top-0 z-10">
     <div class="wrap navbar min-h-16 justify-between p-0">
-      <a class="flex items-center gap-2.5 text-lg font-bold" href="./"><img src="docs/assets/favicon.svg" alt="" width="28" height="28"> Captain</a>
+      <a class="flex items-center gap-2.5 text-lg font-bold" href="./"><svg class="size-7 flex-none rounded-lg bg-primary p-[3px] text-primary-content" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2" /><path d="M12 7v14M5 12H3a9 9 0 0 0 18 0h-2M8 11h8" /></svg> Captain</a>
       <nav class="flex items-center gap-1" aria-label="Site">
         <a class="btn btn-ghost btn-sm max-sm:hidden text-base font-medium" href="#features">Features</a>
         <a class="btn btn-ghost btn-sm max-sm:hidden text-base font-medium" href="#install">Install</a>
@@ -58,94 +58,99 @@
   </header>
 
   <main>
-    <section class="wrap grid items-center gap-10 py-12 lg:grid-cols-12 lg:gap-12 lg:py-20">
-      <div class="lg:col-span-5">
-        <h1 class="mb-5 text-4xl leading-[1.12] sm:text-5xl lg:text-[2.6rem]">Secure your Docker containers from one small dashboard</h1>
-        <p class="quiet mb-7 text-lg">
+    <section class="ink"><div class="wrap pt-12 pb-14 lg:pt-20 lg:pb-20">
+      <div class="grid items-end gap-8 lg:grid-cols-12 lg:gap-14">
+        <div class="lg:col-span-7">
+          <h1 class="mb-5 text-4xl leading-[1.08] sm:text-5xl lg:text-6xl">Secure your Docker containers from one small dashboard</h1>
+        <p class="quiet max-w-[56ch] text-lg lg:text-xl">
           Captain finds risky container settings and vulnerable images on your Docker host, tells you what to fix first,
           and fixes it in the same place: a compose change, a newer image or a patched one.
         </p>
+        </div>
+        <div class="lg:col-span-5">
         <div class="cmd mb-5" data-copy>
               <code>curl -fsSL https://raw.githubusercontent.com/<wbr>aimansam/<wbr>captain/<wbr>main/<wbr>scripts/<wbr>install.sh | sh</code>
               <button type="button" aria-label="Copy the install command">Copy</button>
             </div>
         <div class="mb-5 flex flex-wrap gap-3">
           <a class="btn btn-primary" href="docs/install/">Install guide</a>
-          <a class="btn border-base-300 bg-base-100" href="https://github.com/aimansam/captain">View on GitHub</a>
+          <a class="btn border-0 bg-base-100 shadow-card" href="https://github.com/aimansam/captain">View on GitHub</a>
         </div>
         <p class="quiet text-base">Open source · self-hosted · one container<a class="downloads whitespace-nowrap hover:underline" href="https://github.com/aimansam/captain/pkgs/container/captain" hidden> · <b class="text-base-content"></b> downloads</a></p>
+        </div>
       </div>
-      <div class="mockup-browser border border-base-300 bg-base-200 lg:col-span-7">
+      <div class="mockup-browser mt-10 bg-base-100 shadow-pop lg:mt-14">
         <div class="mockup-browser-toolbar" aria-hidden="true"><div class="input max-sm:invisible">https://192.168.1.10:8787</div></div>
         <picture>
-              <source data-light srcset="img/dashboard-light-1280.webp 1280w, img/dashboard-light-2560.webp 2560w" sizes="(min-width: 1024px) 690px, 95vw" media="(prefers-color-scheme: light)">
-              <img class="block h-auto w-full" src="img/dashboard-dark-1280.webp" srcset="img/dashboard-dark-1280.webp 1280w, img/dashboard-dark-2560.webp 2560w" sizes="(min-width: 1024px) 690px, 95vw" alt="Captain's dashboard: running containers, the security score, what needs attention and recent activity" width="2560" height="1720" fetchpriority="high">
+              <source data-light srcset="img/dashboard-light-1280.webp 1280w, img/dashboard-light-2560.webp 2560w" sizes="(min-width: 1230px) 1184px, 95vw" media="(prefers-color-scheme: light)">
+              <img class="block h-auto w-full" src="img/dashboard-dark-1280.webp" srcset="img/dashboard-dark-1280.webp 1280w, img/dashboard-dark-2560.webp 2560w" sizes="(min-width: 1230px) 1184px, 95vw" alt="Captain's dashboard: running containers, the security score, what needs attention and recent activity" width="2560" height="1720" fetchpriority="high">
             </picture>
       </div>
-    </section>
+    </div></section>
 
-    <section id="features" class="border-y border-base-300 bg-base-200 py-16 lg:py-24">
+    <div class="rounded-t-[1.75rem] bg-base-200">
+    <section id="features" class="py-16 lg:py-24">
       <div class="wrap">
         <h2 class="mb-10 max-w-[22ch]">Everything a Docker host needs, nothing it doesn't</h2>
         <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <article class="card border border-base-300 bg-base-100 md:col-span-2 lg:row-span-2">
+          <article class="card bg-base-100 shadow-card md:col-span-2 lg:row-span-2">
             <div class="card-body gap-2 p-6 lg:p-8">
               <h3 class="text-2xl">A security score</h3>
               <p class="quiet max-w-[55ch] flex-none text-base">One number out of 100 for the whole host, with a trend and a <b>Fix first</b> list of what lowers it the most.</p>
               <div class="my-auto flex flex-col items-center gap-6 pt-6 sm:flex-row sm:gap-10" role="img" aria-label="Example: a score of 76, grade B. A database port open to the network takes 20%, a port published on all interfaces 4% and a newer build waiting 1%.">
                 <div class="relative grid flex-none place-items-center">
-                  <div class="radial-progress absolute text-base-300" style="--value:100; --size:9.5rem; --thickness:.7rem"></div>
+                  <div class="radial-progress absolute text-idle" style="--value:100; --size:9.5rem; --thickness:.7rem"></div>
                   <div class="radial-progress text-success" style="--value:76; --size:9.5rem; --thickness:.7rem"><span class="text-center leading-none text-base-content"><b class="block text-5xl tracking-tight">76</b><span class="quiet text-sm">grade B</span></span></div>
                 </div>
                 <ul class="w-full divide-y divide-base-300">
                 <li class="flex items-center gap-3 py-2.5">
                   <span class="status status-error"></span>
                   <span class="min-w-0 flex-1"><b class="block text-base leading-snug">Database port published on all interfaces</b><span class="quiet text-sm">postgres, reachable from the network</span></span>
-                  <span class="font-semibold text-error tabular-nums">−20%</span>
+                  <span class="font-semibold text-(--bad) tabular-nums">−20%</span>
                 </li>
                 <li class="flex items-center gap-3 py-2.5">
                   <span class="status status-warning"></span>
                   <span class="min-w-0 flex-1"><b class="block text-base leading-snug">Port published on all interfaces</b><span class="quiet text-sm">grafana, reachable from the network</span></span>
-                  <span class="font-semibold text-error tabular-nums">−4%</span>
+                  <span class="font-semibold text-(--bad) tabular-nums">−4%</span>
                 </li>
                 <li class="flex items-center gap-3 py-2.5">
-                  <span class="status status-primary"></span>
+                  <span class="status bg-accent"></span>
                   <span class="min-w-0 flex-1"><b class="block text-base leading-snug">nginx:1.27-alpine</b><span class="quiet text-sm">a newer build is waiting</span></span>
-                  <span class="font-semibold text-error tabular-nums">−1%</span>
+                  <span class="font-semibold text-(--bad) tabular-nums">−1%</span>
                 </li>
                 </ul>
               </div>
             </div>
           </article>
-          <article class="card border border-base-300 bg-base-100">
+          <article class="card bg-base-100 shadow-card">
             <div class="card-body gap-2 p-6">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4" /><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" /></svg>
               <h3 class="text-lg">Config checks</h3>
               <p class="quiet text-base">Privileged containers, the Docker socket, databases open to the network, root users… each with the compose change that fixes it.</p>
             </div>
           </article>
-          <article class="card border border-base-300 bg-base-100">
+          <article class="card bg-base-100 shadow-card">
             <div class="card-body gap-2 p-6">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
               <h3 class="text-lg">Vulnerability scans</h3>
               <p class="quiet text-base">Every image you run is scanned with Trivy, weighted by how reachable its containers are, so the real risks come first.</p>
             </div>
           </article>
-          <article class="card border border-base-300 bg-base-100">
+          <article class="card bg-base-100 shadow-card">
             <div class="card-body gap-2 p-6">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-45 12 12)" /><path d="M10 10l4 4" /></svg>
               <h3 class="text-lg">Updates and patches</h3>
               <p class="quiet text-base">See what a newer image would fix before you pull it, or build a patched copy with copa. Every switch can be rolled back.</p>
             </div>
           </article>
-          <article class="card border border-base-300 bg-base-100">
+          <article class="card bg-base-100 shadow-card">
             <div class="card-body gap-2 p-6">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M10 12h5M10 15h5" /><path d="M3 8v12a2 2 0 0 0 2 2h9" /></svg>
               <h3 class="text-lg">Compose projects</h3>
               <p class="quiet text-base">Create, edit with a reviewed diff and undo, deploy and rebuild your stacks, with a health check that rolls back a bad one.</p>
             </div>
           </article>
-          <article class="card border border-base-300 bg-base-100">
+          <article class="card bg-base-100 shadow-card">
             <div class="card-body gap-2 p-6">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></svg>
               <h3 class="text-lg">Day-to-day control</h3>
@@ -198,8 +203,8 @@
         </div>
     </section>
 
-    <section class="border-y border-base-300 bg-base-200 py-14">
-      <div class="wrap">
+    <section class="wrap">
+      <div class="ink rounded-box p-8 lg:p-12">
         <h2 class="mb-8 sm:text-3xl">Small on purpose</h2>
         <ul class="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
           <li><b class="block text-lg">One container</b><span class="quiet">no database server, no agent</span></li>
@@ -214,7 +219,7 @@
       <div class="lg:col-span-5">
         <h2 class="mb-4">Running in a minute</h2>
         <p class="quiet mb-6">Install it on the Linux machine to watch, or look around first with fake data.</p>
-        <div class="rounded-box border border-warning/50 bg-warning/10 p-4 text-base">
+        <div class="rounded-box bg-(--warn-bg) p-4 text-base">
           Captain mounts the Docker socket, so anyone who can sign in controls every container on the host.
           Keep it on your LAN or behind a VPN. <a class="more" href="docs/security/#captains-own-security">What Captain does with that access</a>.
         </div>
@@ -250,34 +255,35 @@
       </div>
     </section>
 
-    <section id="faq" class="border-t border-base-300 py-16 lg:py-24">
+    <section id="faq" class="pb-16 lg:pb-24">
       <div class="wrap grid gap-6 lg:grid-cols-12 lg:gap-12">
         <h2 class="lg:col-span-5">Questions</h2>
         <div class="divide-y divide-base-300 lg:col-span-7">
           <details class="collapse-arrow collapse rounded-none" name="faq" open>
-            <summary class="collapse-title px-0 text-lg font-semibold">Is Captain free?</summary>
+            <summary class="collapse-title pr-10 pl-0 text-lg font-semibold">Is Captain free?</summary>
             <div class="collapse-content quiet px-0"><p class="max-w-[65ch]">Yes. It is open source under the MIT license, with every feature included and nothing to sign up for.</p></div>
           </details>
           <details class="collapse-arrow collapse rounded-none" name="faq">
-            <summary class="collapse-title px-0 text-lg font-semibold">Is it safe to give it the Docker socket?</summary>
+            <summary class="collapse-title pr-10 pl-0 text-lg font-semibold">Is it safe to give it the Docker socket?</summary>
             <div class="collapse-content quiet px-0"><p class="max-w-[65ch]">The socket is full control of Docker, so treat Captain like root on that host. It has no default password, limits failed sign-ins, uses HTTPS when installed with the script, and has no way to run commands you type. Keep it off the internet, and give each person an account with only the role they need. <a class="more" href="docs/security/#captains-own-security">More about its security</a>.</p></div>
           </details>
           <details class="collapse-arrow collapse rounded-none" name="faq">
-            <summary class="collapse-title px-0 text-lg font-semibold">Does it run on a Raspberry Pi?</summary>
+            <summary class="collapse-title pr-10 pl-0 text-lg font-semibold">Does it run on a Raspberry Pi?</summary>
             <div class="collapse-content quiet px-0"><p class="max-w-[65ch]">Yes, with a 64-bit system. The image is built for amd64 and arm64.</p></div>
           </details>
           <details class="collapse-arrow collapse rounded-none" name="faq">
-            <summary class="collapse-title px-0 text-lg font-semibold">How does it update?</summary>
+            <summary class="collapse-title pr-10 pl-0 text-lg font-semibold">How does it update?</summary>
             <div class="collapse-content quiet px-0"><p class="max-w-[65ch]">Captain looks for a new release about twice a day, shows you what is in it, and updates from its System page when you say so. Automatic updates are there too, off until you turn them on. <a class="more" href="docs/install/#updating-captain">Updating Captain</a>.</p></div>
           </details>
         </div>
       </div>
     </section>
+    </div>
   </main>
 
-  <footer class="border-t border-base-300 py-8">
+  <footer class="bg-base-200 py-8">
     <div class="wrap quiet flex flex-wrap items-center justify-between gap-4 text-base">
-      <span class="flex items-center gap-2"><img src="docs/assets/favicon.svg" alt="" width="20" height="20"> Captain · MIT licensed</span>
+      <span class="flex items-center gap-2"><svg class="size-6 flex-none rounded-lg bg-primary p-[3px] text-primary-content" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2" /><path d="M12 7v14M5 12H3a9 9 0 0 0 18 0h-2M8 11h8" /></svg> Captain · MIT licensed</span>
       <nav class="flex flex-wrap gap-x-5 gap-y-2" aria-label="More">
         <a class="hover:underline" href="docs/">Docs</a>
         <a class="hover:underline" href="https://github.com/aimansam/captain/releases">Releases</a>
@@ -291,18 +297,18 @@
   <script>
     // Light or dark: the system's until the button is used. The screenshots follow through their <source>.
     const system = matchMedia('(prefers-color-scheme: dark)');
-    const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'captain-dark' : system.matches);
+    const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : system.matches);
     const showShots = () => {
       if (!document.documentElement.dataset.theme) return;
       for (const source of document.querySelectorAll('source[data-light]')) source.media = isDark() ? 'not all' : 'all';
-      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = isDark() ? '#0d1117' : '#ffffff';
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = isDark() ? '#000000' : '#0a0a0a';
     };
     showShots();
     const themeButton = document.getElementById('theme');
     themeButton.hidden = false;
     themeButton.addEventListener('click', () => {
       const theme = isDark() ? 'light' : 'dark';
-      document.documentElement.dataset.theme = `captain-${theme}`;
+      document.documentElement.dataset.theme = theme;
       try { localStorage.setItem('theme', theme); } catch { /* storage is off */ }
       showShots();
     });

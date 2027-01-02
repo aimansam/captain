@@ -74,6 +74,8 @@ The React app is grouped by feature. Shared hooks live in `hooks/`, and the API 
 ```
 web/src/
   main.jsx / App.jsx         entry + shell
+  app.css                    the stylesheet: Tailwind CSS + daisyUI, theme.css (colours, shared
+                             with the website), shell.css, styles.css (pages not moved over yet)
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
                              search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
                              containerState.js, updates.js, access.js (what the signed-in role may do)
@@ -81,7 +83,7 @@ web/src/
                              useRowNav, useUpdateStatus, useAccess
   components/
     layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, SearchPalette, Icons, Login,
-                             ThemeToggle
+                             AccountMenu, Choice, ThemeToggle, TextSize
     containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
                              RebuildModal, ContainerDrawer, LogView
     security/                SecurityView, SecurityOverview, ConfigChecks,

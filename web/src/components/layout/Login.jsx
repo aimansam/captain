@@ -168,7 +168,7 @@ export default function Login({ onDone, demo, setup = null }) {
 
   return (
     <div className="auth">
-      <aside className="auth-side">
+      <aside className="auth-side ink">
         <div className="auth-brand">
           <span className="auth-mark"><Anchor /></span>
           <span>Captain</span>

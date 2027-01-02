@@ -20,6 +20,7 @@ rm -rf "$out"
 mkdir -p "$out"
 cp landing/index.html landing/robots.txt "$out/"
 "$tailwind" -i landing/site.css -o "$out/site.css" --minify
+"${PYTHON:-python3}" -I scripts/site-font.py landing/index.html "$out/fonts"
 # Every img/<name>-<width>.webp the page names.
 # shellcheck disable=SC2046 # one argument per name
 "${PYTHON:-python3}" -I scripts/site-images.py docs "$out/img" \

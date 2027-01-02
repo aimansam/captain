@@ -11,13 +11,17 @@ function readWide() {
 
 function Item({ to, active, icon, label, badge }) {
   return (
-    <a href={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} aria-label={label} data-tip={label}>
+    <a href={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} data-tip={label}>
       <span className="rail-icon">{icon}</span>
       <span className="rail-label">{label}</span>
       {badge}
+      {badge && <span className="sr-only">, {badge.props.title}</span>}
     </a>
   );
 }
+
+/** A heading over the links that belong together; a line when the menu is narrow. */
+const Group = ({ label }) => <div className="rail-group" aria-hidden="true"><span>{label}</span></div>;
 
 /**
  * The main navigation: a column of icons with their labels, which can be narrowed to the icons
@@ -44,17 +48,20 @@ export default function Rail({ page, counts, system, update, admin = true }) {
   );
 
   return (
-    <aside className={`rail ${wide ? 'wide' : ''}`}>
+    <aside className={`rail ink ${wide ? 'wide' : ''}`}>
       <a className="rail-brand" href={href('dashboard')} title={system ? `Captain · Docker ${system.dockerVersion}` : 'Captain'}>
-        <Anchor /><span className="rail-label">Captain</span>
+        <span className="rail-mark"><Anchor /></span><span className="rail-label">Captain</span>
       </a>
       <nav className="rail-nav" aria-label="Main">
         <Item to={href('dashboard')} active={page.section === 'dashboard'} icon={<Gauge />} label="Dashboard" />
+        <Group label="Run" />
         <Item to={href('containers')} active={page.section === 'containers'} icon={<Box />} label="Containers" />
         {admin && <Item to={href('compose')} active={page.section === 'compose'} icon={<FileStack />} label="Compose" />}
         <Item to={href('ports')} active={page.section === 'ports'} icon={<Plug />} label="Ports" />
+        <Group label="Secure" />
         <Item to={href('security')} active={page.section === 'security'} icon={<ShieldNav />} label="Security" badge={grade} />
         <Item to={href('patch')} active={page.section === 'patch'} icon={<Bandage />} label="Patch" badge={patchBadge} />
+        <Group label="Manage" />
         <Item to={href('system')} active={page.section === 'system'} icon={<Server />} label="System" badge={updateBadge} />
         {admin && <Item to={href('settings')} active={page.section === 'settings'} icon={<Gear />} label="Settings" />}
       </nav>

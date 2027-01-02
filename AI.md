@@ -66,13 +66,13 @@ expose the same backend namespace and behavior.
   `docs/README.md` and the README's docs line, and in `nav` in `mkdocs.yml`.
 - The website https://captain.aimansam.my/ (the repo's homepage; a custom domain set in the repo's
   Pages settings) is built by `scripts/build-site.sh`, run by `.github/workflows/docs.yml`: the
-  landing page (`landing/index.html`, static HTML styled with Tailwind CSS and daisyUI, no external
-  fonts or scripts) at the root, and the docs under `/docs/`, built from
+  landing page (`landing/index.html`, static HTML styled with Tailwind CSS and daisyUI, nothing
+  loaded from another site) at the root, and the docs under `/docs/`, built from
   `docs/` with Zensical (Material for MkDocs' successor, pinned in `.github/docs/requirements.txt`,
   reading `mkdocs.yml`). The landing page's packages (`landing/package.json`, `npm ci
-  --ignore-scripts --prefix landing`) only build its CSS: `landing/site.css` holds the two themes
-  (`captain-light`, `captain-dark`, Captain's own colours) and becomes `site.css` with just the
-  classes `index.html` uses. Its images are WebP copies `scripts/site-images.py` makes of the
+  --ignore-scripts --prefix landing`) only build its CSS: `landing/site.css` takes the app's
+  colours from `web/src/theme.css` and becomes `site.css` with just the classes `index.html` uses.
+  Its font is the app's Inter, cut down by `scripts/site-font.py` to the characters the page uses. Its images are WebP copies `scripts/site-images.py` makes of the
   screenshots in `docs/` at build time, each with a light one (`patch.png`, `patch-light.png`), so
   keep their names. The theme button overrides the system's theme through `data-theme` and the
   `<source data-light>` of each picture. Text there that quotes the score's percentages has to follow
@@ -310,15 +310,14 @@ Web (`web/src/`): React app grouped by feature.
   add another raw `setInterval` in a component.
 - Links take the accent colour from one base rule in `styles.css` (`:where(a)`, which any class
   overrides), so a new link needs no colour of its own.
-- `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (stat line, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
-  Summary figures use `StatStrip` (in `TopBar.jsx`): in the header they share the room between
-  the title and the controls, and inside a `panel strip-panel` they become equal columns across
+- `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (search, the account menu with theme, text size, password and log out, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
+  Summary figures use `StatStrip` (in `TopBar.jsx`): inside a `panel strip-panel` they are equal columns across
   the full width. Use it rather than adding rows of stat cards.
 - `components/dashboard/`: the Dashboard page: Overview (figures, Needs attention, score, recent
   activity) and Resources (busiest containers, compose projects). It reuses what the shell already polls (containers,
   stats, security counts, Captain's update status) and fetches only disk space and activity itself;
-  the shell keeps the CPU and memory samples for its trend lines. The header stat strip lives here,
-  not on Containers.
+  the shell keeps the CPU and memory samples for its trend lines. Needs attention is grouped Now,
+  Soon and When you have time.
 - `components/containers/`, `deploy/`, `security/`, `patch/`, `system/`, `cleanup/`: feature UI.
 - `components/settings/`: the Settings page (`#/settings[/<tab>]`, admins only), as tabs:
   General, Patching, Access (HTTPS, proxy, tokens), Users (`UsersPanel`, saved at once, not part of the
@@ -333,7 +332,21 @@ Web (`web/src/`): React app grouped by feature.
 - `components/compose/`: the Compose tab (`ComposeProjects`: list, new project, delete dialog) and
   the compose editor (plain textarea with gutter, review diff, history and restore). No editor library: keep native undo working by inserting text with
   `execCommand('insertText')`.
-- `styles.css`: global design tokens and component styles. Use CSS variables so light, dark, and
+- `theme.css`: every colour, for the app and the website alike. The palette is **Ink**: white (or
+  near-black) pages, black menu, plain greys, no gradients or tinted backgrounds, cards outlined by
+  one thin line (`--shadow`, so a card with it needs no border). Blue (`--accent`) is for links and
+  what is selected, `--primary` (black, white in the dark theme) for main buttons, and green, orange
+  and red only for what they say. `.ink` gives its contents the colours for the black ground (menu,
+  sign-in side, top of the website). Never write a colour elsewhere.
+- `app.css` is the stylesheet's entry: Tailwind CSS 4 with daisyUI 5 (both only at build time; its
+  classes start with `d-`), in the layers `theme, base, legacy, components, utilities`. New and
+  converted parts use Tailwind classes with the names set there (`bg-card`, `text-quiet`,
+  `shadow-card`…); `shell.css` holds the menu, the top bar and the containers table, which are easier as rules.
+  Pages are moved over one at a time: `styles.css` is the old stylesheet, in the `legacy` layer, and
+  shrinks as they are. Tailwind's reset stays out until it is gone, and names it also uses are
+  listed in `@source not inline`. The containers table and the top bar adapt to their own width in
+  `rem` (container queries), so large text counts as less room.
+- `styles.css`: the parts not moved over yet. Use the CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
   Font sizes and grid column widths are in `rem`, and icons in `em`, so the header's text size
   setting (`data-text` on `<html>`, 14/16/18/20px root) scales everything: don't add `px` font sizes.

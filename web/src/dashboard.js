@@ -28,6 +28,29 @@ export function containerHealth(c) {
   return 'ok';
 }
 
+/**
+ * A container's state in words: { text, detail, tone: 'bad'|'warn'|'' }. Docker's own line hides
+ * the part that matters at its end ("Up 5 days (unhealthy)"), and a container someone stopped is not
+ * a problem, while one that exited with an error is.
+ */
+export function statusWords(c) {
+  const status = String(c?.status || '');
+  const up = status.replace(/\s*\((?:un)?healthy\)|\s*\(health: starting\)|\s*\(Paused\)/gi, '');
+  const health = containerHealth(c);
+  if (health === 'unhealthy') return { text: 'Unhealthy', detail: up, tone: 'bad' };
+  if (health === 'restarting') return { text: 'Keeps restarting', detail: /\((\d+)\)/.test(status) ? `error ${/\((\d+)\)/.exec(status)[1]}` : '', tone: 'bad' };
+  if (health === 'starting') return { text: 'Starting', detail: up, tone: 'warn' };
+  if (c?.state === 'paused') return { text: 'Paused', detail: up, tone: 'warn' };
+  if (c?.state === 'dead') return { text: 'Dead', detail: '', tone: 'bad' };
+  const exit = /^Exited \((\d+)\) ?(.*)$/.exec(status);
+  if (exit) {
+    return STOPPED_ON_PURPOSE.has(Number(exit[1]))
+      ? { text: 'Stopped', detail: exit[2], tone: '' }
+      : { text: `Error ${exit[1]}`, detail: exit[2], tone: health === 'crashed' ? 'bad' : 'warn' };
+  }
+  return { text: up || c?.state || '', detail: '', tone: '' };
+}
+
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const names = (list, max = 3) => {
   const shown = list.slice(0, max).join(', ');
@@ -133,11 +156,12 @@ export function topBy(containers = [], stats = {}, key = 'cpu', n = 5) {
 /** Adds a sample to a series, keeping the last `max` (200 samples of 3 s = 10 minutes). */
 export const pushSample = (series, value, max = 200) => [...series, value].slice(-max);
 
-/** SVG polyline points for a trend line `w` wide and `h` high; '' with fewer than two samples. */
-export function sparkPoints(values = [], w = 100, h = 24, floor = 0) {
+/** SVG polyline points for a trend line `w` wide and `h` high; '' with fewer than two samples.
+    `headroom` above 1 leaves that much room over the highest one. */
+export function sparkPoints(values = [], w = 100, h = 24, floor = 0, headroom = 1) {
   if (values.length < 2) return '';
   const lo = Math.min(floor, ...values);
-  const hi = Math.max(...values);
+  const hi = Math.max(...values) * headroom;
   const span = hi - lo || 1;
   return values
     .map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - ((v - lo) / span) * h).toFixed(1)}`)

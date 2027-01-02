@@ -2,6 +2,7 @@ import { fmtBytes } from '../../api.js';
 import { composeHref } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
 import { isActive } from '../../containerState.js';
+import { statusWords } from '../../dashboard.js';
 import { Logs, Play, Restart, Shield } from '../layout/Icons.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import PortChip from './PortChip.jsx';
@@ -33,11 +34,22 @@ export function OpenPorts({ c }) {
   );
 }
 
+/** Plain words while all is well; a colour only for what needs a person. */
+function Status({ state, title }) {
+  const tone = { bad: 'text-bad', warn: 'text-warn' }[state.tone];
+  return (
+    <span className="block leading-snug" title={title}>
+      <span className={tone ? `font-semibold ${tone}` : 'text-quiet'}>{state.text}</span>
+      {state.detail && <span className="block truncate text-sm text-quiet">{state.detail}</span>}
+    </span>
+  );
+}
+
 export function Meter({ label, value, pct, className = '' }) {
   return (
     <div className={`cell meter ${className}`} data-label={label}>
       <span className="num">{value}</span>
-      <div className="bar"><div style={{ width: `${pct}%` }} /></div>
+      <div className={`bar ${pct >= 95 ? 'bad' : pct >= 80 ? 'warn' : ''}`}><div style={{ width: `${pct}%` }} /></div>
     </div>
   );
 }
@@ -67,11 +79,12 @@ export default function ContainerRow({ c, stat, busy, readOnly, ...handlers }) {
   const memPct = live && stat.memLimit ? Math.min((stat.memUsed / stat.memLimit) * 100, 100) : 0;
   const cpuPct = live ? Math.min(stat.cpu, 100) : 0;
   // A click anywhere on the row opens the drawer, except on its own links and buttons.
+  const state = statusWords(c);
   const open = (e) => { if (!e.target.closest('a, button')) onOpen(c); };
 
   return (
     <div className={`crow ${busy ? 'busy' : ''}`} onClick={open}>
-      <span className={`dot ${c.state}`} title={c.state} />
+      <span className={`dot ${state.tone || c.state}`} title={c.state} />
       <div className="cell name">
         <div className="title">
           <button className="link name-btn" onClick={() => onOpen(c)}>{c.name}</button>
@@ -85,7 +98,7 @@ export default function ContainerRow({ c, stat, busy, readOnly, ...handlers }) {
         <div className="sub" title={c.image}>{c.image}</div>
       </div>
       <div className="cell ports-cell"><OpenPorts c={c} /></div>
-      <div className="cell status"><span className={`badge ${c.state}`} title={c.status}>{c.status}</span></div>
+      <div className="cell status"><Status state={state} title={c.status} /></div>
       <Meter className="cpu" label="CPU" value={live ? `${stat.cpu.toFixed(1)}%` : '—'} pct={cpuPct} />
       <Meter className="mem" label="Memory" value={live ? fmtBytes(stat.memUsed) : '—'} pct={memPct} />
       <div className="cell actions">

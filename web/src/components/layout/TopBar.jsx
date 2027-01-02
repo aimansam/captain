@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { href } from '../../router.js';
 import { SETTINGS_TABS } from '../../settings.js';
-import ChangePassword from './ChangePassword.jsx';
-import { LogOut, Search } from './Icons.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
-import TextSize from './TextSize.jsx';
+import AccountMenu from './AccountMenu.jsx';
+import { Search } from './Icons.jsx';
 
 /** One figure in the header's stat line; a link when it has somewhere to go. */
 function Stat({ label, value, hint, to, tone }) {
@@ -90,40 +88,21 @@ export function SystemTabs({ tab, update }) {
 }
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const KEYS = MAC ? '⌘K' : 'Ctrl K';
 
-/** Who is signed in and as what. An account's own opens the dialog to change its password. */
-function Who({ user, role, canChange }) {
-  const [open, setOpen] = useState(false);
-  const body = <><span className="who-name">{user}</span>{user !== role && <span className="who-role">{role}</span>}</>;
-  const title = `Signed in as ${user}, ${role}`;
-  if (!canChange) return <span className="who" title={title}>{body}</span>;
+/** The sticky page header: title, search, the account menu, then optional tabs. */
+export default function TopBar({ title, tabs, readOnly, demo, user, role, account, onLogout, onSearch }) {
   return (
-    <>
-      <button className="who" onClick={() => setOpen(true)} title={`${title}. Change your password`}>{body}</button>
-      {open && <ChangePassword user={user} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-/** The sticky page header: title, the page's stat line, account controls, then optional tabs. */
-export default function TopBar({ title, strip, tabs, readOnly, demo, user, role, account, onLogout, onSearch }) {
-  return (
-    <header className="topbar">
+    <header className={`topbar ${tabs ? 'has-tabs' : ''}`}>
       <div className="topbar-row">
         <h1 className="page-title">{title}</h1>
-        {strip}
+        <button className="search-btn" onClick={onSearch} aria-label={`Search containers, images, pages… ${KEYS}`} title={`Search (${MAC ? '⌘K' : 'Ctrl+K'} or /)`}>
+          <Search /><span>Search containers, images, pages…</span><kbd>{KEYS}</kbd>
+        </button>
         <div className="topbar-end">
-          {onSearch && (
-            <button className="ghost search-btn" onClick={onSearch} aria-label="Search" title={`Search (${MAC ? '⌘K' : 'Ctrl+K'} or /)`}>
-              <Search /><span className="search-btn-label">Search</span><kbd>{MAC ? '⌘K' : 'Ctrl K'}</kbd>
-            </button>
-          )}
           {readOnly && <span className="pill">read-only</span>}
           {demo && <span className="pill warn">demo</span>}
-          {user && <Who user={user} role={role} canChange={account && !readOnly && !demo} />}
-          <TextSize />
-          <ThemeToggle />
-          <button className="icon" onClick={onLogout} aria-label="Log out" title="Log out"><LogOut /></button>
+          <AccountMenu user={user} role={role} canChange={account && !readOnly && !demo} onLogout={onLogout} />
         </div>
       </div>
       {tabs}

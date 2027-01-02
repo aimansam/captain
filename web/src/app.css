@@ -1,0 +1,31 @@
+/* The stylesheet: Tailwind CSS with daisyUI's components (their names start with d-), Captain's
+   colours and, in a layer below them, styles.css for the parts not moved over yet. Tailwind's reset
+   is left out while those parts count on the browser's defaults. */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./theme.css" layer(theme);
+@import "./styles.css" layer(legacy);
+@import "./shell.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+/* Names the old stylesheet uses for something else. */
+@source not inline("{ring,inline,grow,sr-only}");
+
+@plugin "daisyui" {
+  themes: false;
+  prefix: "d-";
+  logs: false;
+  exclude: rootcolor, rootscrollgutter, rootscrolllock, scrollbar, svg;
+}
+
+@theme inline {
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-rail: var(--rail); --color-page: var(--bg); --color-card: var(--panel); --color-raised: var(--panel-2);
+  --color-line: var(--line); --color-idle: var(--idle-bg); --color-body: var(--text); --color-quiet: var(--muted);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok); --color-warn: var(--warn); --color-bad: var(--bad);
+  --color-ok-soft: var(--ok-bg); --color-warn-soft: var(--warn-bg); --color-bad-soft: var(--bad-bg);
+  --color-ok-fill: var(--ok-fill); --color-warn-fill: var(--warn-fill); --color-bad-fill: var(--bad-fill);
+  --shadow-card: var(--shadow); --shadow-pop: var(--shadow-pop);
+}
+/* Below this the menu is a bar along the bottom. In px, as in styles.css: the text size doesn't move it. */
+@custom-variant phone (@media (max-width: 860px));
