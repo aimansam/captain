@@ -7,8 +7,12 @@
 - **The Dashboard sorts Needs attention** into Now, Soon and When you have time.
 - **Security and Patch are easier to read.** An image's name has a line to itself, so it is no longer cut off by its labels; who can reach it is in the line below, next to its containers. Config checks are grouped into High, Medium, Low and Accepted, and name the containers without opening. Updates is one list instead of three. The Overview has the score beside what lowers it, and its bars now show how much each part takes off.
 - **Patch this image comes first** in an image's Fix packages tab and on the Patch page, above the lists of packages.
+- **Compose lists what needs you first**: projects whose files Captain can't reach are in a group at the top, with the button that solves it. Starter templates show their file before you use one.
+- **Ports and Cleanup are calmer**: one table with the counts on its filters, a grey dot for what is stopped, and in Cleanup each warning under the name it belongs to.
 - **Containers says what is wrong first**: an unhealthy or failed container is named in red, one you stopped yourself stays grey.
 - **Fixed: pages, tables and the top bar could run too wide** with larger text or in a small window. Tables now stack when they run out of room.
+- **Fixed: line numbers in the compose editor drifted away from their lines** further down the file.
+- **Fixed: the Ports table was cut off on a phone.**
 - **Fixed: the number of critical findings was hard to read** on the Patch page in the dark theme.
 - **Fixed: some links had the browser's default blue or purple** instead of Captain's colour: "Fix" and "Scan them" on the Security page, "System → Activity" under Changes, and the project names under Recent changes on the Compose page.
 

@@ -352,6 +352,11 @@ Web (`web/src/`): React app grouped by feature.
   in a list is always `ImageName` (`security/ImageBits.jsx`): the name alone on its line, then its
   containers, size and who can reach it as plain words; don't put pills beside the name. The score's
   ring, trend and words are in `security/Score.jsx`, for the Dashboard and the Overview alike.
+  `compose.css` holds Compose (projects, templates, editor, diffs), Ports and Cleanup; the diff styles
+  also serve Security's fixes and the update preview. In the editor the line numbers and the text must
+  keep the same font size and line height in `rem`, or they drift apart. State is a dot plus a word:
+  green for running, grey for stopped or never started; red and orange are kept for what is wrong.
+  A side panel's buttons go in `Drawer`'s `foot`, a row in Cleanup is `Item` (`cleanup/CleanupBits.jsx`).
   Pages are moved over one at a time: `styles.css` is the old stylesheet, in the `legacy` layer, and
   shrinks as they are. Tailwind's reset stays out until it is gone, and names it also uses are
   listed in `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in

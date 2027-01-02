@@ -3,9 +3,13 @@ import Dialog from '../layout/Dialog.jsx';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import { composeHref } from '../../router.js';
 import { countChanges, diffLines, hunks, sideBySide } from '../../lineDiff.js';
+import Section from '../layout/Section.jsx';
 import RebuildModal from '../containers/RebuildModal.jsx';
 
 export const KIND = { create: 'Created the project', adopt: 'Adopted into Compose', save: 'Saved', restore: 'Restored an earlier version', rollback: 'Put back by a rollback' };
+
+/** How many lines a change added and took out. */
+export const Counted = ({ e }) => <span className="counted"><span className="ok-text">+{e.added}</span> <span className="bad-text">−{e.removed}</span></span>;
 
 const DIFF_KEY = 'captain-diff';
 const HISTORY_KEY = 'captain-compose-history';
@@ -34,12 +38,12 @@ function SideBySide({ lines }) {
     ? <div className={`dl ${c.t}`}><span className="ln">{c.n}</span><span className="gut">{c.t === 'add' ? '+' : c.t === 'rem' ? '−' : ' '}</span>{c.s}</div>
     : <div className={`dl blank ${side}`}>{' '}</div>);
   return (
-    <div className="diff compose-diff split" role="table" aria-label="Before and after">
-      <div className="split-head" role="row"><span role="columnheader">Before</span><span role="columnheader">After</span></div>
+    <div className="diff compose-diff split" role="group" aria-label="Before and after">
+      <div className="split-head"><span>Before</span><span>After</span></div>
       <pre>
         {rows.map((r, i) => (r.gap
-          ? <div key={i} className="split-row" role="row"><div className="dl gap">{gapText(r.gap)}</div><div className="dl gap" /></div>
-          : <div key={i} className="split-row" role="row">{cell(r.left, 'left')}{cell(r.right, 'right')}</div>))}
+          ? <div key={i} className="split-row"><div className="dl gap">{gapText(r.gap)}</div><div className="dl gap" /></div>
+          : <div key={i} className="split-row">{cell(r.left, 'left')}{cell(r.right, 'right')}</div>))}
       </pre>
     </div>
   );
@@ -337,9 +341,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
 
   return (
     <div className="compose">
-      <p className="muted small compose-where">
-        <a href="#/compose">← Compose</a> · files of project <b>{project}</b> in <code>{data.dir}</code>
-      </p>
+      <p className="muted small compose-where"><a href="#/compose">← All projects</a><code>{data.dir}</code></p>
 
       {error && <p className="banner" role="alert">{error}</p>}
       {notice && <p className="banner ok-banner compose-msg" role="status">{notice}</p>}
@@ -377,8 +379,8 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
       {!showHistory && (
         <button className="btn btn-sm compose-show-history" onClick={() => setHistory(true)}>History ({data.history.length})</button>
       )}
-      <section className="panel compose-panel">
-        <div className="panel-head">
+      <section className="panel sec compose-panel">
+        <div className="sec-head">
           {data.files.length > 1 ? (
             <div className="seg plain" role="tablist" aria-label="Project files">
               {data.files.map((f) => (
@@ -403,7 +405,7 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
         </div>
 
         {file?.error ? (
-          <p className="err-text">{file.error}</p>
+          <p className="muted">Captain can’t show this file{file.error === data.reason ? ': see above.' : `: ${file.error}`}</p>
         ) : (
           <CodeArea
             value={draft}
@@ -431,12 +433,14 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
       </section>
 
       {review && review.file === file?.path && (
-        <section className="panel" aria-label="Review changes">
-          <div className="panel-head">
-            <h2>Review</h2>
-            {review.ok
-              ? <span className="ok-text small">docker compose config accepts it</span>
-              : <span className="bad-text small">{review.status === 409 ? 'Changed on disk' : 'Not saved'}</span>}
+        <section className="panel sec" aria-label="Review changes">
+          <div className="sec-head">
+            <div className="sec-text">
+              <h2>Review</h2>
+              <p>{review.ok
+                ? <span className="ok-text">docker compose config accepts it.</span>
+                : <span className="bad-text">{review.status === 409 ? 'The file changed on disk.' : 'Not saved.'}</span>}</p>
+            </div>
           </div>
           {!review.ok && (
             <div className="banner compose-err" role="alert">
@@ -473,25 +477,23 @@ export default function ComposeEditor({ project, fix = null, image = null, onUna
 
       </div>
       {showHistory && (
-      <aside className="compose-aside">
-      <section className="panel">
-        <div className="panel-head">
-          <h2>History</h2><span className="muted small">the last 20 changes made here</span>
-          <button className="btn btn-sm compose-hide-history" onClick={() => setHistory(false)} title="Give the editor the full width">Hide</button>
-        </div>
+      <aside className="compose-aside" aria-label="History">
+      <Section title="History" hint="The last 20 changes made here." className="compose-hist"
+        actions={<button className="btn btn-sm" onClick={() => setHistory(false)} title="Give the editor the full width">Hide</button>}>
         {data.history.length === 0 ? (
-          <p className="muted small">No changes made through Captain yet.</p>
+          <p className="muted">No changes made through Captain yet.</p>
         ) : (
           <ul className="compose-history">
             {data.history.map((h) => (
               <li key={h.id}>
-                <span><b>{KIND[h.kind] || h.kind}</b> <code>{h.file.split('/').pop()}</code> <span className="muted small">+{h.added} −{h.removed} · {ago(h.at)}</span></span>
+                <span className="hist-what"><b>{KIND[h.kind] || h.kind}</b><span className="when">{ago(h.at)}</span></span>
+                <span className="muted small">{h.file.split('/').pop()} <Counted e={h} /></span>
                 {data.editable && h.kind !== 'create' && h.kind !== 'adopt' && <button className="link small" onClick={() => openRestore(h)}>Review and restore the version before this</button>}
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Section>
       </aside>
       )}
       </div>

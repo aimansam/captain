@@ -51,6 +51,9 @@ input[type="radio"]:checked { background-color: var(--panel); color: var(--prima
 :is(input:not([type="checkbox"], [type="radio"], .search *), select):focus, .search:not(.search-input):focus-within, .code-area:focus-within {
   border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+.search svg { flex: none; }
+.search input { min-width: 0; text-overflow: ellipsis; }
+.search input:focus-visible { outline: none; }
 :is(input, select):disabled { opacity: .5; cursor: not-allowed; }
 ::placeholder { color: var(--muted); opacity: 1; }
 .switch {
@@ -120,6 +123,7 @@ input[type="radio"]:checked { background-color: var(--panel); color: var(--prima
 .sd-tabs button { padding: .5rem 0 .6rem; border-width: 0 0 2px; white-space: nowrap; }
 .sd-tabs button.active { color: var(--text); font-weight: 600; }
 .sd-body { padding: 1rem 1.5rem 1.75rem; overscroll-behavior: contain; }
+.sd-foot { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .875rem 1.5rem; border-top: 1px solid var(--line); }
 
 /* On a phone a window comes up from the bottom edge and a side panel takes the whole screen. */
 @media (max-width: 640px) {
@@ -132,9 +136,10 @@ input[type="radio"]:checked { background-color: var(--panel); color: var(--prima
   /* The name gets the width; the buttons go below it. */
   .sd-head { flex-wrap: wrap; row-gap: .5rem; padding-left: 1rem; }
   .sd-actions { order: 1; flex-basis: 100%; }
-  .sd-text h2 { white-space: normal; overflow-wrap: anywhere; }
+  .sd-text :is(h2, .sub) { white-space: normal; overflow-wrap: anywhere; }
   .sd-actions:empty { display: none; }
   .sd-tabs, .sd-body { padding-inline: 1rem; }
+  .sd-foot { padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .menu, .modal-back, .modal, .search-box, .drawer-back, .side-drawer { animation: none; }

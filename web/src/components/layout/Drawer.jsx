@@ -6,9 +6,9 @@ import { Close } from './Icons.jsx';
  * A panel that slides in from the right over the page, for one item's details. The page behind
  * stays visible; Escape, the close button or a click outside closes it. Tabs are optional:
  * `tabs` is a list of [key, label, count?] and `tab`/`onTab` choose one; `wide` makes room for an
- * editor.
+ * editor; `foot` holds its buttons, which stay in view at the bottom.
  */
-export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClose, actions, wide = false, children }) {
+export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClose, actions, foot, wide = false, children }) {
   const ref = useRef(null);
   useFocusTrap(ref, true, { focusContainer: true });
   useEffect(() => {
@@ -41,6 +41,7 @@ export default function Drawer({ title, subtitle, head, tabs, tab, onTab, onClos
           </nav>
         )}
         <div className="sd-body">{children}</div>
+        {foot && <footer className="sd-foot">{foot}</footer>}
       </div>
     </div>
   );

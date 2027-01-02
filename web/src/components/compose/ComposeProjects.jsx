@@ -6,9 +6,9 @@ import { usePolling } from '../../hooks/usePolling.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
 import Drawer from '../layout/Drawer.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
-import { Warn } from '../layout/Icons.jsx';
+import Section from '../layout/Section.jsx';
 import CopyButton from '../layout/CopyButton.jsx';
-import { CodeArea, goToLine, KIND } from './ComposeEditor.jsx';
+import { CodeArea, Counted, goToLine, KIND } from './ComposeEditor.jsx';
 import StarterTemplates from './StarterTemplates.jsx';
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -20,7 +20,7 @@ const BLANK = `services:
       - "127.0.0.1:8080:80"
 `;
 
-const STATE_BADGE = { running: 'running', stopped: 'exited', 'partly running': 'paused', 'not started': '' };
+const STATE_DOT = { running: 'running', 'partly running': 'paused' };
 
 /** Every compose project on the host: state, whether it can be edited, and what to do with it. */
 export default function ComposeProjects({ create, template, readOnly, onUnauthorized }) {
@@ -81,12 +81,14 @@ export default function ComposeProjects({ create, template, readOnly, onUnauthor
 
   if (!data) return error ? <p className="banner" role="alert">{error}</p> : <p className="muted">Loading projects…</p>;
 
-  const notStarted = data.projects.filter((p) => p.state === 'not started').length;
+  // What Captain can't read needs a decision, so it comes first and apart.
+  const lost = data.projects.filter((p) => LOST.includes(p.fileState) && !p.reachable);
+  const groups = [
+    [lost, 'Files out of reach', 'Captain can’t edit or rebuild these until it can see their files.'],
+    [data.projects.filter((p) => !lost.includes(p)), lost.length > 0 && 'Ready', 'Captain can read their files.'],
+  ].filter(([list]) => list.length);
   return (
     <div className="compose">
-      <p className="muted small compose-where">
-        Every compose project on this host{data.root ? <>. New projects go in <code>{data.root}</code></> : ''}.
-      </p>
       {error && <p className="banner" role="alert">{error}</p>}
       {notice && <p className="banner ok-banner compose-msg" role="status">{notice}</p>}
       {data.reason && !readOnly && (
@@ -96,51 +98,56 @@ export default function ComposeProjects({ create, template, readOnly, onUnauthor
         </div>
       )}
 
-      <section className="panel">
-        <div className="panel-head compose-list-head">
-          <h2>Projects</h2>
-          <span className="muted small">{data.projects.length}{notStarted ? ` · ${notStarted} not started` : ''}</span>
-          <span className="compose-head-actions">
-            {data.canCreate
-              ? <a className="btn btn-main btn-sm" href={href('compose', 'new')}>New project</a>
-              : <button className="btn btn-main btn-sm" disabled title={data.reason || ''}>New project</button>}
-          </span>
-        </div>
+      <Section
+        title="Projects" count={data.projects.length}
+        hint={<>Every compose project on this host.{data.root && <> New ones go in <code>{data.root}</code>.</>}</>}
+        actions={data.canCreate
+          ? <a className="btn btn-main" href={href('compose', 'new')}>New project</a>
+          : <button className="btn btn-main" disabled title={data.reason || ''}>New project</button>}
+      >
         {data.projects.length === 0 ? (
-          <p className="muted small">No compose projects yet{data.canCreate ? ': create one with New project.' : '.'}</p>
+          <p className="muted">No compose projects yet{data.canCreate ? ': create one with New project.' : '.'}</p>
         ) : (
           <div className="ptable-c" role="table" aria-label="Compose projects">
             <div className="cprow cprow-head" role="row">
               <span role="columnheader">Name</span><span role="columnheader">Status</span><span role="columnheader">Files</span>
               <span role="columnheader">Last change</span><span role="columnheader" className="sr-only">Actions</span>
             </div>
-            {data.projects.map((p) => (
-              <ProjectRow key={p.name} p={p} readOnly={readOnly} editing={data.editing} busy={busy === p.name}
-                onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} onAdopt={() => setAdopt(p.name)} onMount={() => setMount(p)} />
+            {groups.map(([list, title, hint]) => (
+              <div key={title || 'all'} role="rowgroup">
+                {title && (
+                  <div role="row"><div className="group-head" role="cell"><h3>{title} <span className="sec-count">{list.length}</span></h3><p>{hint}</p></div></div>
+                )}
+                {list.map((p) => (
+                  <ProjectRow key={p.name} p={p} readOnly={readOnly} editing={data.editing} busy={busy === p.name}
+                    onAction={act} onRebuild={() => setRebuild(p.name)} onDelete={() => setRemove(p.name)} onAdopt={() => setAdopt(p.name)} onMount={() => setMount(p)} />
+                ))}
+              </div>
             ))}
           </div>
         )}
-      </section>
+      </Section>
 
-      <section className="panel">
-        <div className="panel-head"><h2>Recent changes</h2><span className="muted small">made in Captain, across projects</span></div>
-        {data.recent.length === 0 ? (
-          <p className="muted small">No compose files changed through Captain yet.</p>
-        ) : (
-          <ul className="compose-history">
-            {data.recent.map((e) => (
-              <li key={e.id}>
-                <span>
-                  <a href={composeHref(e.project)}><b>{e.project}</b></a> {KIND[e.kind] || e.kind} <code>{e.file}</code>{' '}
-                  <span className="muted small">+{e.added} −{e.removed} · {ago(e.at)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <StarterTemplates templates={templates || []} canCreate={data.canCreate} />
+      <div className="grid grid-cols-1 items-start gap-x-4 xl:grid-cols-2">
+        <StarterTemplates templates={templates || []} canCreate={data.canCreate} />
+        <Section title="Recent changes" hint="Compose files changed in Captain, across projects.">
+          {data.recent.length === 0 ? (
+            <p className="muted">No compose files changed through Captain yet.</p>
+          ) : (
+            <ul className="todo">
+              {data.recent.map((e) => (
+                <li key={e.id}>
+                  <span className="todo-what">
+                    <a href={composeHref(e.project)}>{e.project}</a>
+                    <span>{KIND[e.kind] || e.kind}: {e.file} <Counted e={e} /></span>
+                  </span>
+                  <span className="when">{ago(e.at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
 
       {create && templates && <NewProject key={template || 'blank'} data={data} templates={templates} from={template} onCreated={created} onUnauthorized={onUnauthorized} />}
       {mount && <MountHelp p={mount} onClose={() => setMount(null)} onAdopt={() => { setMount(null); setAdopt(mount.name); }} />}
@@ -154,6 +161,9 @@ export default function ComposeProjects({ create, template, readOnly, onUnauthor
     </div>
   );
 }
+
+// The file states that are someone's to solve: mount the folder, or adopt the project.
+const LOST = ['unmounted', 'gone', 'unknown', 'unrecorded'];
 
 // Where a project's compose files are, when Captain can't read them.
 const FILE_STATE = {
@@ -179,22 +189,21 @@ function ProjectRow({ p, readOnly, editing, busy, onAction, onRebuild, onDelete,
   return (
     <div className={`cprow ${busy ? 'busy' : ''}`} role="row">
       <span className="cp-name" role="cell">
-        <a href={composeHref(p.name)}><b>{p.name}</b></a>
-        {!p.reachable && (
-          <span className="cp-warn" role="img" aria-label={`Not reachable: ${p.reason || ''}`} title={`Not reachable. ${p.reason || ''}`}><Warn /></span>
-        )}
+        <a href={composeHref(p.name)}>{p.name}</a>
         {p.self && <span className="pill">Captain</span>}
+        <span className="cp-dir" title={p.dir || ''}>{p.dir || 'folder unknown'}</span>
       </span>
-      <span role="cell">
-        <span className={`badge ${STATE_BADGE[p.state] ?? ''}`}>{p.state}{p.total ? ` ${p.running}/${p.total}` : ''}</span>
+      <span className="cp-state" role="cell">
+        <span className={`dot ${STATE_DOT[p.state] || ''}`} aria-hidden="true" />
+        <span>{p.state}</span>
+        {p.total > 0 && <span className="muted">{p.running}/{p.total}</span>}
       </span>
-      <span className="cp-files muted small" role="cell" title={p.dir || ''}>
-        {p.dir ? <code>{p.dir}</code> : 'folder unknown'}
+      <span className="cp-files" role="cell">
         {state
-          ? <span className={`cp-file-list ${state.cls}`} title={p.reason || ''}>{state.text}</span>
-          : <span className="cp-file-list">{[...p.files, p.env && '.env', p.git && 'git'].filter(Boolean).join(' · ')}</span>}
+          ? <span className={state.cls} title={p.reason || ''}>{state.text}</span>
+          : <span className="muted">{[...p.files, p.env && '.env', p.git && 'git'].filter(Boolean).join(' · ')}</span>}
       </span>
-      <span className="muted small" role="cell">
+      <span className="cp-last" role="cell">
         {p.lastEdit ? `${(KIND[p.lastEdit.kind] || p.lastEdit.kind).toLowerCase()} ${ago(p.lastEdit.at)}` : '—'}
       </span>
       <span className="actions" role="cell">
@@ -273,7 +282,16 @@ function NewProject({ data, templates, from, onCreated, onUnauthorized }) {
   const tpl = templates.find((t) => t.id === template);
   return (
     <Drawer title="New project" wide onClose={close}
-      subtitle={<>a new folder in <code>{data.root}</code> with a <code>compose.yaml</code></>}>
+      subtitle={<>a new folder in <code>{data.root}</code> with a <code>compose.yaml</code></>} foot={<>
+      <button className="btn" onClick={close}>Cancel</button>
+      <button className="btn" disabled={!nameOk || busy} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
+        {busy ? 'Checking…' : 'Check'}
+      </button>
+      <button className="btn" disabled={!nameOk || busy} onClick={() => submit({})}>Create</button>
+      <button className="btn btn-main" disabled={!nameOk || busy} onClick={() => submit({ deploy: true })} title="Create it, then run docker compose up -d">
+        Create and deploy
+      </button>
+    </>}>
       <div className="compose-new">
         <div className="compose-fields">
           <label>
@@ -314,16 +332,6 @@ function NewProject({ data, templates, from, onCreated, onUnauthorized }) {
           </div>
         ))}
 
-        <div className="confirm-actions compose-actions">
-          <button className="btn" onClick={close}>Cancel</button>
-          <button className="btn" disabled={!nameOk || busy} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
-            {busy ? 'Checking…' : 'Check'}
-          </button>
-          <button className="btn" disabled={!nameOk || busy} onClick={() => submit({})}>Create</button>
-          <button className="btn btn-main" disabled={!nameOk || busy} onClick={() => submit({ deploy: true })} title="Create it, then run docker compose up -d">
-            Create and deploy
-          </button>
-        </div>
         <p className="muted small">
           Nothing is written until docker compose config accepts the file. Afterwards you can edit it, with history and undo, from the project list.
         </p>
@@ -401,7 +409,16 @@ function AdoptProject({ name, onClose, onAdopted, onUnauthorized }) {
   const can = preview?.canAdopt && !busy;
   return (
     <Drawer title={`Adopt ${name} into Compose`} wide onClose={close}
-      subtitle={preview?.dir ? <>a compose file written from its containers, in <code>{preview.dir}</code></> : 'a compose file written from its containers'}>
+      subtitle={preview?.dir ? <>a compose file written from its containers, in <code>{preview.dir}</code></> : 'a compose file written from its containers'} foot={preview && <>
+      <button className="btn" onClick={close}>Cancel</button>
+      <button className="btn" disabled={!can} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
+        {busy ? 'Checking…' : 'Check'}
+      </button>
+      <button className="btn" disabled={!can} onClick={() => submit({})} title="Write the files; the containers keep running as they are">Adopt</button>
+      <button className="btn btn-main" disabled={!can} onClick={() => submit({ deploy: true })} title="Write the files, then run docker compose up -d">
+        Adopt and deploy
+      </button>
+    </>}>
       <div className="compose-new">
         {loadError && <p className="banner" role="alert">{loadError}</p>}
         {!preview && !loadError && <p className="muted">Reading its containers…</p>}
@@ -439,16 +456,6 @@ function AdoptProject({ name, onClose, onAdopted, onUnauthorized }) {
               </div>
             ))}
 
-            <div className="confirm-actions compose-actions">
-              <button className="btn" onClick={close}>Cancel</button>
-              <button className="btn" disabled={!can} onClick={() => submit({ dryRun: true })} title="Run docker compose config on it (Ctrl+S)">
-                {busy ? 'Checking…' : 'Check'}
-              </button>
-              <button className="btn" disabled={!can} onClick={() => submit({})} title="Write the files; the containers keep running as they are">Adopt</button>
-              <button className="btn btn-main" disabled={!can} onClick={() => submit({ deploy: true })} title="Write the files, then run docker compose up -d">
-                Adopt and deploy
-              </button>
-            </div>
             <p className="muted small">
               Nothing is written until docker compose config accepts the file. <b>Adopt and deploy</b> runs <code>docker compose up -d</code>:
               Compose takes over the containers, and recreates any whose settings differ from the file (a short restart).
