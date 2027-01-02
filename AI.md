@@ -308,7 +308,7 @@ Web (`web/src/`): React app grouped by feature.
 - `hooks/`: polling/security/security-counts/focus-trap/row-nav hooks (`useRowNav` gives every list
   Up/Down row navigation; new table rows should use one of the row classes in its `ROW` selector). Use `usePolling` for intervals; do not
   add another raw `setInterval` in a component.
-- Links take the accent colour from one base rule in `styles.css` (`:where(a)`, which any class
+- Links take the accent colour from one rule in `base.css` (`:where(a)`, which any class
   overrides), so a new link needs no colour of its own.
 - `components/layout/`: navigation rail (wide with labels unless the user narrowed it, kept in `localStorage` `captain-nav`), top bar (search, the account menu with theme, text size, password and log out, and the tabs of Dashboard, Security, System and Settings, all through `PageTabs`: a tab is a route in `*_PAGES` in `router.js`, never local state, and the Security ones keep the order Overview, Vulnerabilities, Updates, Config checks, Changes), side drawer, row ⋯ menu, filter chips, search palette, text size and theme toggles, icons, login. `CopyButton.jsx` is the one way to copy text: it says whether it worked and falls back where the browser has no clipboard (plain http).
   Summary figures use `StatStrip` (in `TopBar.jsx`): inside a `panel strip-panel` they are equal columns across
@@ -336,13 +336,15 @@ Web (`web/src/`): React app grouped by feature.
   near-black) pages, black menu, plain greys, no gradients or tinted backgrounds, cards outlined by
   one thin line (`--shadow`, so a card with it needs no border). Blue (`--accent`) is for links and
   what is selected, `--primary` (black, white in the dark theme) for main buttons, and green, orange
-  and red only for what they say. Pills and notices all lie on the same grey (`--ok-bg` and the
-  like) with coloured words; only a critical count is solid red. `.ink` gives its contents the colours for the black ground (menu,
+  and red only for what they say. Pills and notices all lie on the same grey (`--idle-bg`)
+  with coloured words; only a critical count is solid red. `.ink` gives its contents the colours for the black ground (menu,
   sign-in side, top of the website). Never write a colour elsewhere.
 - `app.css` is the stylesheet's entry: Tailwind CSS 4 with daisyUI 5 (both only at build time; its
-  classes start with `d-`), in the layers `theme, base, legacy, components, utilities`. New and
-  converted parts use Tailwind classes with the names set there (`bg-card`, `text-quiet`,
-  `shadow-card`…). `controls.css` holds what every page shares: `.btn` (outlined; `.btn-main` for the
+  classes start with `d-`), in the layers `theme, base, components, utilities`. Components use
+  Tailwind classes with the names set there (`bg-card`, `text-quiet`, `shadow-card`…) or a rule in
+  the file of their page. `base.css` is what elements start from (fonts, text sizes, links, a bare
+  button) and the words for text (`.muted`, `.small`, `.err-text`), a layer below, so any class
+  wins over it; it takes the place of Tailwind's reset, which is left out. `controls.css` holds what every page shares: `.btn` (outlined; `.btn-main` for the
   one thing to do next, `.btn-danger` for what deletes or replaces, `.btn-icon`, `.btn-sm` in rows;
   a button always gets one of these, or a class of its own), fields, tick boxes and switches, rows of
   tables, pills, notices, the ⋯ menu, windows and side panels. It builds on daisyUI with `@apply`,
@@ -362,14 +364,13 @@ Web (`web/src/`): React app grouped by feature.
   the control); on or off is always `layout/Switch.jsx`, and a tick box only picks from a list. Names
   with their values are `.facts`. An action in a list is `Action` (`deploy/UpdateHistory.jsx`), its kind
   put in words by `actionLabel` (`system.js`): add new kinds there when the name alone isn't clear.
-  The old stylesheet's `!important` beats a later layer's, so don't add any.
-  Every page is moved over; `styles.css` is the rest of the old stylesheet, in the `legacy` layer, and
-  is on its way out. Tailwind's reset stays out until it is gone, and names it also uses are
-  listed in `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in
+  Within `components` the later file wins, and then the more specific rule: change the rule that is
+  there rather than add one over it, and don't use `!important`. `.inline` is ours, so Tailwind's is
+  switched off with `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in
   `rem` (container queries), so large text counts as less room.
 - In all of them: use the CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
-  Font sizes and grid column widths are in `rem`, and icons in `em`, so the header's text size
+  Font sizes and grid column widths are in `rem`, and icons in `em`, so the account menu's text size
   setting (`data-text` on `<html>`, 14/16/18/20px root) scales everything: don't add `px` font sizes.
   The Inter font is bundled in `web/src/assets/fonts/` with its OFL license; don't load fonts from a CDN.
 

@@ -33,7 +33,7 @@
 .upd-sub { margin: 1rem 0 0; font-size: 1rem; }
 .upd-steps { margin: .5rem 0; padding-left: 1.125rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
 .upd-manual .diff { margin-top: .375rem; }
-.upd-cmds { padding: .5rem .75rem !important; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .upd-cmds { padding: .5rem .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .upd-progress p { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; }
 .upd-progress .banner { display: block; }
 .upd-log { min-height: 0; max-height: 14rem; margin: .375rem 0 0; }
@@ -131,7 +131,7 @@ input.wide { width: 24rem; max-width: 100%; }
 .save-do { display: flex; gap: .5rem; margin-left: auto; }
 @media (max-width: 860px) { .save-dock { bottom: calc(70px + env(safe-area-inset-bottom)); } }
 
-.confirm-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; margin: 0 0 1rem; padding: .75rem 1rem; background: var(--warn-bg); }
+.confirm-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; margin: 0 0 1rem; padding: .75rem 1rem; }
 .confirm-banner p { flex: 1 1 18rem; margin: 0; }
 .confirm-do { display: flex; flex-wrap: wrap; gap: .5rem; }
 

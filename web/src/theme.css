@@ -52,8 +52,6 @@
   background: var(--rail); color: var(--text);
 }
 :root, .ink {
-  /* Behind a pill or a notice: always the same grey, the words carry the colour. */
-  --ok-bg: var(--idle-bg); --warn-bg: var(--idle-bg); --bad-bg: var(--idle-bg); --accent-bg: var(--idle-bg);
   --color-base-100: var(--panel); --color-base-200: var(--bg); --color-base-300: var(--line); --color-base-content: var(--text);
   --color-primary: var(--primary); --color-primary-content: var(--primary-text);
   --color-neutral: var(--text); --color-neutral-content: var(--bg);

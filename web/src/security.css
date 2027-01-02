@@ -147,6 +147,26 @@
 .change-row > .btn-icon { margin-left: -.375rem; }
 .change-detail { padding: 0 0 .75rem 2.75rem; }
 
+/* ---- how the score went, and the totals by severity ---- */
+.trend { max-width: 100%; height: auto; overflow: visible; }
+.trend polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend polyline.before { stroke: var(--muted); stroke-dasharray: 3 4; opacity: .5; }
+.trend circle { fill: var(--accent); }
+.strip-panel { padding: 12px 16px; }
+/* Equal columns across the panel; labels line up whether or not a figure has a hint under it. */
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); overflow-x: auto; }
+.stat { display: flex; flex-direction: column; padding: 2px 18px; border-left: 1px solid var(--line); color: inherit; line-height: 1.25; text-decoration: none; }
+.stat:first-child { padding-left: 0; border-left: 0; }
+a.stat:hover .stat-value { color: var(--accent); }
+.stat-value { display: inline-flex; align-items: center; gap: 6px; font-size: 1.143rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-value small { margin-left: -3px; color: var(--muted); font-size: .857rem; font-weight: 500; }
+.stat-hint { color: var(--muted); font-size: .821rem; }
+@media (max-width: 1100px) { .stat-hint { display: none; } }
+@media (max-width: 860px) {
+  .strip { grid-auto-columns: max-content; padding-bottom: 2px; }
+  .stat { padding: 0 12px; }
+}
+
 /* ---- updates ---- */
 .upd-lead { margin: 0 0 .75rem; max-width: 90ch; text-wrap: pretty; }
 .upd-new { overflow-wrap: anywhere; }
@@ -179,18 +199,32 @@
 .fixp-sec h3 .muted { margin-left: .25rem; font-weight: 400; }
 .fixp-sec p { margin: 0 0 .5rem; }
 .pk-where { margin-left: .25rem; }
+.tbl.pk { max-width: 720px; margin-bottom: 4px; }
+.tbl.pk td { vertical-align: middle; }
+.tbl.pk td:last-child { white-space: nowrap; }
 .tbl.pk td:not(:last-child) { overflow-wrap: anywhere; }
 .tbl.pk :is(td, th):first-child { min-width: 7rem; }
 
 /* What to do about it, set apart from the facts around it. */
 .patch-box, .fix { max-width: 55rem; margin: .75rem 0; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: .75rem; background: none; }
 .patch-box h3 { margin: 0 0 .25rem; font-size: 1rem; }
-.patch-box p { margin: 0 0 .5rem; }
+:is(.patch-box, .fix) p { margin: 0 0 .5rem; }
+.fix p code { overflow-wrap: anywhere; }
 .patch-switch { align-items: center; padding: .125rem 0 .75rem; }
 .patch-switch input { margin: 0; }
 .fix-go { margin-bottom: .625rem; }
 .side-drawer :is(.patch-box, .fix, .tbl.pk) { max-width: none; }
 .applied-note { margin-bottom: .75rem; }
+.apply { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.use-patched p { margin: 4px 0; }
+.confirm-actions { display: flex; gap: 8px; margin-top: 10px; }
+.compose-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.inline-banner { display: inline-block; margin-left: 8px; padding: 2px 8px; }
+.delta { display: inline-flex; gap: 4px; }
+.mini-list { display: flex; flex-direction: column; gap: 3px; list-style: none; margin: 4px 0 0; padding: 0; font-size: .893rem; }
+.debug-box { margin: 8px 0; }
+.debug-box summary { color: var(--muted); cursor: pointer; }
+.debug-box pre { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- Patch page ---- */
 .patch-top { margin-bottom: 1rem; }

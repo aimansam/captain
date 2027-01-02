@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **A new look, in the app and on the website**: a black menu, plain white (or near-black) pages with thin outlines, and colour only where it means something. The menu is grouped into Run, Secure and Manage, search sits in the middle of the top bar, and theme, text size, password and log out are in one account menu.
+- **A new look, in the app and on the website**: a black menu, plain white (or near-black) pages with thin outlines, and colour only where it means something. The menu is grouped into Run, Secure and Manage, search sits in the middle of the top bar, and theme, text size, password and log out are in one account menu. The tab icon is black and white too, and turns with your system's theme.
 - **Buttons, fields, tick boxes, tables, menus, windows and side panels match everywhere.** Each window has one clear button for what it does, red when it deletes something, and on a phone it opens from the bottom edge.
 - **The Dashboard sorts Needs attention** into Now, Soon and When you have time.
 - **Security and Patch are easier to read.** An image's name has a line to itself, so it is no longer cut off by its labels; who can reach it is in the line below, next to its containers. Config checks are grouped into High, Medium, Low and Accepted, and name the containers without opening. Updates is one list instead of three. The Overview has the score beside what lowers it, and its bars now show how much each part takes off.

@@ -1,0 +1,54 @@
+/* What every element starts from, and a few words for text. In a layer under the rest, so any class
+   with something to say about it wins. Tailwind's own reset is left out: this is it. */
+
+/* Inter, bundled (SIL Open Font License, see assets/fonts/Inter-LICENSE.txt): one variable file for every weight. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/InterVariable.woff2') format('woff2');
+}
+
+/* Text size: every font size is in rem, so this one value scales the whole interface.
+   The account menu's text size sets data-text (remembered per browser). */
+html { font-size: 16px; }
+html[data-text="compact"] { font-size: 14px; }
+html[data-text="large"] { font-size: 18px; }
+html[data-text="larger"] { font-size: 20px; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.45 var(--font-sans); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; }
+h1, h2 { margin: 0; font-weight: 650; }
+h1 { font-size: 1.286rem; letter-spacing: -.01em; }
+h2 { font-size: 1.071rem; }
+h3 { margin: 0 0 6px; font-size: .929rem; }
+:where(a) { color: var(--accent); }
+code { padding: 1px 5px; border-radius: 4px; background: var(--idle-bg); font: .857rem var(--font-mono); }
+
+/* A button without a look of its own (the real ones are .btn) and a field. */
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit;
+  font: inherit; font-weight: 500; cursor: pointer; transition: background .12s;
+}
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.link { padding: 0; border: 0; border-radius: 0; color: var(--text); font-weight: 600; }
+button.link:hover:not(:disabled) { color: var(--accent); text-decoration: underline; }
+button.link.small { color: var(--accent); font-weight: 500; }
+input { outline: none; background: var(--panel); color: var(--text); }
+input:where([type="checkbox"], [type="radio"]) { margin: 0; }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.muted { color: var(--muted); }
+.ok-text { color: var(--ok); }
+.warn-text { color: var(--warn); }
+.bad-text, .err-text { color: var(--bad); }
+.small, .err-text { font-size: .857rem; }
+.num { font-variant-numeric: tabular-nums; }
+.wrap-code { overflow-wrap: anywhere; }
+/* One line, the rest cut off. */
+.trunc { display: inline-block; max-width: 100%; justify-self: start; }
+.err-text { max-width: 420px; }
+.trunc, .err-text:not(.wrap) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.err-text.wrap { max-width: none; }
