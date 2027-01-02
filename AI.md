@@ -64,6 +64,12 @@ expose the same backend namespace and behavior.
   (the Settings page and every variable), `docs/ci-cd.md`, `docs/comparison.md` (Captain next to
   other tools; keep its licenses and claims checked). A new page also goes in the index in
   `docs/README.md` and the README's docs line, and in `nav` in `mkdocs.yml`.
+- The headline is **Ship secure Docker containers**, followed by "vulnerable packages and risky
+  settings in the containers you build and run". It is in `README.md`, `landing/index.html` (also
+  `og:title` and `og:description`), the `Dockerfile` label, `scripts/screenshots.py` (the link
+  preview picture) and the GitHub repo's description: change them together. Page titles and
+  descriptions keep "Docker security dashboard", which is what people search for. Don't claim that
+  Captain scans source code, lockfiles or pull requests: it doesn't.
 - The website https://captain.aimansam.my/ (the repo's homepage; a custom domain set in the repo's
   Pages settings) is built by `scripts/build-site.sh`, run by `.github/workflows/docs.yml`: the
   landing page (`landing/index.html`, static HTML styled with Tailwind CSS and daisyUI, nothing

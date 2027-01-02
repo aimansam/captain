@@ -2,9 +2,9 @@
 
 # ⚓ Captain
 
-**Secure your Docker containers from one small dashboard.**
+**Ship secure Docker containers.**
 
-A lightweight, self-hosted Docker security dashboard and Portainer alternative: vulnerability scanning, configuration audit and image patching for Docker and Docker Compose. Find risky container settings and vulnerable images, see what to fix first, and fix it in the same place.
+A lightweight, self-hosted Docker security dashboard and Portainer alternative: vulnerability scanning, configuration audit and image patching for Docker and Docker Compose. Find vulnerable packages and risky settings in the containers you build and run, see what to fix first, and fix it in the same place.
 
 [![CI](https://github.com/aimansam/captain/actions/workflows/ci.yml/badge.svg)](https://github.com/aimansam/captain/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/aimansam/captain)](https://github.com/aimansam/captain/releases)
