@@ -119,14 +119,14 @@ export function FixBlock({ id, check }) {
           copy={fix.extra.lines.map((s) => `  ${s}`).join('\n')}
         />
       )}
+      {hasChange && c && admin && (
+        <a className="btn btn-main fix-go" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>
+      )}
       {hasChange && c && (
         <p className="muted small">
-          {admin ? (
-            <>
-              <a className="btn btn-main btn-sm" href={composeHref(c.project, { fix: { container: id, check } })}>Edit in compose</a>{' '}
-              Captain makes this change in the file for you to review and save, or copy it and apply it yourself:{' '}
-            </>
-          ) : 'An admin can make this change in Captain. On the host: '}
+          {admin
+            ? 'Captain makes this change in the file for you to review and save. Or copy it and apply it yourself: '
+            : 'An admin can make this change in Captain. On the host: '}
           <code>docker compose up -d {c.service}</code> in <code>{dirOf(c.files[0])}</code>, or Rebuild the project.
         </p>
       )}
@@ -143,10 +143,7 @@ export function FixBlock({ id, check }) {
           />
           {acceptRemoves && <p className="muted small">Remove the lines marked −, then add the lines marked +.</p>}
           {c && admin && (
-            <p className="muted small">
-              <a className="btn btn-sm" href={composeHref(c.project, { fix: { container: id, check, accept: true } })}>Edit in compose</a>{' '}
-              to add the label in the file.
-            </p>
+            <a className="btn btn-sm fix-go" href={composeHref(c.project, { fix: { container: id, check, accept: true } })}>Add the label in compose</a>
           )}
         </>
       )}

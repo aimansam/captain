@@ -347,6 +347,11 @@ Web (`web/src/`): React app grouped by feature.
   a button always gets one of these, or a class of its own), fields, tick boxes and switches, rows of
   tables, pills, notices, the ⋯ menu, windows and side panels. It builds on daisyUI with `@apply`,
   whose own variables are prefixed too (`--d-btn-bg`). `shell.css` holds the menu, the top bar and the containers table, which are easier as rules.
+  `security.css` holds Security and Patch: a panel with a heading is `layout/Section.jsx` (title,
+  count, one line of explanation, buttons), groups in it `.group-head`, things to do `.todo`. An image
+  in a list is always `ImageName` (`security/ImageBits.jsx`): the name alone on its line, then its
+  containers, size and who can reach it as plain words; don't put pills beside the name. The score's
+  ring, trend and words are in `security/Score.jsx`, for the Dashboard and the Overview alike.
   Pages are moved over one at a time: `styles.css` is the old stylesheet, in the `legacy` layer, and
   shrinks as they are. Tailwind's reset stays out until it is gone, and names it also uses are
   listed in `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in

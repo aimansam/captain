@@ -233,7 +233,7 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
 
   return (
     <div className="patch-box">
-      <h4>Patch image</h4>
+      <h3>Patch this image</h3>
       {body || (
         !canPatch
           ? <p className="muted small">{p.appBlocked || (!p.available && p.plan?.ok ? p.reason : (p.plan?.reason || p.reason))}</p>
@@ -244,11 +244,11 @@ export function PatchBox({ detail, readOnly, onPatch, onLog }) {
                 ? <p className="muted small">{captainReadOnly ? 'Read-only mode: patching is off.' : 'An operator or an admin can patch this.'}</p>
                 : (
                   <>
-                    <button className="btn btn-main btn-sm" disabled={busy} onClick={start}>{patchLabel}</button>
-                    <label className="opt inline small patch-switch">
+                    <label className="opt small patch-switch">
                       <input type="checkbox" checked={autoApply} onChange={() => setAutoApply(!autoApply)} />
                       Switch to the patched copy automatically
                     </label>
+                    <button className="btn btn-main" disabled={busy} onClick={start}>{patchLabel}</button>
                   </>
                 )}
             </>

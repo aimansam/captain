@@ -76,7 +76,7 @@ web/src/
   main.jsx / App.jsx         entry + shell
   app.css                    the stylesheet: Tailwind CSS + daisyUI, theme.css (colours, shared
                              with the website), controls.css (buttons, fields, rows, windows), shell.css,
-                             styles.css (pages not moved over yet)
+                             security.css (Security and Patch), styles.css (pages not moved over yet)
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
                              search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
                              containerState.js, updates.js, access.js (what the signed-in role may do)
@@ -84,10 +84,11 @@ web/src/
                              useRowNav, useUpdateStatus, useAccess
   components/
     layout/                  Rail, TopBar, Drawer, RowMenu, FilterChips, SearchPalette, Icons, Login,
-                             AccountMenu, Choice, ThemeToggle, TextSize, Dialog, CopyButton
+                             AccountMenu, Choice, ThemeToggle, TextSize, Dialog,
+                             Section, CopyButton
     containers/              ProjectGroup, ContainerRow, PortChip(s), PortsView,
                              RebuildModal, ContainerDrawer, LogView
-    security/                SecurityView, SecurityOverview, ConfigChecks,
+    security/                SecurityView, SecurityOverview, Score, ConfigChecks,
                              Vulnerabilities, ImageRow, SeverityTally, ImageBits,
                              ImagePage, CveTable, ImageFix, Packages, PatchBox,
                              AppliedNote, Remedy, Changes

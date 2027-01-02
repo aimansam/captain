@@ -60,22 +60,33 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
 
   return (
     <>
-      <button className="link back" onClick={onBack}>← All images</button>
-      <section className="panel">
-        <div className="panel-head">
-          <h2 className="img-title" title={image.imageId}>{imageName(image)}</h2>
-          {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
+      <button className="link small back" onClick={onBack}>← All images</button>
+      <section className="panel sec img-page">
+        <div className="sec-head">
+          <div className="sec-text">
+            <h2 title={image.imageId}>
+              {imageName(image)}
+              {image.tags.length > 1 && <span className="tag" title={image.tags.slice(1).join(', ')}>+{image.tags.length - 1}</span>}
+            </h2>
+            <p>
+              Used by {image.containers.join(', ')} · {fmtBytes(image.size)}
+              {scanned && ` · scanned ${ago(image.scannedAt)}`}
+              {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
+              {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
+            </p>
+          </div>
+          <div className="sec-actions">
+            {scan && <button className="btn" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>}
+            <a className="btn btn-main" href={href('patch', image.imageId)}>Patch</a>
+          </div>
+        </div>
+        <div className="img-result">
+          {scanned && <Counts counts={image.counts} />}
+          {scanned && <span className="muted small">{image.fixable} fixable</span>}
+          {scanned && <ScanChangeChips changes={image.changes} />}
           <Exposure e={image.exposure} />
           <UpdateBadge u={image.update} />
-          <a className="btn" href={href('patch', image.imageId)}>Patch</a>
-          {scan && <button className="btn" disabled={!available || busy(image)} onClick={onScan}>{scanned ? 'Rescan' : 'Scan'}</button>}
         </div>
-        <p className="muted small img-meta">
-          Used by {image.containers.join(', ')} · {fmtBytes(image.size)}
-          {scanned && ` · scanned ${ago(image.scannedAt)}`}
-          {detail?.os && ` · ${detail.os.family} ${detail.os.name}`}
-          {detail?.os?.eosl && <span className="bad-text"> (end of life)</span>}
-        </p>
         <AppliedNote detail={detail} readOnly={readOnly} onLog={onLog} switching={switching} switchMsg={switchMsg}
           onRetry={() => applyPatch(detail.applied?.source || 'os')} imageId={image.imageId} />
         {debugText && (
@@ -85,17 +96,10 @@ export function ImagePage({ image, available, readOnly, onBack, onScan, onCheck,
             <CopyButton text={debugText} label="Copy debug info" />
           </details>
         )}
-        {scanned && (
-          <div className="img-result">
-            <Counts counts={image.counts} />
-            <span className="muted small">{image.fixable} fixable</span>
-            <ScanChangeChips changes={image.changes} />
-          </div>
-        )}
 
-        <div className="seg plain sub-tabs img-tabs">
+        <div className="img-tabs">
           {views.map(([k, label, n]) => (
-            <button key={k} className={view === k ? 'active' : ''} onClick={() => setView(k)}>
+            <button key={k} className={view === k ? 'active' : ''} aria-pressed={view === k} onClick={() => setView(k)}>
               {label}{n != null && <span className="tab-count">{n}</span>}
             </button>
           ))}

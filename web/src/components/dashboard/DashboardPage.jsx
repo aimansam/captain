@@ -4,11 +4,8 @@ import { attentionItems, projectStates, sparkPoints, topBy } from '../../dashboa
 import { useAccess } from '../../hooks/useAccess.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { href } from '../../router.js';
-import { Trend } from '../security/SecurityOverview.jsx';
+import { ScoreChange, ScoreRing, Trend, WORD } from '../security/Score.jsx';
 
-const RING = { A: 'text-ok-fill', B: 'text-ok-fill', C: 'text-warn-fill', D: 'text-bad-fill', F: 'text-bad-fill' };
-const WORD = { A: 'Strong', B: 'Good', C: 'Fair', D: 'Weak', F: 'Poor' };
-const fmtDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const STATE_WORD = { up: 'all running', partial: 'partly running', down: 'stopped' };
 const CARD = 'rounded-box bg-card shadow-card';
 
@@ -39,33 +36,15 @@ function Tile({ label, value, of, hint, to, tone = '', className = '', children 
   );
 }
 
-/** A circle filled as far as `value` of 100. */
-function Ring({ value, className }) {
-  return (
-    <svg viewBox="0 0 100 100" className="size-34 -rotate-90" fill="none" strokeWidth="8" aria-hidden="true">
-      <circle cx="50" cy="50" r="45" className="stroke-idle" />
-      {value > 0 && <circle cx="50" cy="50" r="45" pathLength="100" strokeDasharray={`${value} 100`} strokeLinecap="round" className={className} stroke="currentColor" />}
-    </svg>
-  );
-}
-
 function Score({ counts, className }) {
   if (!counts.grade) return null;
   return (
     <a href={href('security', 'overview')} className={`score-tile flex items-center gap-5 p-5 text-body no-underline transition-colors hover:bg-raised ${CARD} ${className}`}>
-      <span className="relative grid flex-none place-items-center" role="img" aria-label={`Security score ${counts.score} of 100, grade ${counts.grade}`}>
-        <Ring value={counts.score} className={RING[counts.grade]} />
-        <span className="absolute text-center">
-          <b className="block text-[2.6rem] leading-none font-bold tracking-tight tabular-nums">{counts.score}</b>
-          <span className="text-sm text-quiet">of 100</span>
-        </span>
-      </span>
+      <ScoreRing score={counts.score} grade={counts.grade} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-quiet">Security score</span>
         <span className="block text-2xl leading-tight font-semibold tracking-tight">{WORD[counts.grade]}, grade {counts.grade}</span>
-        {counts.delta !== 0 && counts.since && (
-          <span className="block pt-0.5 text-sm text-quiet"><b className={`font-semibold ${counts.delta > 0 ? 'text-ok' : 'text-bad'}`}>{counts.delta > 0 ? '+' : ''}{counts.delta}</b> since {fmtDay(counts.since)}</span>
-        )}
+        {counts.delta !== 0 && counts.since && <ScoreChange delta={counts.delta} since={counts.since} />}
         <span className="mt-3 block max-w-60"><Trend history={counts.history} /></span>
       </span>
     </a>

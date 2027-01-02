@@ -4,7 +4,8 @@ import { SEVERITY_LABEL } from './ConfigChecks.jsx';
 import { Chevron } from '../layout/Icons.jsx';
 import { ScanChanges } from './ImageFix.jsx';
 import { ScanChangeChips } from './Remedy.jsx';
-import { imageName } from './Vulnerabilities.jsx';
+import { ImageName } from './ImageBits.jsx';
+import Section from '../layout/Section.jsx';
 import { href } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
 import { groupByDay } from '../../days.js';
@@ -17,7 +18,8 @@ function FindingList({ title, items, tone }) {
       <ul>
         {items.map((f) => (
           <li key={`${f.name}|${f.check}|${f.detail || ''}`}>
-            <span className={`sev ${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span> <b>{f.name}</b> <span className="muted">{f.title}{f.detail && ` · ${f.detail}`}</span>
+            <span className={`sev ${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span>
+            <span className="min-w-0"><b>{f.name}</b><span className="muted">{f.title}{f.detail && ` · ${f.detail}`}</span></span>
           </li>
         ))}
       </ul>
@@ -36,12 +38,11 @@ function ReviewPanel({ changes, onReviewed }) {
     setBusy(false);
   };
   return (
-    <section className="panel review">
-      <div className="panel-head">
-        <h2>Since your last review</h2>
-        <span className="muted small" title={new Date(changes.since).toLocaleString()}>{ago(changes.since)}</span>
-        {scan && <button className="btn" disabled={busy || none} onClick={review}>Mark as reviewed</button>}
-      </div>
+    <Section
+      title="Since your last review"
+      hint={<span title={new Date(changes.since).toLocaleString()}>Container settings that got worse or better. Last reviewed {ago(changes.since)}.</span>}
+      actions={scan && <button className="btn" disabled={busy || none} onClick={review}>Mark as reviewed</button>}
+    >
       {error && <p className="banner">{error}</p>}
       {none ? (
         <p className="muted small review-none">No findings have appeared or been fixed.</p>
@@ -51,26 +52,21 @@ function ReviewPanel({ changes, onReviewed }) {
           <FindingList title="fixed" items={changes.fixed} tone="ok-text" />
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
 function ImageChange({ image, onOpenImage }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="img">
-      <div className="img-row change-row">
-        <button className="btn btn-icon" aria-label="Show which" onClick={() => setOpen(!open)}><Chevron open={open} /></button>
-        <div className="img-name">
-          <button className="link img-link" onClick={() => onOpenImage(image.imageId)} title="Open its findings">{imageName(image)}</button>
-          <div className="sub">used by {image.containers.slice(0, 3).join(', ')}{image.containers.length > 3 && ` +${image.containers.length - 3}`}</div>
-        </div>
-        <div className="img-result">
-          <ScanChangeChips changes={image.changes} />
-          <span className="muted small">
-            {image.changes.sameImage ? 'same image, rescanned' : 'new image'} · {ago(image.scannedAt)}
-          </span>
-        </div>
+    <div className="change">
+      <div className="change-row">
+        <button className="btn btn-icon" aria-label={`Show what changed in ${image.tags[0] || 'this image'}`} aria-expanded={open} onClick={() => setOpen(!open)}><Chevron open={open} /></button>
+        <ImageName image={image} onOpen={() => onOpenImage(image.imageId)} />
+        <ScanChangeChips changes={image.changes} />
+        <span className="muted small">
+          {image.changes.sameImage ? 'same image, rescanned' : 'new image'} · {ago(image.scannedAt)}
+        </span>
       </div>
       {open && <div className="change-detail"><ScanChanges changes={image.changes} /></div>}
     </div>
@@ -106,16 +102,10 @@ export default function Changes({ onOpenImage }) {
       {error && <p className="banner">{error}</p>}
       {checks.changes && <ReviewPanel changes={checks.changes} onReviewed={load} />}
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Image scans</h2>
-          {changed.length > 0 && (
-            <span className="small">
-              <b className="ok-text">{sum.fixed} fixed</b>, <b className="bad-text">{sum.added} new</b>
-              <span className="muted"> since each image's previous scan</span>
-            </span>
-          )}
-        </div>
+      <Section
+        title="Image scans"
+        hint={changed.length > 0 && <><b className="ok-text">{sum.fixed} fixed</b> and <b className="bad-text">{sum.added} new</b> since each image's previous scan.</>}
+      >
         {changed.length === 0 ? (
           <p className="muted small review-none">
             No image has changed since its previous scan. After an update or a rescan, what was fixed and what is new shows here.
@@ -126,7 +116,7 @@ export default function Changes({ onOpenImage }) {
             {g.items.map((i) => <ImageChange key={i.imageId} image={i} onOpenImage={onOpenImage} />)}
           </div>
         ))}
-      </section>
+      </Section>
 
       <p className="muted small">Updates, rebuilds, patches and rollbacks are listed under <a href={href('system', 'activity')}>System → Activity</a>.</p>
     </>

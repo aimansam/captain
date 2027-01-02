@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { SevDot } from './ImageBits.jsx';
 
 const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 const KIND = {
@@ -21,36 +22,33 @@ export function CveTable({ detail }) {
     <>
       <div className="cve-filters">
         <label className="opt inline">
-          <input type="checkbox" checked={fixable} onChange={() => setFixable(!fixable)} /> Fixable only
+          <input type="checkbox" checked={fixable} onChange={() => setFixable(!fixable)} /> Only with a fix
         </label>
-        <label className="inline">
-          Minimum severity{' '}
-          <select value={min} onChange={(e) => setMin(e.target.value)}>
-            {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((s) => <option key={s} value={s}>{s.toLowerCase()}</option>)}
-          </select>
-        </label>
+        <select aria-label="Severity" value={min} onChange={(e) => setMin(e.target.value)}>
+          <option value="LOW">Any severity</option>
+          <option value="MEDIUM">Medium and up</option>
+          <option value="HIGH">High and up</option>
+          <option value="CRITICAL">Critical only</option>
+        </select>
         {app && (
-          <label className="inline">
-            Kind{' '}
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">all</option>
-              <option value="os">system packages</option>
-              <option value="app">app libraries</option>
-            </select>
-          </label>
+          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">System and app</option>
+            <option value="os">System packages</option>
+            <option value="app">App libraries</option>
+          </select>
         )}
         <span className="muted small">
           {rows.length} shown{detail.total > detail.vulns.length && ` (the ${detail.vulns.length} most severe of ${detail.total} are stored)`}
         </span>
       </div>
       <div className="tbl-wrap">
-        <table className="tbl">
+        <table className="tbl cve-tbl">
           <thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Kind</th><th>Installed</th><th>Fixed in</th><th>Summary</th></tr></thead>
           <tbody>
             {rows.slice(0, 200).map((v) => (
               <tr key={`${v.id}-${v.pkg}-${v.installed}`}>
                 <td><a href={`https://avd.aquasec.com/nvd/${v.id.toLowerCase()}`} target="_blank" rel="noreferrer noopener">{v.id}</a></td>
-                <td><span className={`sev ${v.severity === 'CRITICAL' ? 'high' : v.severity.toLowerCase()}`}>{v.severity.toLowerCase()}</span></td>
+                <td><SevDot severity={v.severity} /></td>
                 <td title={v.target || undefined}>{v.pkg}</td>
                 <td><span className={`kind ${v.kind || 'os'}`} title={`${KIND[v.kind || 'os'][1]}${v.type ? ` (${v.type})` : ''}`}>{KIND[v.kind || 'os'][0]}</span></td>
                 <td className="num">{v.installed}</td>

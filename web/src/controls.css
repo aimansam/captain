@@ -59,6 +59,8 @@ input[type="radio"]:checked { background-color: var(--panel); color: var(--prima
 }
 .switch[aria-checked="true"] { --d-input-color: var(--primary-text); border-color: var(--primary); background-color: var(--primary); }
 
+.spinner { display: inline-block; flex: none; vertical-align: -.15em; }
+
 /* ---- tables and lists of rows ----
    Rows stack (in styles.css) by the room their own panel has, in rem, so large text counts too. */
 .panel:has(.irow, .prow, .cprow) { container: rows / inline-size; }
@@ -70,11 +72,14 @@ input[type="radio"]:checked { background-color: var(--panel); color: var(--prima
 .tbl tbody tr:first-child td { border-top: 0; }
 :is(.irow, .prow, .cprow) { border-top-color: color-mix(in srgb, var(--line) 60%, transparent); }
 /* The shade under the pointer reaches the edges of the panel the row lies in. */
-.panel > .irow:not(.irow-head), .panel > .prow:not(.ptable-head), .panel > .cprow:not(.cprow-head) { margin-inline: -16px; padding-inline: 16px; transition: background .12s; }
+.panel > .cprow:not(.cprow-head) { margin-inline: -16px; padding-inline: 16px; transition: background .12s; }
 :is(.irow, .prow, .cprow):not(.irow-head, .ptable-head, .cprow-head):hover { background: var(--panel-2); }
 /* Small headings over a group. */
 :is(.sd-h, .day-head, .stat-label, .port-kind, .search-kind) { font-size: .857rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
 
+.day-head { margin: .875rem 0 .25rem; }
+.day-group:first-of-type .day-head { margin-top: .125rem; }
+.panel-head .fchips { margin-right: auto; }
 .stat-label::first-letter { text-transform: uppercase; }
 
 /* ---- pills and notices ----
@@ -127,6 +132,7 @@ input[type="radio"]:checked { background-color: var(--panel); color: var(--prima
   /* The name gets the width; the buttons go below it. */
   .sd-head { flex-wrap: wrap; row-gap: .5rem; padding-left: 1rem; }
   .sd-actions { order: 1; flex-basis: 100%; }
+  .sd-text h2 { white-space: normal; overflow-wrap: anywhere; }
   .sd-actions:empty { display: none; }
   .sd-tabs, .sd-body { padding-inline: 1rem; }
 }

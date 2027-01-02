@@ -3,7 +3,7 @@ import { busy } from '../../hooks/useSecurity.js';
 import { bestFix, patchBusy, patchStage } from '../../patching.js';
 import { href } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
-import { Counts, Exposure, imageName } from './ImageBits.jsx';
+import { Counts, ImageName } from './ImageBits.jsx';
 
 const TONE = { patch: 'on', update: 'on', stale: 'warn', patched: 'ok', none: 'ok' };
 
@@ -21,16 +21,7 @@ export function ImageRow({ image: i, available, onOpen, onScan }) {
   const open = (e) => { if (!e.target.closest('a, button')) onOpen(i.imageId); };
   return (
     <div className="irow" onClick={open}>
-      <div className="cell img-name">
-        <div className="title">
-          <button className="link img-link name-btn" title={i.imageId} onClick={() => onOpen(i.imageId)}>{imageName(i)}</button>
-          {i.tags.length > 1 && <span className="tag" title={i.tags.slice(1).join(', ')}>+{i.tags.length - 1}</span>}
-          <Exposure e={i.exposure} />
-        </div>
-        <div className="sub">
-          {i.containers.slice(0, 3).join(', ')}{i.containers.length > 3 && ` +${i.containers.length - 3}`} · {fmtBytes(i.size)}
-        </div>
-      </div>
+      <ImageName image={i} size={fmtBytes(i.size)} onOpen={() => onOpen(i.imageId)} />
       <div className="cell" data-label="Findings">
         {i.status === 'done' && <Counts counts={i.counts} />}
         {i.status === 'never' && <span className="muted small">Not scanned</span>}
