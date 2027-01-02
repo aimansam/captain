@@ -23,7 +23,7 @@ export default function ConfirmBanner({ confirm, onDone }) {
         <b>You reached Captain at its new address.</b> Keep the new settings? Without an answer it goes back to {back} in <b>{countdown(confirm.secondsLeft)}</b>.
       </p>
       {error && <span className="bad-text small">{error}</span>}
-      <div className="confirm-actions">
+      <div className="confirm-do">
         <button className="btn" disabled={Boolean(busy)} onClick={() => act('undo')}>{busy === 'undo' ? 'Going back…' : 'Go back now'}</button>
         <button className="btn btn-main" disabled={Boolean(busy)} onClick={() => act('keep')}>{busy === 'keep' ? 'Keeping…' : 'Keep'}</button>
       </div>

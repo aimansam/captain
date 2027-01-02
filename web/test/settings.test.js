@@ -29,9 +29,9 @@ test('only edited fields that differ are saved; a secret only once typed or clea
 });
 
 test('source badges and tokens', () => {
-  assert.equal(sourceLabel({ source: 'captain' }).text, 'set here');
-  assert.equal(sourceLabel({ source: 'env' }).text, '.env');
-  assert.equal(sourceLabel({ source: 'default' }).text, 'default');
+  assert.equal(sourceLabel({ source: 'captain' }), 'Set here');
+  assert.equal(sourceLabel({ source: 'env' }), 'From .env');
+  assert.equal(sourceLabel({ source: 'default' }), '');
   const t = randomToken();
   assert.match(t, /^[A-Za-z0-9_-]{32}$/);
   assert.notEqual(t, randomToken());

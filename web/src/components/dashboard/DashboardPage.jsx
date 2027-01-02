@@ -4,6 +4,7 @@ import { attentionItems, projectStates, sparkPoints, topBy } from '../../dashboa
 import { useAccess } from '../../hooks/useAccess.js';
 import { usePolling } from '../../hooks/usePolling.js';
 import { href } from '../../router.js';
+import { actionLabel } from '../../system.js';
 import { ScoreChange, ScoreRing, Trend, WORD } from '../security/Score.jsx';
 
 const STATE_WORD = { up: 'all running', partial: 'partly running', down: 'stopped' };
@@ -154,7 +155,7 @@ function Recent({ actions }) {
             return (
               <li key={a.id} className="flex items-baseline gap-2 py-1.5">
                 <span className="min-w-0 flex-1 truncate">
-                  <span className="inline-block text-quiet first-letter:uppercase">{a.kind.replaceAll('-', ' ')}</span> <span className="font-medium">{a.target}</span>
+                  <span className="text-quiet">{actionLabel(a.kind)}</span> <span className="font-medium">{a.target}</span>
                   {a.status !== 'done' && <span className={`text-sm ${running ? 'text-accent' : 'text-bad'}`}> · {a.status}</span>}
                 </span>
                 <span className="text-sm whitespace-nowrap text-quiet">{ago(a.endedAt || a.at)}</span>

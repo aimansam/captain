@@ -10,6 +10,7 @@
 .sec-count { margin-left: .5rem; font-size: .929rem; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .sec-actions .link, .sec-actions .opt { margin-right: .375rem; }
+:is(.sec-head, .group-head) + p { margin-top: 0; }
 /* A group inside the panel: its name, and what the group means. */
 .group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; padding: 1.125rem 0 .375rem; }
 .group-head :is(h2, h3), .quiet-group h3 { margin: 0; font-size: 1rem; font-weight: 600; }

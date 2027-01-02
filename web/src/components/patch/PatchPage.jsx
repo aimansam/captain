@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ago, api } from '../../api.js';
+import { api } from '../../api.js';
 import { appPatchedRef } from '../../patchedRef.js';
 import {
   appPatchable, hasUpdate, osPatchable, patchBlocked, patchFixes, patchGroups, patchSource, patchStage, staleUpstream,
@@ -8,6 +8,7 @@ import { useAccess } from '../../hooks/useAccess.js';
 import { useSecurity } from '../../hooks/useSecurity.js';
 import { go, href } from '../../router.js';
 import RebuildModal from '../containers/RebuildModal.jsx';
+import { Action } from '../deploy/UpdateHistory.jsx';
 import FilterChips from '../layout/FilterChips.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import Section from '../layout/Section.jsx';
@@ -266,17 +267,9 @@ export default function PatchPage({ readOnly, imageId, view: linkedView }) {
 
       {view === 'all' && history?.length > 0 && (
         <Section title="History" hint="Patches, switches and reverts.">
-          <div className="action-list">
-            {history.map((a) => (
-              <div key={a.id} className="action-row">
-                <span className="tag">{a.kind}</span>
-                <span className="small"><b>{a.target}</b>{a.detail ? ` · ${a.detail}` : ''}</span>
-                <span className={`small ${a.status === 'done' ? 'ok-text' : ['running', 'queued'].includes(a.status) ? 'muted' : 'err-text'}`}>{a.status}</span>
-                <span className="muted small">{ago(a.at)}{a.by && ` · by ${a.by}`}</span>
-                {logLink(a.jobId, `${a.kind} ${a.target}`)}
-              </div>
-            ))}
-          </div>
+          <ul className="acts">
+            {history.map((a) => <Action key={a.id} a={a} onLog={({ jobId, title }) => setLog({ jobId, title })} />)}
+          </ul>
         </Section>
       )}
 

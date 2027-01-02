@@ -1,18 +1,15 @@
+import { Fragment } from 'react';
+import Section from '../layout/Section.jsx';
 import { certificateNames, coversHost, TRUST_STEPS } from '../../settings.js';
 
 /** How Captain is served: its HTTPS certificate, the download to trust it, and how to trust it. */
 export default function HttpsPanel({ tls = { on: false }, https = false }) {
   const names = certificateNames(tls.names);
   return (
-    <section className="panel" id="settings-https">
-      <div className="panel-head">
-        <h2>HTTPS</h2>
-        <span className="muted small">
-          {tls.on ? (tls.own ? 'on, with your own certificate' : 'on, with Captain’s own certificate') : https ? 'served over HTTPS by a proxy' : 'off'}
-        </span>
-      </div>
+    <Section title="HTTPS" className="set-sec"
+      hint={tls.on ? (tls.own ? 'On, with your own certificate.' : 'On, with Captain’s own certificate.') : https ? 'Served over HTTPS by a proxy.' : 'Off.'}>
       {!tls.on && (
-        <p className="small">
+        <p>
           {https
             ? 'This page reaches Captain over HTTPS through a reverse proxy or tunnel, which holds the certificate.'
             : 'Captain is served over plain http, so the password and the session go over the network unencrypted.'}
@@ -21,19 +18,20 @@ export default function HttpsPanel({ tls = { on: false }, https = false }) {
       )}
       {tls.on && (
         <>
-          <div className="settings">
-            <div className="set-row"><span>Made for</span><span>{names.length ? names.map((n) => <code key={n}>{n} </code>) : '—'}</span></div>
-            {tls.validTo && <div className="set-row"><span>Valid until</span><span>{new Date(tls.validTo).toLocaleDateString()}{!tls.own && <span className="muted small"> renewed by itself a month before</span>}</span></div>}
-            {tls.fingerprint && <div className="set-row"><span>SHA-256 fingerprint</span><span><code className="fingerprint">{tls.fingerprint}</code></span></div>}
-          </div>
+          <dl className="facts">
+            <dt>Made for</dt><dd>{names.length ? names.map((n) => <Fragment key={n}><code>{n}</code> </Fragment>) : '—'}</dd>
+            {tls.validTo && <><dt>Valid until</dt><dd>{new Date(tls.validTo).toLocaleDateString()}{!tls.own && <span className="muted"> · renewed by itself a month before</span>}</dd></>}
+            {tls.fingerprint && <><dt>Fingerprint</dt><dd><code className="fingerprint">{tls.fingerprint}</code> <span className="muted">SHA-256</span></dd></>}
+          </dl>
           {tls.download && (
             <>
-              <p className="small">
+              <div className="group-head"><h3>Trust it on this device</h3></div>
+              <p>
                 Browsers don’t know Captain’s certificate, so they warn until this device trusts it. Download it and add it as below; check its
                 fingerprint is the one above, which <code>install.sh</code> and <code>docker logs captain</code> show too. It can only vouch for
                 private addresses and local names (<code>.lan</code>, <code>.home.arpa</code>, <code>.local</code>…), never for a site on the internet.
               </p>
-              <p><a className="btn btn-main" href="/api/https/ca.crt" download="captain-ca.crt">Download Captain’s certificate</a></p>
+              <p><a className="btn btn-main" href="/api/https/ca.crt" download="captain-ca.crt">Download the certificate</a></p>
               <div className="trust-steps">
                 {TRUST_STEPS.map(([os, steps]) => (
                   <details key={os}>
@@ -52,6 +50,6 @@ export default function HttpsPanel({ tls = { on: false }, https = false }) {
           )}
         </>
       )}
-    </section>
+    </Section>
   );
 }

@@ -25,9 +25,9 @@ The **Settings** page (the gear icon, admins only) has six tabs:
 | **Notifications** | The notification webhook and the CI webhook token |
 | **Container** | Captain's own port, address, HTTPS, mounted project folders and stacks folder, and the settings only changed on the host |
 
-Each tab has its own address (`#/settings/patching`). Unsaved changes are kept when you switch tabs: a dot marks each tab that has some, and **Save** saves them all.
+Each tab has its own address (`#/settings/patching`). Unsaved changes are kept when you switch tabs: a dot marks each tab that has some, and the bar at the bottom, there as soon as something is changed, saves or discards them all.
 
-**Settings Captain uses straight away**, on the General, Patching, Access and Notifications tabs, need no restart. **Generate** makes an API or CI token in the browser: press **Copy**, keep it somewhere safe, then **Save**. A value saved here replaces the one in `.env` (its badge says **set here**); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
+**Settings Captain uses straight away**, on the General, Patching, Access and Notifications tabs, need no restart. **Generate** makes an API or CI token in the browser: press **Copy**, keep it somewhere safe, then **Save**. A value saved here replaces the one in `.env` (it says **Set here** under the field, and **From .env** for one that comes from there; nothing means the default); **use .env** goes back to the `.env` value. Saved values live in Captain's data volume, not in backups. Secrets (tokens, the webhook address) are never shown again, only whether they are set. `READ_ONLY`, `POLICY_REQUIRE_HEALTH_CHECK` and the single sign-on settings are listed but changed only on the host, since turning them off from the page would undo their point. The HTTPS cookie can only be turned on from a page opened over HTTPS, so you can still sign in.
 
 ## Users and roles
 

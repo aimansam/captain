@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { ContainerFields, FollowRestart, ReviewContainer } from './ContainerPanel.jsx';
 import Dialog from '../layout/Dialog.jsx';
+import Switch from '../layout/Switch.jsx';
+import Field from './Field.jsx';
+import { HOURS } from '../../selfUpdate.js';
 import { alwaysOn, containerBody, containerDirty, containerForm } from '../../settings.js';
 
 const STEPS = [
@@ -11,7 +14,6 @@ const STEPS = [
   ['review', 'Finish'],
 ];
 const SCAN_CHOICES = [['0', 'Only new images, and when I press Scan'], ['6', 'Every 6 hours'], ['12', 'Every 12 hours'], ['24', 'Once a day'], ['168', 'Once a week']];
-const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /**
  * The first setup, shown once after the first sign-in of a new install: which projects Captain sees,
@@ -83,7 +85,7 @@ export default function Onboarding({ data, onClose }) {
           <ol className="onboard-steps" aria-label="Steps">
             {STEPS.map(([k, label], i) => (
               <li key={k} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-                <button className="link-btn" disabled={Boolean(started)} onClick={() => setStep(i)}>{i + 1}. {label}</button>
+                <button disabled={Boolean(started)} onClick={() => setStep(i)}><span className="step-n">{i + 1}</span>{label}</button>
               </li>
             ))}
           </ol>
@@ -97,60 +99,54 @@ export default function Onboarding({ data, onClose }) {
         <div className="onboard">
           {key === 'projects' && (
             <>
-              <p>Which compose projects should Captain manage? Their folders are mounted into Captain so it can rebuild, update and edit them.</p>
-              {!info && <p className="muted small">Loading…</p>}
-              {info && !info.available && <p className="small">{info.reason}</p>}
+              <p>Which compose projects should Captain manage?</p>
+              {!info && <p className="muted">Loading…</p>}
+              {info && !info.available && <p>{info.reason}</p>}
               {info?.available && form && <ContainerFields info={info} form={form} setForm={setForm} only={['projects', 'stacks']} />}
             </>
           )}
           {key === 'scanning' && (
-            <div className="cfg-fields">
-              <label className="cfg-field">
-                <span>Scan every image for vulnerabilities</span>
-                <select value={scan} onChange={(e) => setScan(e.target.value)}>
+            <>
+              <Field id="ob-scan" label="Scan every image for vulnerabilities" help="Finds what was published since the last scan.">
+                <select id="ob-scan" value={scan} onChange={(e) => setScan(e.target.value)}>
                   {SCAN_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   {!SCAN_CHOICES.some(([v]) => v === scan) && <option value={scan}>Every {scan} hours</option>}
                 </select>
-              </label>
-              <label className="cfg-check">
-                <input type="checkbox" checked={check} onChange={(e) => setCheck(e.target.checked)} />
-                Tell me when a new Captain version is out <span className="muted small">(asks GitHub about twice a day)</span>
-              </label>
-              <label className="cfg-check">
-                <input type="checkbox" checked={auto.auto} onChange={(e) => setAuto((a) => ({ ...a, auto: e.target.checked }))} />
-                Update Captain by itself, daily at
-                <select value={auto.hour} onChange={(e) => setAuto((a) => ({ ...a, hour: Number(e.target.value) }))} disabled={!auto.auto} aria-label="Hour">
-                  {HOURS.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
-                </select>
-                <span className="muted small">server time; it goes back if the new version isn’t healthy</span>
-              </label>
-              <p className="muted small">Your own projects are never updated by themselves: Captain shows what’s new, you decide.</p>
-            </div>
+              </Field>
+              <Field id="ob-check" label="Tell me when a new Captain version is out" flip help="Asks GitHub about twice a day.">
+                <Switch id="ob-check" checked={check} onChange={setCheck} />
+              </Field>
+              <Field id="ob-auto" label="Update Captain by itself" flip help="Daily, in server time. It goes back if the new version isn’t healthy.">
+                <Switch id="ob-auto" checked={auto.auto} onChange={(on) => setAuto((a) => ({ ...a, auto: on }))} />
+                {auto.auto && (
+                  <select value={auto.hour} onChange={(e) => setAuto((a) => ({ ...a, hour: Number(e.target.value) }))} aria-label="Hour of the daily update">
+                    {HOURS.map(([h, label]) => <option key={h} value={h}>{label}</option>)}
+                  </select>
+                )}
+              </Field>
+              <p className="set-note">Your own projects are never updated by themselves: Captain shows what’s new, you decide.</p>
+            </>
           )}
           {key === 'access' && (
             <>
               {info?.available && form && <ContainerFields info={info} form={form} setForm={setForm} only={['address']} />}
-              <div className="cfg-fields">
-                <label className="cfg-field">
-                  <span>Reverse proxy in front of Captain <span className="muted small">1 for one proxy, or its address; empty: none</span></span>
-                  <input value={proxy} onChange={(e) => setProxy(e.target.value)} placeholder="empty" />
-                </label>
-                {ownHttps ? <p className="muted small">Captain serves HTTPS itself, so the sign-in cookie is only sent over HTTPS.</p> : data.https ? (
-                  <label className="cfg-check">
-                    <input type="checkbox" checked={secure} onChange={(e) => setSecure(e.target.checked)} />
-                    Captain is served over HTTPS: send the sign-in cookie only over HTTPS
-                  </label>
-                ) : <p className="muted small">This page was opened over plain HTTP. If Captain is reachable from other machines, put it behind a reverse proxy with HTTPS; the HTTPS cookie setting can be turned on from there.</p>}
-              </div>
+              <Field id="ob-proxy" label="Reverse proxy in front of Captain" help="1 for one proxy, or its address. Empty: none.">
+                <input id="ob-proxy" value={proxy} onChange={(e) => setProxy(e.target.value)} placeholder="empty" />
+              </Field>
+              {ownHttps ? <p className="set-note">Captain serves HTTPS itself, so the sign-in cookie is only sent over HTTPS.</p> : data.https ? (
+                <Field id="ob-secure" label="Captain is served over HTTPS" flip help="Sends the sign-in cookie only over HTTPS.">
+                  <Switch id="ob-secure" checked={secure} onChange={setSecure} />
+                </Field>
+              ) : <p className="set-note">This page was opened over plain HTTP. If Captain is reachable from other machines, put it behind a reverse proxy with HTTPS; the HTTPS cookie setting can be turned on from there.</p>}
             </>
           )}
           {key === 'review' && (
-            <ul className="onboard-summary">
-              <li>Scans: {SCAN_CHOICES.find(([v]) => v === scan)?.[1] || `every ${scan} hours`}</li>
-              <li>Captain updates: {check ? 'checked' : 'not checked'}{auto.auto ? `, installed daily at ${String(auto.hour).padStart(2, '0')}:00` : ', installed when you press Update'}</li>
-              <li>Proxy: {proxy.trim() || 'none'}{ownHttps || (data.https && secure) ? ', HTTPS-only cookie' : ''}</li>
-              <li>Captain’s container: {containerChanged ? <b>changes: you review them next, then Captain restarts</b> : 'unchanged'}</li>
-            </ul>
+            <dl className="facts">
+              <dt>Scans</dt><dd>{SCAN_CHOICES.find(([v]) => v === scan)?.[1] || `Every ${scan} hours`}</dd>
+              <dt>Captain updates</dt><dd>{check ? 'Checked' : 'Not checked'}{auto.auto ? `, installed daily at ${HOURS[auto.hour][1]}` : ', installed when you press Update'}</dd>
+              <dt>Proxy</dt><dd>{proxy.trim() || 'None'}{ownHttps || (data.https && secure) ? ', HTTPS-only cookie' : ''}</dd>
+              <dt>Captain’s container</dt><dd>{containerChanged ? <b>Changes: you review them next, then Captain restarts</b> : 'Unchanged'}</dd>
+            </dl>
           )}
           {started && <FollowRestart started={started} onDone={() => onClose(true)} />}
           {error && <p className="banner" role="alert">{error}</p>}

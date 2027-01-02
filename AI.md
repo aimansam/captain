@@ -325,7 +325,7 @@ Web (`web/src/`): React app grouped by feature.
   host-only settings). `SETTINGS_TABS` in `settings.js` says which server setting group each tab
   shows (a group no tab names shows on General, so a new one is never hidden); keep it and
   `SETTINGS_PAGES` in `router.js` in step. Live settings share one draft across the tabs, owned by
-  `SettingsPage`, with one save bar and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
+  `SettingsPage`, with one save bar (there only when something changed) and a dot on each tab with unsaved changes. The first-setup wizard (`Onboarding`, opened by the
   shell when `GET /api/settings` says `onboarding.show`, or by **Run setup again**) and the banner
   asking to keep a new address (`ConfirmBanner`, shown by the shell). `components/layout/Dialog.jsx`
   is the frame of every window (title, ✕, Escape, click outside, buttons in `foot`): don't build another; mark the field to start in with `data-autofocus`, not `autoFocus`.
@@ -357,11 +357,17 @@ Web (`web/src/`): React app grouped by feature.
   keep the same font size and line height in `rem`, or they drift apart. State is a dot plus a word:
   green for running, grey for stopped or never started; red and orange are kept for what is wrong.
   A side panel's buttons go in `Drawer`'s `foot`, a row in Cleanup is `Item` (`cleanup/CleanupBits.jsx`).
-  Pages are moved over one at a time: `styles.css` is the old stylesheet, in the `legacy` layer, and
-  shrinks as they are. Tailwind's reset stays out until it is gone, and names it also uses are
+  `system.css` holds System, Settings and the setup wizard, `auth.css` the sign-in page. Every setting,
+  in Settings and in the wizard, is a `Field` (`settings/Field.jsx`: name, what it does, its `.env` key,
+  the control); on or off is always `layout/Switch.jsx`, and a tick box only picks from a list. Names
+  with their values are `.facts`. An action in a list is `Action` (`deploy/UpdateHistory.jsx`), its kind
+  put in words by `actionLabel` (`system.js`): add new kinds there when the name alone isn't clear.
+  The old stylesheet's `!important` beats a later layer's, so don't add any.
+  Every page is moved over; `styles.css` is the rest of the old stylesheet, in the `legacy` layer, and
+  is on its way out. Tailwind's reset stays out until it is gone, and names it also uses are
   listed in `@source not inline`. Lists of rows (`.crow`, `.irow`, `.prow`, `.cprow`) and the top bar adapt to their own width in
   `rem` (container queries), so large text counts as less room.
-- `styles.css`: the parts not moved over yet. Use the CSS variables so light, dark, and
+- In all of them: use the CSS variables so light, dark, and
   system themes work. Keep layouts usable on mobile (the shell collapses under 860px).
   Font sizes and grid column widths are in `rem`, and icons in `em`, so the header's text size
   setting (`data-text` on `<html>`, 14/16/18/20px root) scales everything: don't add `px` font sizes.

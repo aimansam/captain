@@ -43,7 +43,7 @@ That's by design: Captain shows newer builds and versions of your images, and wh
 
 ## HTTPS
 
-- **The browser warns "Your connection is not private"**: that's Captain's own certificate, which the browser doesn't know yet. Check its fingerprint against `docker logs captain 2>&1 | grep 'HTTPS certificate'`, then accept it, or trust it on the device: **Settings → Access → Download Captain's certificate**. See [HTTPS](install.md#https).
+- **The browser warns "Your connection is not private"**: that's Captain's own certificate, which the browser doesn't know yet. Check its fingerprint against `docker logs captain 2>&1 | grep 'HTTPS certificate'`, then accept it, or trust it on the device: **Settings → Access → Download the certificate**. See [HTTPS](install.md#https).
 - **The warning came back after the host's address changed**: the certificate is made for the address `install.sh` found. Run `install.sh` again: it adds the new address, and Captain makes a new certificate from the same authority, so a device that trusts it needs nothing new.
 - **"The certificate isn't made for this name"** on Settings → Access, or a warning for one name only: add it with `install.sh --https-host NAME`.
 - **A reverse proxy gets a redirect or "Captain is served over HTTPS"**: it talks plain http to Captain. Point it at `https://captain:8787` with certificate checks off, or run `install.sh --no-https`.

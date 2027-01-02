@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activityCounts, backupSummary, diskParts, filterActivity } from '../src/system.js';
+import { actionLabel, activityCounts, backupSummary, diskParts, filterActivity } from '../src/system.js';
 
 const items = [
   { kind: 'patch', status: 'done' },
@@ -17,6 +17,13 @@ test('activity: groups and the failed filter', () => {
   const settings = [{ kind: 'settings' }, { kind: 'captain-settings' }, { kind: 'user' }, { kind: 'container' }, { kind: 'self-update-settings' }];
   const n = activityCounts(settings);
   assert.deepEqual([n.settings, n.containers, n.deploy], [3, 1, 1]);
+});
+
+test('an action’s kind in words', () => {
+  assert.equal(actionLabel('compose-create'), 'New project');
+  assert.equal(actionLabel('patch'), 'Patch');
+  assert.equal(actionLabel('some-new-kind'), 'Some new kind');
+  assert.equal(actionLabel(undefined), 'Action');
 });
 
 test('disk parts: largest first, empty ones left out, shares add up', () => {

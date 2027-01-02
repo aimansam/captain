@@ -3,6 +3,7 @@ import { composeHref } from '../../router.js';
 import { useAccess } from '../../hooks/useAccess.js';
 import { isActive } from '../../containerState.js';
 import Drawer from '../layout/Drawer.jsx';
+import Switch from '../layout/Switch.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
 import { Restart, Play, Stop } from '../layout/Icons.jsx';
 import { containerMenu } from './ContainerRow.jsx';
@@ -86,14 +87,7 @@ export default function ContainerDrawer({ name, c, stat, tab, busy, readOnly, on
             </dd>
             <dt>Start on boot</dt>
             <dd className="boot">
-              <button
-                role="switch"
-                aria-checked={autoStart}
-                aria-label={`Start ${c.name} on boot`}
-                className={`switch ${autoStart ? 'on' : ''}`}
-                disabled={busy || readOnly}
-                onClick={() => onAutoStart(c, !autoStart)}
-              />
+              <Switch checked={autoStart} label={`Start ${c.name} on boot`} disabled={busy || readOnly} onChange={(on) => onAutoStart(c, on)} />
               <span className="muted small">{c.restart}: {BOOT[c.restart] || 'custom restart policy'}</span>
             </dd>
             {c.risk && (

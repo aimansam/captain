@@ -22,9 +22,9 @@ function Notes({ text }) {
 }
 
 /** What each release changes, newest first and open; older ones that come with it are folded. */
-export default function ReleaseNotes({ notes }) {
+export default function ReleaseNotes({ notes, label = 'Release notes' }) {
   return (
-    <div className="rel-notes small" tabIndex={0} role="region" aria-label="Release notes">
+    <div className="rel-notes small" tabIndex={0} role="region" aria-label={label}>
       {notes.map((n, i) => (
         <details key={n.version} open={i === 0}>
           <summary><b>{n.version}</b>{n.at && <span className="muted"> · {ago(n.at)}</span>}</summary>

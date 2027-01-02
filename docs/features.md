@@ -58,7 +58,7 @@ Three tabs.
 **Overview**
 
 - What Docker's disk use is made of (images, volumes, build cache, containers) and the free space Captain needs to patch or rebuild.
-- The Docker host: version, kernel, seccomp, AppArmor, rootless, storage driver.
+- The Docker host: version, containers, images, hardware, kernel and storage driver, and its protection: seccomp, AppArmor, rootless.
 
 **Captain**
 

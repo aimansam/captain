@@ -4,6 +4,8 @@ import { usePolling } from '../../hooks/usePolling.js';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import CopyButton from '../layout/CopyButton.jsx';
 import Dialog from '../layout/Dialog.jsx';
+import Section from '../layout/Section.jsx';
+import Switch from '../layout/Switch.jsx';
 import ReleaseNotes from './ReleaseNotes.jsx';
 import { href } from '../../router.js';
 import { HOURS, notesTitle, resultLine, serverClock, updatePhase, updateSummary } from '../../selfUpdate.js';
@@ -49,7 +51,7 @@ function WhatShips({ s, checking }) {
         <>
           <p>Captain {s.current} → <b>{s.newVersion}</b> · <a href={s.releaseUrl} target="_blank" rel="noreferrer">on GitHub</a></p>
           {s.notes?.length > 0
-            ? <><p className="small muted">{notesTitle(s)}</p><ReleaseNotes notes={s.notes} /></>
+            ? <><p className="small muted">{notesTitle(s)}</p><ReleaseNotes notes={s.notes} label="What this update changes" /></>
             : <p className="small muted">Captain has no release notes for this version. They are on GitHub.</p>}
         </>
       ) : (
@@ -178,8 +180,7 @@ function AutoUpdate({ s, blocked, onChange }) {
   return (
     <div className="upd-auto">
       <div className="upd-auto-row">
-        <button role="switch" aria-checked={auto} aria-label="Update Captain automatically"
-          className={`switch ${auto ? 'on' : ''}`} disabled={busy || Boolean(blocked)} title={blocked} onClick={() => save({ auto: !auto })} />
+        <Switch checked={auto} label="Update Captain automatically" disabled={busy || Boolean(blocked)} title={blocked} onChange={(on) => save({ auto: on })} />
         <span>Update automatically, daily at</span>
         <select aria-label="Hour of the automatic update" value={hour} disabled={busy || Boolean(blocked)} title={blocked}
           onChange={(e) => save({ hour: Number(e.target.value) })}>
@@ -258,23 +259,16 @@ export default function UpdatePanel({ onUnauthorized }) {
 
   if (!s) {
     return (
-      <section className="panel">
-        <div className="panel-head"><h2>Updates</h2></div>
-        {error ? <p className="banner">{error}</p> : <p className="muted small">Loading…</p>}
-      </section>
+      <Section title="Updates">
+        {error ? <p className="banner">{error}</p> : <p className="muted">Loading…</p>}
+      </Section>
     );
   }
   const sum = updateSummary(s);
   return (
-    <section className="panel upd">
-      <div className="panel-head">
-        <h2>Updates</h2>
-        <span className="muted small">
-          {s.checkedAt ? `checked ${ago(s.checkedAt)}` : 'not checked yet'}
-          {!s.checkEnabled && ' · the automatic check is off'}
-        </span>
-        {scan && <button className="btn btn-sm" onClick={check} disabled={checking || Boolean(follow)}>{checking ? 'Checking…' : 'Check now'}</button>}
-      </div>
+    <Section title="Updates" className="upd"
+      hint={`${s.checkedAt ? `Checked ${ago(s.checkedAt)}` : 'Not checked yet'}${s.checkEnabled ? '' : ' · the automatic check is off'}`}
+      actions={scan && <button className="btn btn-sm" onClick={check} disabled={checking || Boolean(follow)}>{checking ? 'Checking…' : 'Check now'}</button>}>
       {follow ? <Progress s={s} startedAt={follow} phase={phase} onDone={() => { setFollow(null); load(); }} /> : (
         <>
           <p className={`upd-head ${sum.tone}`}>
@@ -318,6 +312,6 @@ export default function UpdatePanel({ onUnauthorized }) {
           onStart={async () => { await api.updateStart(); started(); }} />
       )}
       {dialog === 'review' && <ReviewEdit s={s} onStatus={take} onClose={() => setDialog(null)} onStarted={started} />}
-    </section>
+    </Section>
   );
 }

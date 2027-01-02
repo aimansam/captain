@@ -77,7 +77,8 @@ web/src/
   app.css                    the stylesheet: Tailwind CSS + daisyUI, theme.css (colours, shared
                              with the website), controls.css (buttons, fields, rows, windows), shell.css,
                              security.css (Security and Patch), compose.css (Compose, Ports,
-                             Cleanup), styles.css (pages not moved over yet)
+                             Cleanup), system.css (System, Settings, setup wizard),
+                             auth.css (sign-in), styles.css (the old rest)
   api.js, router.js, ports.js, patchedRef.js, lineDiff.js, patching.js, system.js,
                              search.js, days.js, selfUpdate.js, dashboard.js, settings.js,
                              containerState.js, updates.js, access.js (what the signed-in role may do)
@@ -101,7 +102,8 @@ web/src/
                              Captain with updates and backup, Activity),
                              UpdatePanel (updating Captain itself, automatic switch)
     deploy/                  Updates (advisory update list), UpdateHistory
-                             (RecentActions for System → Activity)
+                             (RecentActions for System → Activity; its Action
+                             row is also the Patch page's history)
     cleanup/                 CleanupModal, CleanupRows, CleanupSummary, CleanupBits
     compose/                 ComposeProjects (Compose tab: list, new project, delete),
                              ComposeEditor (view, edit, review diff, history/restore),

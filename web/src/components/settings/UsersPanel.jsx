@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { ago, api, UnauthorizedError } from '../../api.js';
 import { ROLES } from '../../access.js';
 import { randomToken } from '../../settings.js';
@@ -6,6 +6,7 @@ import ChangePassword from '../layout/ChangePassword.jsx';
 import CopyButton from '../layout/CopyButton.jsx';
 import Dialog from '../layout/Dialog.jsx';
 import RowMenu from '../layout/RowMenu.jsx';
+import Section from '../layout/Section.jsx';
 
 const roleLabel = (key) => ROLES.find((r) => r.key === key)?.label || key;
 
@@ -123,50 +124,50 @@ export default function UsersPanel({ readOnly, demo, onUnauthorized }) {
 
   if (!data) return error ? <p className="banner" role="alert">{error}</p> : <p className="muted">Loading…</p>;
   return (
-    <section className="panel" id="settings-users">
-      <div className="panel-head">
-        <h2>Users</h2>
-        <span className="muted small">each with their own username, password and role</span>
-        <button className="btn btn-main" disabled={readOnly} onClick={() => setDialog({ kind: 'add' })}>Add user</button>
-      </div>
-      {error && <p className="banner" role="alert">{error}</p>}
-      {notice && <p className="ok-text small" role="status">{notice}</p>}
-      <ul className="users">
-        {data.users.map((u) => {
-          const you = u.id === data.you;
-          const locked = readOnly || you || busy === u.id;
-          return (
-            <li key={u.id} className={`user-row ${u.off ? 'off' : ''}`}>
-              <span className="user-name">
-                <b>{u.name}{you && <span className="tag">you</span>}{u.off && <span className="tag">off</span>}</b>
-                <span className="muted small">added {new Date(u.createdAt).toLocaleDateString()}</span>
-              </span>
-              <span className="user-role">
-                <select aria-label={`Role of ${u.name}`} value={u.role} disabled={locked}
-                  title={you ? 'Another admin can change your account' : undefined}
-                  onChange={(e) => change(u, { role: e.target.value }, `${u.name} is now: ${roleLabel(e.target.value)}.`)}>
-                  {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-                </select>
-              </span>
-              <span className="user-seen muted small">{u.signedInAt ? `signed in ${ago(u.signedInAt)}` : 'never signed in'}</span>
-              {you && !demo && <button className="btn btn-sm" disabled={readOnly} onClick={() => setDialog({ kind: 'own', user: u })}>Change password</button>}
-              {!you && !readOnly && (
-                <RowMenu label={`More actions for ${u.name}`} items={[
-                  { label: 'Set a new password', onSelect: () => setDialog({ kind: 'password', user: u }) },
-                  { label: u.off ? 'Turn on' : 'Turn off', onSelect: () => change(u, { off: !u.off }, u.off ? `${u.name} can sign in again.` : `${u.name} is signed out and can’t sign in until you turn the account on.`) },
-                  { label: 'Remove', danger: true, onSelect: () => setDialog({ kind: 'remove', user: u }) },
-                ]} />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <dl className="role-list">
-        {ROLES.map((r) => <div key={r.key}><dt>{r.label}</dt><dd className="muted">{r.does}</dd></div>)}
-      </dl>
-      <p className="muted small">
-        A role change works at once, without signing in again. Activity on the System page says who did what. Accounts aren’t in backups.
-      </p>
+    <>
+      <Section title="Users" count={data.users.length} hint="Each with their own username, password and role." className="set-sec"
+        actions={<button className="btn btn-main" disabled={readOnly} onClick={() => setDialog({ kind: 'add' })}>Add user</button>}>
+        {error && <p className="banner" role="alert">{error}</p>}
+        {notice && <p className="ok-text" role="status">{notice}</p>}
+        <ul className="users">
+          {data.users.map((u) => {
+            const you = u.id === data.you;
+            const locked = readOnly || you || busy === u.id;
+            return (
+              <li key={u.id} className={`user-row ${u.off ? 'off' : ''}`}>
+                <span className="user-name">
+                  <b>{u.name}{you && <span className="tag">you</span>}{u.off && <span className="tag">off</span>}</b>
+                  <span className="muted small">added {new Date(u.createdAt).toLocaleDateString()}</span>
+                </span>
+                <span className="user-role">
+                  <select aria-label={`Role of ${u.name}`} value={u.role} disabled={locked}
+                    title={you ? 'Another admin can change your account' : undefined}
+                    onChange={(e) => change(u, { role: e.target.value }, `${u.name} is now: ${roleLabel(e.target.value)}.`)}>
+                    {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                  </select>
+                </span>
+                <span className="user-seen muted small">{u.signedInAt ? `Signed in ${ago(u.signedInAt)}` : 'Never signed in'}</span>
+                <span className="user-do">
+                  {you && !demo && <button className="btn btn-sm" disabled={readOnly} onClick={() => setDialog({ kind: 'own', user: u })}>Change password</button>}
+                  {!you && !readOnly && (
+                    <RowMenu label={`More actions for ${u.name}`} items={[
+                      { label: 'Set a new password', onSelect: () => setDialog({ kind: 'password', user: u }) },
+                      { label: u.off ? 'Turn on' : 'Turn off', onSelect: () => change(u, { off: !u.off }, u.off ? `${u.name} can sign in again.` : `${u.name} is signed out and can’t sign in until you turn the account on.`) },
+                      { label: 'Remove', danger: true, onSelect: () => setDialog({ kind: 'remove', user: u }) },
+                    ]} />
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+      <Section title="What each role can do" className="set-sec"
+        hint="A role change works at once, without signing in again. Activity on the System page says who did what. Accounts aren’t in backups.">
+        <dl className="facts">
+          {ROLES.map((r) => <Fragment key={r.key}><dt>{r.label}</dt><dd>{r.does}</dd></Fragment>)}
+        </dl>
+      </Section>
 
       {dialog?.kind === 'add' && (
         <AddUser onClose={() => setDialog(null)}
@@ -181,6 +182,6 @@ export default function UsersPanel({ readOnly, demo, onUnauthorized }) {
         <RemoveUser user={dialog.user} onClose={() => setDialog(null)}
           onSave={async () => take(await api.removeUser(dialog.user.id), `Removed ${dialog.user.name}.`)} />
       )}
-    </section>
+    </>
   );
 }

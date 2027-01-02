@@ -9,6 +9,9 @@
 - **Patch this image comes first** in an image's Fix packages tab and on the Patch page, above the lists of packages.
 - **Compose lists what needs you first**: projects whose files Captain can't reach are in a group at the top, with the button that solves it. Starter templates show their file before you use one.
 - **Ports and Cleanup are calmer**: one table with the counts on its filters, a grey dot for what is stopped, and in Cleanup each warning under the name it belongs to.
+- **Settings are easier to scan**: a panel for each subject, switches instead of tick boxes, and a note only on values that aren't the default. The save bar appears when there is something to save, and on a phone it no longer hides behind the menu.
+- **System says more with less**: Docker's disk use as a list with shares, its protection in words, and Activity by what was done to what, with failures in red.
+- **Sign-in and the first setup** have the new look, and the setup window no longer jumps in size at every step.
 - **Containers says what is wrong first**: an unhealthy or failed container is named in red, one you stopped yourself stays grey.
 - **Fixed: pages, tables and the top bar could run too wide** with larger text or in a small window. Tables now stack when they run out of room.
 - **Fixed: line numbers in the compose editor drifted away from their lines** further down the file.
